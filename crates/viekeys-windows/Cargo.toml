@@ -1,0 +1,12 @@
+[package]
+name = "viekeys-windows"
+description = "Windows transport for VieKeys: low-level keyboard hook or Raw Input, plus the TSF input processor option."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+viekeys-core = { workspace = true }
+viekeys-platform = { workspace = true }

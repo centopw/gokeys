@@ -1,0 +1,33 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "VieKeys",
+  "version": "0.1.0",
+  "identifier": "app.viekeys.settings",
+  "build": {
+    "frontendDist": "ui"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "settings",
+        "title": "VieKeys",
+        "width": 980,
+        "height": 720,
+        "minWidth": 760,
+        "minHeight": 560,
+        "resizable": true,
+        "titleBarStyle": "Overlay"
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Utility",
+    "shortDescription": "Vietnamese input method settings",
+    "longDescription": "VieKeys settings: input method, encoding, macros, per-app exclusions and the live conversion trace."
+  }
+}

@@ -1,0 +1,9 @@
+/target/
+**/target/
+**/*.rs.bk
+.DS_Store
+/apps/settings/gen/
+
+# The research, harness and UI assets are part of this repo. A user-level
+# `docs/` ignore (some setups have one) must not drop them.
+!docs/

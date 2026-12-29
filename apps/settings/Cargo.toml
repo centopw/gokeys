@@ -1,0 +1,25 @@
+[package]
+name = "viekeys-settings"
+description = "VieKeys settings and conversion window (Tauri v2 shell)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[features]
+default = []
+# The Tauri shell. Off by default so `cargo build --workspace` works on a machine
+# without the Tauri CLI, the platform webview headers or a display.
+tauri-app = ["dep:tauri", "dep:tauri-build"]
+
+[dependencies]
+viekeys-core = { workspace = true }
+viekeys-daemon = { workspace = true }
+viekeys-platform = { workspace = true }
+serde_json = { workspace = true }
+tauri = { version = "2", optional = true, default-features = false }
+
+[build-dependencies]
+tauri-build = { version = "2", optional = true, default-features = false }
