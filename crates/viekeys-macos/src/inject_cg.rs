@@ -62,7 +62,47 @@ pub enum Strategy {
 /// applies the insert but not the deletes, or neither. Posting with a small
 /// stagger costs milliseconds and is the difference between "converted" and
 /// "the word stays raw". Kept far below the tap's callback budget.
-const PACE: std::time::Duration = std::time::Duration::from_millis(2);
+const PACE: std::time::Duration = std::time::Duration::from_millis(6);
+
+
+/// How long the poster waits before touching the stream.
+///
+/// The event this plan replaces only reaches the application *after* the tap
+/// callback returns; anything posted from inside the callback can overtake it,
+/// so the Delete fires into a field that does not contain the character yet and
+/// the word keeps its raw form while the replacement lands after it. Queueing
+/// the plan and posting it from another thread, a moment later, lets the
+/// original key arrive first.
+const SETTLE: std::time::Duration = std::time::Duration::from_millis(12);
+
+/// One queued replacement.
+struct Job {
+    deletes: u16,
+    text: String,
+}
+
+fn queue() -> &'static std::sync::mpsc::Sender<Job> {
+    use std::sync::OnceLock;
+    static QUEUE: OnceLock<std::sync::mpsc::Sender<Job>> = OnceLock::new();
+    QUEUE.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<Job>();
+        std::thread::Builder::new()
+            .name("viekeys-poster".to_owned())
+            .spawn(move || {
+                let injector = CgEventInjector::new();
+                while let Ok(job) = rx.recv() {
+                    std::thread::sleep(SETTLE);
+                    for _ in 0..job.deletes {
+                        injector.post_backspace();
+                        std::thread::sleep(PACE);
+                    }
+                    injector.post_text(&job.text);
+                }
+            })
+            .expect("poster thread");
+        tx
+    })
+}
 
 /// The event source every posted event is created from.
 ///
@@ -206,8 +246,10 @@ impl CgEventInjector {
                     }
                     return false;
                 }
+                // Only the key-down carries the text. TextKit ignores a string
+                // on key-up, but Chromium and Electron insert it again: one
+                // conversion arrived as "ââ" because both events carried it.
                 ffi::CGEventKeyboardSetUnicodeString(down, utf16.len(), utf16.as_ptr());
-                ffi::CGEventKeyboardSetUnicodeString(up, utf16.len(), utf16.as_ptr());
                 for event in [down, up] {
                     ffi::CGEventSetIntegerValueField(
                         event,
@@ -237,12 +279,11 @@ impl Injector for CgEventInjector {
         if !self.can_post() {
             return false;
         }
-        for _ in 0..plan.deletes {
-            if !self.post_backspace() {
-                return false;
-            }
-        }
-        self.post_text(plan.text)
+        queue().send(Job {
+            deletes: plan.deletes,
+            text: plan.text.to_owned(),
+        })
+        .is_ok()
     }
 
     fn replay(&mut self, key: Key) -> bool {

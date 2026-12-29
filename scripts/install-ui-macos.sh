@@ -55,8 +55,18 @@ cp "$DMN" "$APP/Contents/MacOS/viekeysd"
 chmod +x "$APP/Contents/MacOS/viekeys-settings" "$APP/Contents/MacOS/viekeysd"
 [ -d "$REPO/apps/settings/icons" ] && cp -R "$REPO/apps/settings/icons/"* "$APP/Contents/Resources/" 2>/dev/null || true
 
-echo "==> signing (ad-hoc)"
-codesign --force --deep --sign - --timestamp=none "$APP"
+# A stable identity keeps the Accessibility grant across rebuilds: an ad-hoc
+# signature is the binary hash, so every rebuild is a new app to TCC and the
+# switch stays ON while the tap dies. scripts/dev-signing.sh creates the
+# identity; without it we fall back to ad-hoc and say so.
+IDENTITY_NAME="${VIEKEYS_SIGN_ID:-VieKeys Dev}"
+if security find-certificate -c "$IDENTITY_NAME" >/dev/null 2>&1; then
+  echo "==> signing as ${IDENTITY_NAME}"
+  codesign --force --deep --sign "$IDENTITY_NAME" --timestamp=none "$APP"
+else
+  echo "==> signing (ad-hoc; run scripts/dev-signing.sh so permissions survive a rebuild)"
+  codesign --force --deep --sign - --timestamp=none "$APP"
+fi
 codesign --verify "$APP" >/dev/null 2>&1 && echo "    signature valid"
 
 echo "==> installing to ${TARGET_APP}"

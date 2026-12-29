@@ -47,18 +47,19 @@ openssl pkcs12 -export -legacy -inkey "$WORK/key.pem" -in "$WORK/cert.pem" \
 security import "$WORK/identity.p12" -k "$KEYCHAIN" -P viekeys \
   -T /usr/bin/codesign -T /usr/bin/security >/dev/null
 
-# Trust it for code signing. This is the one step macOS may ask about in a
-# dialog: choose "Always Trust" so future rebuilds sign silently.
-security add-trusted-cert -d -r trustAsRoot -p codeSign -k "$KEYCHAIN" "$WORK/cert.pem" 2>/dev/null || \
-  security add-trusted-cert -r trustAsRoot -p codeSign -k "$KEYCHAIN" "$WORK/cert.pem"
-
+# The trust setting is deliberately skipped: it needs an administrator prompt
+# and it is not what keeps the grant alive. TCC matches the designated
+# requirement, which becomes "identifier ... and certificate root = H<cert>"
+# once the app is signed with this identity — certificate-keyed, so a rebuild
+# no longer looks like a different app. Gatekeeper may still ask once about an
+# app it has not seen; that is a separate, one-time question.
 # Let codesign use the key without prompting every time.
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "" "$KEYCHAIN" >/dev/null 2>&1 || true
 
-if security find-identity -v -p codesigning | grep -q "$IDENTITY"; then
+if security find-certificate -c "$IDENTITY" >/dev/null 2>&1; then
   echo "identity ready: $IDENTITY"
-  echo "rebuilds now keep their permissions"
+  echo "rebuilds now keep their permissions (scripts/install-ui-macos.sh picks it up)"
 else
-  echo "identity not found after import; open Keychain Access and trust '${IDENTITY}' for code signing" >&2
+  echo "identity missing after import" >&2
   exit 1
 fi
