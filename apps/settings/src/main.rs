@@ -72,3 +72,26 @@ fn main() {
         serde_json::to_string_pretty(&config).expect("config serializes")
     );
 }
+
+#[cfg(test)]
+mod tests {
+    /// `tauri.conf.json` sets `frontendDist` to `ui`, so `ui/index.html` is the
+    /// document the shipped webview loads, while `docs/viekey/ui/design.html` is
+    /// the design record with one source of truth. A copy that nobody re-runs is
+    /// exactly how the shipped UI drifts from the design, so the copy is checked
+    /// instead of trusted.
+    #[test]
+    fn shipped_ui_matches_the_design_file() {
+        let crate_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let shipped = read(crate_dir.join("ui/index.html"));
+        let design = read(crate_dir.join("../../docs/viekey/ui/design.html"));
+        assert_eq!(
+            shipped, design,
+            "apps/settings/ui/index.html is stale: copy docs/viekey/ui/design.html over it"
+        );
+    }
+
+    fn read(path: std::path::PathBuf) -> String {
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("cannot read {path:?}: {e}"))
+    }
+}

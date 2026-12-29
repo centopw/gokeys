@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VieKeys — Quyền truy cập</title>
+<style>
+:root{
+  color-scheme:dark;
+  --shell:#141618; --panel:#1C1F21; --card:#23272A; --field:#181B1D; --active:#2C3235;
+  --hair:#353B3F; --hair-soft:#2D3235;
+  --ink:#ECEFEE; --ink-2:#B4BDB9; --ink-3:#9BA5A1;
+  --accent:#4CC79A; --accent-soft:#17382D; --accent-ink:#8CE5C0; --on-accent:#05221A;
+  --warn:#EDB57C; --warn-2:#D9BA9B; --warn-bg:#2B231A; --warn-hair:#54412B;
+  --close:#EC6A5E; --mini:#F4BF4F; --zoom:#61C554;
+  --r-s:4px; --r-m:6px; --r-l:12px; --r-full:999px;
+  --f-xs:11px; --f-s:12px; --f-m:13px; --f-l:20px;
+  --ctl:28px; --row:50px; --gap:20px;
+}
+@media (max-height:850px){ :root{--row:40px; --gap:12px} }
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{font:var(--f-m)/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI Variable","Segoe UI",system-ui,sans-serif;
+  color:var(--ink);background:var(--shell);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+  display:grid;grid-template-rows:44px minmax(0,1fr) 28px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;white-space:nowrap}
+button:focus-visible,[draggable]:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+svg.sm{width:12px;height:12px;stroke-width:1.9}
+
+/* top bar */
+header{display:flex;align-items:center;gap:8px;padding:0 10px 0 18px}
+.lights{display:flex;gap:8px;width:210px;flex:none}
+.lights i{width:12px;height:12px;border-radius:var(--r-full);background:var(--close)}
+.lights i:nth-child(2){background:var(--mini)} .lights i:nth-child(3){background:var(--zoom)}
+.tabs{display:flex;gap:4px}
+.tab{display:flex;align-items:center;gap:8px;height:var(--ctl);padding:0 12px;border-radius:var(--r-m);font-size:var(--f-s);color:var(--ink-2)}
+.tab.on{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
+.icon{width:var(--ctl);height:var(--ctl);display:grid;place-items:center;border-radius:var(--r-m);color:var(--ink-3)}
+.top-end{margin-left:auto;display:flex;align-items:center;gap:8px}
+.chip{display:flex;align-items:center;gap:8px;height:var(--ctl);padding:0 12px;border-radius:var(--r-full);font-size:var(--f-s);
+  border:1px solid var(--warn-hair);background:var(--warn-bg);color:var(--warn)}
+.chip.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink)}
+.dot{width:6px;height:6px;border-radius:var(--r-full);background:var(--warn);flex:none}
+.chip.on .dot{background:var(--accent)}
+.search{display:flex;align-items:center;gap:7px;width:200px;height:var(--ctl);padding:0 3px 0 8px;border:1px solid var(--hair);border-radius:var(--r-m);color:var(--ink-3);font-size:var(--f-s)}
+.search kbd{margin-left:auto;height:20px;min-width:30px;border-bottom-width:1px;font-size:var(--f-xs)}
+
+/* workspace */
+.work{display:grid;grid-template-columns:216px minmax(0,1fr) 284px;gap:10px;padding:0 10px;min-height:0}
+.work.no-rail{grid-template-columns:216px minmax(0,1fr)}
+nav{display:flex;flex-direction:column;gap:2px;padding-top:5px;min-height:0}
+.brand{display:flex;align-items:center;gap:8px;height:var(--ctl);padding:0 8px;font-weight:600}
+.mark{display:grid;place-items:center;width:16px;height:16px;border-radius:var(--r-s);background:var(--accent);color:var(--on-accent);font-size:var(--f-xs);font-weight:800}
+.group-name{font-size:var(--f-xs);font-weight:600;color:var(--ink-3);padding:16px 8px 4px}
+.leaf{display:flex;align-items:center;gap:8px;height:var(--ctl);padding:0 8px;border-radius:var(--r-m);font-size:var(--f-s);color:var(--ink-2);text-align:left}
+.leaf.on{background:var(--active);color:var(--ink);font-weight:600}
+.leaf.on svg{color:var(--accent-ink)}
+.leaf .end{margin-left:auto;font-size:var(--f-xs);color:var(--ink-3);font-weight:400}
+.nav-note{margin-top:auto;padding:8px 8px 4px;font-size:var(--f-xs);color:var(--ink-3)}
+
+.panel{display:flex;flex-direction:column;min-height:0;background:var(--panel);border:1px solid var(--hair-soft);border-radius:var(--r-l);overflow:hidden}
+.panel-head{display:flex;align-items:center;gap:8px;height:38px;flex:none;padding:0 6px 0 16px;border-bottom:1px solid var(--hair-soft);font-size:var(--f-s)}
+.panel-head b{font-weight:600}
+.panel-head span{color:var(--ink-3)}
+.panel-head .actions{margin-left:auto;display:flex}
+
+/* content */
+.body{flex:1;min-height:0;overflow:auto;padding:var(--gap) 16px var(--gap);display:flex;flex-direction:column;gap:var(--gap)}
+.title{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none}
+h1{font-size:var(--f-l);font-weight:650;letter-spacing:-.01em;line-height:28px}
+h2{font-size:var(--f-m);font-weight:600;color:var(--warn)}
+h3{font-size:var(--f-xs);font-weight:600;color:var(--ink-3);line-height:16px;padding:0 12px;margin-bottom:4px}
+.btns{display:flex;gap:8px}
+.btn{height:var(--ctl);padding:0 12px;border:1px solid var(--hair);border-radius:var(--r-m);background:var(--card);font-size:var(--f-s);font-weight:600}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.card{background:var(--card);border:1px solid var(--hair-soft);border-radius:var(--r-l)}
+.row{display:flex;align-items:center;gap:12px;height:var(--row);padding:0 12px}
+.row+.row{border-top:1px solid var(--hair-soft)}
+.row>div:first-child{min-width:0;line-height:16px}
+.row small{display:block;font-size:var(--f-xs);line-height:15px;color:var(--ink-3);white-space:nowrap}
+.row>:last-child:not(:first-child){margin-left:auto;flex:none}
+kbd{font:inherit;font-size:var(--f-s);display:grid;place-items:center;min-width:24px;height:24px;padding:0 6px;border:1px solid var(--hair);border-bottom-width:2px;border-radius:var(--r-s);background:var(--field);color:var(--ink-2)}
+.val{font-size:var(--f-s);color:var(--ink-2)}
+.ok{color:var(--accent-ink)}
+
+/* permission card */
+.perm{flex:none;border:1px solid var(--accent);background:var(--accent-soft);border-radius:var(--r-l)}
+.perm-main{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px}
+.tile{width:56px;height:56px;border:1px dashed var(--accent);border-radius:var(--r-l);display:grid;place-items:center;cursor:grab}
+.app-icon{width:42px;height:42px;border-radius:var(--r-l);background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-size:var(--f-l);font-weight:800}
+.perm h2{color:var(--accent-ink)}
+.perm p{font-size:var(--f-s);line-height:16px;color:var(--ink-2)}
+.perm p+p{margin-top:2px}
+.perm p.hint{display:flex;align-items:center;gap:6px;font-size:var(--f-xs);margin-top:4px;color:var(--accent-ink)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;flex:none;align-items:start}
+.states{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--hair-soft)}
+.states.four{grid-template-columns:repeat(4,1fr)}
+.perm .states{border-top-color:var(--accent)}
+.state{padding:8px 12px;font-size:var(--f-xs);line-height:15px;color:var(--ink-3)}
+.state+.state{border-left:1px solid var(--hair-soft)}
+.perm .state+.state{border-left-color:var(--accent)}
+.perm .state{color:var(--ink-2)}
+.state b{display:flex;align-items:center;gap:6px;font-size:var(--f-s);font-weight:600;color:var(--ink);margin-bottom:2px}
+.state.ok svg{color:var(--accent-ink)} .state.part svg,.state.wait svg,.state.stale svg{color:var(--warn)}
+.now{font-size:var(--f-xs);font-weight:600;color:var(--accent-ink)}
+.link{display:block;margin-top:2px;font-size:var(--f-xs);font-weight:600;color:var(--accent-ink)}
+.link:hover{text-decoration:underline}
+.note{flex:none;font-size:var(--f-xs);line-height:16px;color:var(--ink-3);padding:0 12px}
+
+footer{display:flex;align-items:center;gap:16px;padding:0 10px 0 18px;font-size:var(--f-xs);color:var(--ink-3)}
+footer span{display:flex;align-items:center;gap:6px}
+footer .end{margin-left:auto}
+</style>
+</head>
+<body>
+<svg style="display:none">
+  <symbol id="i-kb" viewBox="0 0 16 16"><rect x="1.5" y="3.5" width="13" height="9" rx="2"/><path d="M4 6.5h.1M8 6.5h.1M12 6.5h.1M5 9.5h6"/></symbol>
+  <symbol id="i-key" viewBox="0 0 16 16"><path d="M6 6h4v4H6zM6 6H4.5A1.5 1.5 0 1 1 6 4.5zM10 6V4.5A1.5 1.5 0 1 1 11.500 6zM10 10h1.500A1.5 1.5 0 1 1 10 11.500zM6 10v1.500A1.5 1.5 0 1 1 4.5 10z"/></symbol>
+  <symbol id="i-macro" viewBox="0 0 16 16"><path d="M2 4h12M2 8h5M2 12h5M9.500 10h5M12 7.500 14.500 10 12 12.500"/></symbol>
+  <symbol id="i-convert" viewBox="0 0 16 16"><path d="M2.500 5.500h11L11 3M13.500 10.500h-11L5 13"/></symbol>
+  <symbol id="i-apps" viewBox="0 0 16 16"><path d="M2.500 2.500h4v4h-4zM9.500 2.500h4v4h-4zM2.500 9.500h4v4h-4zM9.500 9.500h4v4h-4z"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 16 16"><path d="M8 1.800 13.500 4v3.800c0 3-2.300 5.200-5.500 6.400-3.200-1.200-5.500-3.400-5.500-6.400V4z"/></symbol>
+  <symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 7.500V11M8 5h.1"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.500"/><path d="m10.500 10.500 3 3"/></symbol>
+  <symbol id="i-sidebar" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M6.200 3v10"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="m4.500 4.500 7 7M11.500 4.500l-7 7"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+  <symbol id="i-max" viewBox="0 0 16 16"><path d="M9.500 3H13v3.500M13 3 9 7M6.500 13H3V9.500M3 13l4-4"/></symbol>
+  <symbol id="i-drag" viewBox="0 0 16 16"><path d="M3 13 13 3M6.500 3H13v6.500"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="m5.500 8 2 2 3-3.500"/></symbol>
+  <symbol id="i-wait" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.500V8l2.500 1.500"/></symbol>
+  <symbol id="i-half" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 2v12M8 5h4.500M8 8h6M8 11h4.500"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 5v3.500M8 11h.1"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 16 16"><path d="M2 8h2.700L6.700 4l3 8L11.500 8H14"/></symbol>
+</svg>
+
+<header>
+  <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+  <button class="icon" aria-label="Ẩn thanh bên"><svg><use href="#i-sidebar"/></svg></button>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="false">Bộ gõ <svg class="sm"><use href="#i-x"/></svg></button>
+    <button class="tab" role="tab" aria-selected="false">Gõ tắt</button>
+    <button class="icon" aria-label="Thẻ mới"><svg><use href="#i-plus"/></svg></button>
+  </div>
+  <div class="top-end">
+    <span class="chip on" role="status"><i class="dot"></i>Đã cấp quyền</span>
+    <button class="search"><svg><use href="#i-search"/></svg>Tìm cài đặt<kbd>⌘K</kbd></button>
+  </div>
+</header>
+
+<div class="work no-rail">
+  <nav aria-label="Mục">
+    <div class="brand"><span class="mark">V</span>VieKeys</div>
+    <button class="leaf"><svg><use href="#i-pulse"/></svg>Tổng quan</button>
+    <div class="group-name">Gõ</div>
+    <button class="leaf"><svg><use href="#i-kb"/></svg>Bộ gõ</button>
+    <button class="leaf"><svg><use href="#i-key"/></svg>Phím tắt</button>
+    <button class="leaf"><svg><use href="#i-macro"/></svg>Gõ tắt<span class="end">24</span></button>
+    <button class="leaf"><svg><use href="#i-convert"/></svg>Chuyển mã</button>
+    <div class="group-name">Hệ thống</div>
+    <button class="leaf"><svg><use href="#i-apps"/></svg>Ứng dụng<span class="end">4</span></button>
+    <button class="leaf on" aria-current="page"><svg><use href="#i-shield"/></svg>Quyền truy cập</button>
+    <button class="leaf"><svg><use href="#i-info"/></svg>Giới thiệu</button>
+    <p class="nav-note">Đóng cửa sổ, VieKeys vẫn<br>nằm trên thanh menu.</p>
+  </nav>
+
+  <main class="panel">
+    <div class="panel-head">
+      <b>Quyền truy cập</b><span>›</span><span>macOS</span>
+      <div class="actions">
+        <button class="icon" aria-label="Phóng to"><svg><use href="#i-max"/></svg></button>
+        <button class="icon" aria-label="Đóng"><svg><use href="#i-x"/></svg></button>
+      </div>
+    </div>
+
+    <div class="body">
+      <div class="title">
+        <h1>Quyền truy cập</h1>
+        <div class="btns">
+          <button class="btn" title="Xoá mục quyền cũ rồi xin lại">Bắt đầu lại</button>
+          <button class="btn primary">Mở Cài đặt hệ thống</button>
+        </div>
+      </div>
+
+      <section class="perm" aria-label="Quyền Trợ năng">
+        <div class="perm-main">
+          <div class="tile" draggable="true" tabindex="0" role="button" aria-label="Kéo VieKeys vào danh sách Trợ năng"><span class="app-icon">V</span></div>
+          <div>
+            <h2>Đã cấp quyền Trợ năng</h2>
+            <p>VieKeys gõ tiếng Việt trong 4 ứng dụng đang nằm trong phạm vi cấp quyền.</p>
+            <p>Dùng để chèn chữ vào app khác và đọc từ quanh con trỏ, để sửa đúng chỗ.</p>
+            <p class="hint"><svg class="sm"><use href="#i-drag"/></svg>Kéo biểu tượng này vào danh sách để cấp thêm ứng dụng</p>
+          </div>
+          <div class="btns"><button class="btn">Kiểm tra lại</button></div>
+        </div>
+        <div class="states four">
+          <div class="state wait"><b><svg class="sm"><use href="#i-wait"/></svg>Đang chờ</b>Đã mở Cài đặt; tự kiểm tra lại mỗi 2 giây.</div>
+          <div class="state ok"><b><svg class="sm"><use href="#i-ok"/></svg>Đã cấp<span class="now">· hiện tại</span></b>Bộ gõ chạy ngay, thẻ cảnh báo ẩn đi.</div>
+          <div class="state part"><b><svg class="sm"><use href="#i-half"/></svg>Một phần</b>Chỉ Slack, Word, Xcode, Terminal nằm trong phạm vi.</div>
+          <div class="state stale"><b><svg class="sm"><use href="#i-alert"/></svg>Mục cũ</b>Ký danh đã đổi sau cập nhật: chạy nhưng không nhận phím.<button class="link">Bắt đầu lại</button></div>
+        </div>
+      </section>
+
+      <div class="cols">
+        <section>
+          <h3>Giám sát đầu vào</h3>
+          <div class="card">
+            <div class="row"><div>Trạng thái<small>quyền riêng của macOS</small></div><span class="val ok">đã cấp</span></div>
+            <div class="row"><div>Dùng cho<small>đọc phím trước khi app nhận</small></div><span class="val">chỉ khi bắt phím bật</span></div>
+            <div class="row"><div>Không dùng cho<small>không ghi phím, không gửi đi</small></div><span class="val">không lưu lịch sử</span></div>
+          </div>
+          <p class="note">Trợ năng và Giám sát đầu vào là hai mục riêng trong Cài đặt; thiếu một mục là bộ gõ dừng chèn chữ.</p>
+        </section>
+        <section>
+          <h3>Phạm vi đã cấp</h3>
+          <div class="card">
+            <div class="row"><div>Slack<small>com.tinyspeck.slackmacgap</small></div><span class="val ok">đã cấp</span></div>
+            <div class="row"><div>Microsoft Word<small>com.microsoft.Word</small></div><span class="val ok">đã cấp</span></div>
+            <div class="row"><div>Xcode<small>com.apple.dt.Xcode</small></div><span class="val ok">đã cấp</span></div>
+            <div class="row"><div>Terminal<small>com.apple.Terminal</small></div><span class="val ok">đã cấp</span></div>
+            <div class="row"><div>Ứng dụng khác<small>chưa nằm trong danh sách</small></div><span class="val">chưa cấp</span></div>
+          </div>
+          <p class="note">macOS cấp quyền theo từng app: cấp cho một app không mở khoá app khác. Kéo thêm biểu tượng để mở rộng phạm vi.</p>
+        </section>
+      </div>
+
+      <section style="flex:none">
+        <h3>Khi danh sách còn mục cũ</h3>
+        <div class="card">
+          <div class="row"><div>1 · Bắt đầu lại<small>xoá bản ghi VieKeys cũ khỏi danh sách Trợ năng</small></div><span class="val">→ Đang chờ</span></div>
+          <div class="row"><div>2 · Thêm lại<small>bấm + trong Cài đặt, chọn VieKeys</small></div><span class="val">một mục</span></div>
+          <div class="row"><div>3 · Tự kiểm tra<small>dò lại mỗi 2 giây, không cần khởi động lại</small></div><span class="val ok">→ Đã cấp</span></div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<footer>
+  <span>Telex</span><span>Unicode dựng sẵn</span><span>⌥Z đổi Việt / Anh</span>
+  <span class="end">VieKeys cho macOS</span>
+</footer>
+</body>
+</html>

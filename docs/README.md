@@ -28,13 +28,18 @@ and is **not** part of this repository: the script is the recorded recipe for
 producing the oracle, and `golden.json` is the oracle. Do not hand-edit
 `golden.json`; regenerate it from the C++ source or leave it alone.
 
-## `ui/` — the settings window design
+## `viekey/ui/` — the settings window design
+
+The UI artefacts keep their source paths (`docs/viekey/ui/…` in the legacy tree
+this project came from), which is why they sit one level down from the research
+files rather than beside them.
 
 | file | what it is |
 |---|---|
-| [`ui/option-b.html`](ui/option-b.html) | the chosen direction, option B: the window as a shell with inset panels. Copied to `apps/settings/ui/index.html` |
-| [`ui/design.html`](ui/design.html) | the earlier full design render (superseded by option B, kept for the reasoning behind the tokens) |
-| `ui/shots/` | renders at 1440×900 and 1280×800 |
+| [`viekey/ui/design.html`](viekey/ui/design.html) | **the shipped shell**: window chrome plus the Tổng quan leaf and the Gõ group. Byte-identical to `apps/settings/ui/index.html`; `apps/settings` has a test that fails if the two ever diverge |
+| [`viekey/ui/option-b.html`](viekey/ui/option-b.html) | the first direction-B render; `04-ui-options.md` names it, and it is kept for the reasoning behind the tokens |
+| [`viekey/ui/pages/`](viekey/ui/pages/) | the finished page mocks: `tong-quan`, `ung-dung`, `go-tat`, `phim-tat`, `chuyen-ma`, `quyen-truy-cap`, with `NOTES.md` on how they were built |
+| [`viekey/ui/shots/`](viekey/ui/shots/) | shell renders at 1440×900 and 1280×800, plus `shots/pages/` with both sizes of every page mock |
 
 Design language is locked to Fluent: layered light-on-dark surfaces, 1px hairline
 borders, 10–14 px radii, one muted accent, weight-contrast type, tabular numerals
