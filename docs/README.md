@@ -41,6 +41,13 @@ files rather than beside them.
 | [`viekey/ui/pages/`](viekey/ui/pages/) | the finished page mocks: `tong-quan`, `ung-dung`, `go-tat`, `phim-tat`, `chuyen-ma`, `quyen-truy-cap`, with `NOTES.md` on how they were built |
 | [`viekey/ui/shots/`](viekey/ui/shots/) | shell renders at 1440×900 and 1280×800, plus `shots/pages/` with both sizes of every page mock |
 
+`design.html` and the shell shots are the shipped artefacts and a test keeps them
+honest. The page mocks and their shots are a **snapshot**: they are produced on
+the design side, and nothing in this repository can detect that the source has
+moved on. Refresh them with `diff -r` against the design tree before copying — a
+directory mtime is not evidence, a copy taken mid-edit looks identical to one
+taken after it.
+
 Design language is locked to Fluent: layered light-on-dark surfaces, 1px hairline
 borders, 10–14 px radii, one muted accent, weight-contrast type, tabular numerals
 for every number.

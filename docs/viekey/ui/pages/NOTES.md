@@ -1,8 +1,8 @@
 # VieKeys — các trang còn lại
 
 Mỗi trang là một HTML tự chứa, dùng đúng token của `design.html`; sidebar highlight đúng leaf của trang, rail chỉ giữ ở nơi nó mang thông tin thật.
-- Sidebar = design.html + một leaf "Tổng quan" (icon i-pulse, trên nhóm "Gõ") vì brief có trang đó mà shell không có; design.html và `apps/settings/ui/index.html` cần thêm đúng leaf này (2 dòng + 1 symbol), nếu không Tổng quan không có lối vào.
-- Tab strip để cả hai tab ở trạng thái nghỉ (không tab nào `on`) trên mọi trang: trạng thái trang do sidebar mang, tránh hai chỗ cùng báo "đang mở"; design.html đang hard-code `Bộ gõ` là tab `on`.
+- Sidebar khớp design.html hiện tại: leaf "Tổng quan" (icon i-pulse) đứng đầu nhóm "Gõ", ngay sau group header; 7 leaf còn lại và các số đếm giữ nguyên.
+- Tab strip là workspace tab, chỉ trang sở hữu tab mới bật: `tong-quan` → tab "Tổng quan" `on` (tab này chỉ xuất hiện trên trang đó), `go-tat` → tab "Gõ tắt" `on`; Phím tắt / Ứng dụng / Quyền truy cập / Chuyển mã không sở hữu tab nào nên cả strip nghỉ, chỉ sidebar báo vị trí.
 
 - `tong-quan.html` — sức khoẻ bắt phím (event tap, ứng dụng đích, độ trễ, phím rơi, lỗi gần nhất, lần chạy), 4 KPI, 3 lần chuyển gần đây; rail: từ đang gõ, hệ thống, theo ứng dụng, gõ tắt, hôm nay; composer gõ thử.
 - `phim-tat.html` — 5 phím tắt với chip bấm-sửa-được, trạng thái "đang ghi tổ hợp", cảnh báo trùng ⌃⌥X, 3 thao tác gần đây; không rail (dùng hết chiều rộng).
