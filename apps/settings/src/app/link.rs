@@ -14,7 +14,7 @@ use tauri::{AppHandle, Emitter};
 use viekeys_daemon::ipc::{Request, Response};
 
 use super::state::{LinkCommand, Shared};
-use super::{tray, VIEW_EVENT};
+use super::VIEW_EVENT;
 use crate::view::DaemonView;
 
 /// How often the socket is asked for a status snapshot.
@@ -32,7 +32,6 @@ pub fn spawn(handle: AppHandle, shared: Arc<Shared>, commands: Receiver<LinkComm
         eprintln!("viekeys: cannot start the socket thread: {error}");
     }
 }
-
 
 /// Start the daemon that ships beside this binary, once, when nothing is
 /// listening.
@@ -122,7 +121,6 @@ fn publish(handle: &AppHandle, shared: &Arc<Shared>, view: DaemonView) {
     }
     let view = shared.view();
     let _ = handle.emit(VIEW_EVENT, &view);
-    tray::sync(handle, &view);
 }
 
 fn view_of(socket: &Path) -> DaemonView {
