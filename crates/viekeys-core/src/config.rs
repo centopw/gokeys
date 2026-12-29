@@ -84,6 +84,10 @@ pub struct Config {
     /// `Spelling` — **engine**: gate for every transformation.
     pub spell_checking: bool,
     /// `ModernOrthography` — **engine**: `hoá` (on) vs `hóa` (off) tone placement.
+    ///
+    /// The legacy global initialises to 1, but a fresh install writes 0
+    /// (`loadDefaultConfig`, `mac:AppDelegate.m:296`), so the shipped default is
+    /// the old style: `hóa`, `òa`, `úy`.
     pub modern_orthography: bool,
     /// `FreeMark` — **engine**: allow a tone on a bare `d`. Dead in both legacy
     /// apps (forced to 0 at init) but kept so the UI round-trips.
@@ -139,8 +143,11 @@ pub struct Config {
     pub gray_icon: bool,
     /// `SwitchKeyStatus` — host: the Vietnamese/English toggle chord, packed as
     /// `bits 24-31 character, 16-23 keycode, 0x800 shift, 0x400 cmd, 0x200 alt,
-    /// 0x100 ctrl, 0x8000 beep`. macOS ships `0x7A000206` (⌥Z), Windows'
-    /// intended value is `0x5A00025A` (Alt+Z).
+    /// 0x100 ctrl, 0x8000 beep`.
+    ///
+    /// A fresh install on either platform stores `0x7A000206` (⌥Z, the macOS
+    /// chord); Windows only reaches its intended `0x5A00025A` (Alt+Z) through
+    /// "Cài đặt gốc", so the legacy default is the macOS value everywhere.
     pub switch_key_status: u32,
 }
 
@@ -154,10 +161,11 @@ impl Default for Config {
 impl Config {
     /// A fresh config matching the legacy app on `platform`.
     pub fn legacy_defaults(platform: Platform) -> Self {
-        // The three settings the macOS and Windows apps disagreed on.
-        let (restore_if_wrong_spelling, send_key_step_by_step, switch_key_status) = match platform {
-            Platform::MacOs | Platform::Linux => (false, false, 0x7A00_0206),
-            Platform::Windows => (true, true, 0x5A00_025A),
+        // The two settings the macOS and Windows apps disagreed on. Everything
+        // else, including the toggle chord, ships identical on both.
+        let (restore_if_wrong_spelling, send_key_step_by_step) = match platform {
+            Platform::MacOs | Platform::Linux => (false, false),
+            Platform::Windows => (true, true),
         };
 
         Self {
@@ -166,7 +174,7 @@ impl Config {
             method: Method::Telex,
             encoding: Encoding::Unicode,
             spell_checking: true,
-            modern_orthography: true,
+            modern_orthography: false,
             free_mark: false,
             quick_telex: false,
             restore_if_wrong_spelling,
@@ -188,7 +196,7 @@ impl Config {
             show_icon_on_dock: false,
             perform_layout_compat: false,
             gray_icon: true,
-            switch_key_status,
+            switch_key_status: 0x7A00_0206,
         }
     }
 }
@@ -205,7 +213,7 @@ mod tests {
         assert_eq!(c.method, Method::Telex);
         assert_eq!(c.encoding, Encoding::Unicode);
         assert!(c.spell_checking);
-        assert!(c.modern_orthography);
+        assert!(!c.modern_orthography);
         assert!(!c.free_mark);
         assert!(!c.quick_telex);
         assert!(!c.restore_if_wrong_spelling);
@@ -231,7 +239,7 @@ mod tests {
     }
 
     #[test]
-    fn windows_differs_in_exactly_three_settings() {
+    fn windows_differs_in_exactly_two_settings() {
         let mac = Config::legacy_defaults(Platform::MacOs);
         let win = Config::legacy_defaults(Platform::Windows);
         let differing: Vec<&str> = [
@@ -243,10 +251,6 @@ mod tests {
                 "send_key_step_by_step",
                 mac.send_key_step_by_step != win.send_key_step_by_step,
             ),
-            (
-                "switch_key_status",
-                mac.switch_key_status != win.switch_key_status,
-            ),
         ]
         .into_iter()
         .filter(|(_, differs)| *differs)
@@ -254,13 +258,12 @@ mod tests {
         .collect();
         assert_eq!(
             differing,
-            [
-                "restore_if_wrong_spelling",
-                "send_key_step_by_step",
-                "switch_key_status"
-            ]
+            ["restore_if_wrong_spelling", "send_key_step_by_step"]
         );
-        assert_eq!(win.switch_key_status, 0x5A00_025A);
+        // The toggle chord is the macOS value on both: Windows' own constant only
+        // lands after "Cài đặt gốc".
+        assert_eq!(win.switch_key_status, mac.switch_key_status);
+        assert_eq!(win.switch_key_status, 0x7A00_0206);
     }
 
     #[test]
