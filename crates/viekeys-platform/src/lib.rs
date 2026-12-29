@@ -12,17 +12,56 @@
 //! revoked while the daemon is running. `docs/01-liveness.md` §6 requires the
 //! app to keep a visible, actionable state instead of exiting or typing into the
 //! void, which is what [`Permission`] encodes.
+//!
+//! # Health, as the brief names it
+//!
+//! The brief asks for eight distinguishable states. They map onto the tri-state
+//! health model `docs/01-liveness.md` §6 rule 8 requires like this:
+//!
+//! | brief state | this crate |
+//! |---|---|
+//! | Running | [`Health::Healthy`] |
+//! | TapDisabled | [`Health::Dead`] + [`Dead::TapDisabled`] |
+//! | TapReinstalled | [`Health::Degraded`] + [`Degraded::TapReinstalled`] |
+//! | PermissionMissing / Partial / Stale | [`Health::Dead`] + [`Dead::Permission`], and [`Transport::permission`] names which |
+//! | Stopped | [`Health::Dead`] + [`Dead::NotRunning`] |
+//!
+//! The extra [`Permission`] values ([`Permission::Partial`],
+//! [`Permission::StaleEntry`], [`Permission::RevokedWhileRunning`]) are what the
+//! UI needs to say *which* grant is wrong; `Health` stays tri-state so the menu
+//! bar has one icon and one accent.
+//!
+//! # The pieces
+//!
+//! * [`Transport`] captures keys and reports what it observes.
+//! * [`KeyProcessor`] is what the transport hands each [`Key`] to; the daemon
+//!   installs one that owns the engine.
+//! * [`Injector`] applies an [`Edit`] to the focused field; kept separate so the
+//!   IMK path and the CGEventTap path can coexist.
+//! * [`watchdog`] is the re-arm state machine, [`permission::decide`] the
+//!   permission state machine, [`Stats`] the observed health numbers and
+//!   [`bus::EventBus`] the channel the UI subscribes to.
+//!
+//! None of these depend on an OS API, which is why the failure mode that killed
+//! the old app is reproducible in `cargo test` with a fake tap.
 
 #![deny(missing_docs)]
 
+pub mod bus;
+pub mod permission;
+pub mod stats;
+pub mod testing;
+pub mod watchdog;
+
 use serde::{Deserialize, Serialize};
 
-pub use viekeys_core::{AppId, Encoding, Key, Language, Method};
+pub use stats::Stats;
+pub use viekeys_core::{AppId, Config, Edit, Encoding, Key, Language, Method};
 
 /// The permission state of the input transport.
 ///
-/// Ordered from unusable to fully usable by [`Permission::severity`] only; the
-/// variants are not otherwise ranked.
+/// All values are usable or not by [`Permission::is_usable`]; they are not
+/// otherwise ranked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Permission {
     /// Not granted, and not requested yet this run: show the first-run flow.
@@ -86,8 +125,9 @@ pub enum Health {
 /// Why the transport reports [`Health::Degraded`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Degraded {
-    /// The transport disabled itself and was re-enabled within the last minute.
-    ReArmedRecently,
+    /// The tap was disabled and had to be re-enabled or recreated within the
+    /// last minute. Healthy again, but on probation: the UI shows the recovery.
+    TapReinstalled,
     /// A callback exceeded the 5 ms budget (`docs/01-liveness.md` §6 rule 6).
     LatencyBudgetExceeded,
     /// Edits are being applied, but the replacement path is partial.
@@ -99,7 +139,12 @@ pub enum Degraded {
 pub enum Dead {
     /// The transport was never started, or was stopped.
     NotRunning,
-    /// No key event arrived within the watchdog window.
+    /// The tap exists in memory but the OS reports it disabled or its port
+    /// invalid: the explicit "alive but deaf" state the old app never exposed.
+    TapDisabled,
+    /// No key event arrived within the watchdog window. Used only by transports
+    /// that cannot ask the tap for its state; the macOS tap asks, so it reports
+    /// [`Dead::TapDisabled`] instead of guessing from silence.
     NoEvents,
     /// The permission state prevents capture.
     Permission(Permission),
@@ -194,6 +239,83 @@ impl std::fmt::Display for TransportError {
 
 impl std::error::Error for TransportError {}
 
+/// What the transport must do with the key it just captured.
+///
+/// Returned by [`KeyProcessor::process`]; the transport never swallows a key on
+/// its own (`docs/01-liveness.md` §6 rule 7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Disposition {
+    /// The processor posted the replacement; swallow the original event.
+    Consumed,
+    /// Let the OS type the key untouched.
+    PassThrough,
+}
+
+/// The daemon's hot path: one captured key in, one disposition out.
+///
+/// Implementations are installed with [`Transport::install_processor`] and run
+/// on the tap thread, inside the tap callback. They must therefore be bounded:
+/// pure engine work plus a fixed number of posted events, no blocking, no
+/// unbound loops, no waiting on a lock a UI thread can hold
+/// (`docs/01-liveness.md` §6 rules 1, 6, 14). A processor that cannot do the
+/// work in time must return [`Disposition::PassThrough`] rather than delay the
+/// callback.
+pub trait KeyProcessor: Send {
+    /// Handle one key press.
+    fn process(&mut self, key: Key) -> Disposition;
+
+    /// A permission observation from the transport, off the hot path.
+    fn note_permission(&mut self, _permission: Permission) {}
+
+    /// The frontmost application changed: the word in flight belongs to the
+    /// window that lost focus, not to the one being typed into.
+    fn note_foreground(&mut self) {}
+}
+
+/// Applies the engine's [`Edit`] to the focused field.
+///
+/// Kept out of the transport because the mechanism is a product decision: the
+/// shipping app prefers a real input method (IMK) with this synthetic-event
+/// injector as the "Global mode" fallback (`docs/03-platform-migration.md`
+/// §5.1). Both implement this trait, so the daemon wires either without
+/// touching the engine.
+pub trait Injector: Send {
+    /// Delete and insert per the edit. Returns whether the replacement reached
+    /// the OS; `false` makes the transport let the original key through.
+    fn apply(&mut self, edit: &Edit) -> bool;
+
+    /// Type one key literally, for the engine's explicit replay.
+    fn replay(&mut self, key: Key) -> bool;
+
+    /// Apply host settings that change how text is posted (the step-by-step
+    /// workaround, for example). Called off the hot path.
+    fn set_config(&mut self, _config: &Config) {}
+}
+
+/// A processor that does nothing: every key passes through.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NullProcessor;
+
+impl KeyProcessor for NullProcessor {
+    fn process(&mut self, _key: Key) -> Disposition {
+        Disposition::PassThrough
+    }
+}
+
+/// An injector that posts nothing; used by the settings UI and by tests.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NullInjector;
+
+impl Injector for NullInjector {
+    fn apply(&mut self, _edit: &Edit) -> bool {
+        false
+    }
+
+    fn replay(&mut self, _key: Key) -> bool {
+        false
+    }
+}
+
 /// One OS input transport: capture keys, apply edits, report health.
 ///
 /// Implementations own a dedicated tap thread and its run loop (never the UI
@@ -204,6 +326,14 @@ pub trait Transport: Send {
     /// re-checks permission and re-arms instead of failing.
     fn start(&mut self) -> Result<(), TransportError>;
 
+    /// Install the hot-path processor. Called once before [`Transport::start`];
+    /// a transport that captures without one is a bug, so implementations must
+    /// say so instead of swallowing keys.
+    ///
+    /// A default no-op keeps transports that do not capture (the settings UI's
+    /// stand-in, the stubs for the OSes not yet implemented) honest.
+    fn install_processor(&mut self, _processor: Box<dyn KeyProcessor>) {}
+
     /// Stop capturing and release the OS resources.
     fn stop(&mut self);
 
@@ -213,9 +343,37 @@ pub trait Transport: Send {
     /// Current permission state.
     fn permission(&self) -> Permission;
 
+    /// Push host settings that change capture or injection (for example the
+    /// step-by-step injection workaround). Safe to call while running.
+    fn set_config(&mut self, _config: Config) {}
+
+    /// Observed counters. The default is "nothing happened", which is the truth
+    /// for a transport that does not capture.
+    fn stats(&self) -> Stats {
+        Stats::default()
+    }
+
     /// The frontmost application, when the platform can tell.
     fn foreground_app(&self) -> Option<AppId> {
         None
+    }
+
+    /// The last transport-level failure, for the status snapshot. `None` means
+    /// every observed path is currently working.
+    fn last_error(&self) -> Option<String> {
+        None
+    }
+
+    /// Ask the OS for every grant this transport needs, showing the prompts.
+    /// Returns the state right after asking.
+    fn request_permission(&mut self) -> Permission {
+        self.permission()
+    }
+
+    /// Forget the current grants so the user can grant everything again (the
+    /// stale-TCC-entry recovery). Returns the state afterwards.
+    fn reset_permission(&mut self) -> Result<Permission, TransportError> {
+        Err(TransportError::UnsupportedPlatform)
     }
 }
 
@@ -285,8 +443,9 @@ mod tests {
     #[test]
     fn health_is_only_healthy_when_it_says_so() {
         assert!(Health::Healthy.is_healthy());
-        assert!(!Health::Degraded(Degraded::ReArmedRecently).is_healthy());
+        assert!(!Health::Degraded(Degraded::TapReinstalled).is_healthy());
         assert!(!Health::Dead(Dead::NoEvents).is_healthy());
+        assert!(!Health::Dead(Dead::TapDisabled).is_healthy());
         assert_eq!(Health::Dead(Dead::NoEvents).code(), "dead");
         assert_eq!(
             Health::Dead(Dead::Permission(Permission::RevokedWhileRunning)).code(),
@@ -301,6 +460,20 @@ mod tests {
         assert_eq!(transport.permission(), Permission::Missing);
         assert!(!transport.health().is_healthy());
         assert_eq!(transport.foreground_app(), None);
+    }
+
+    #[test]
+    fn the_null_types_never_claim_to_do_anything() {
+        let mut processor = NullProcessor;
+        assert_eq!(
+            processor.process(Key::new(viekeys_core::Code::Char('a'))),
+            Disposition::PassThrough
+        );
+        let mut injector = NullInjector;
+        assert!(!injector.apply(&Edit::PassThrough {
+            ext: viekeys_core::Ext::None
+        }));
+        assert!(!injector.replay(Key::new(viekeys_core::Code::Char('a'))));
     }
 
     #[test]
