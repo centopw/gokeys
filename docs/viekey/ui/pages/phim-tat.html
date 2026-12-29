@@ -97,6 +97,7 @@ kbd{font:inherit;font-size:var(--f-s);display:grid;place-items:center;min-width:
 
 /* recorder */
 .rec{display:flex;align-items:center;gap:16px;flex:none;padding:12px;border:1px solid var(--accent);background:var(--accent-soft);border-radius:var(--r-l)}
+.rec[hidden]{display:none}
 .rec>div:first-child{min-width:0;line-height:16px}
 .rec h2{color:var(--accent-ink)}
 .rec p{font-size:var(--f-s);line-height:15px;color:var(--ink-2)}
@@ -175,10 +176,10 @@ footer .end{margin-left:auto}
     <div class="body">
       <div class="title">
         <h1>Phím tắt toàn cục</h1>
-        <div class="btns"><button class="btn">Thêm tổ hợp</button></div>
+        <div class="btns"><button class="btn" data-action="record-start">Thêm tổ hợp</button></div>
       </div>
 
-      <section class="rec" aria-label="Đang ghi tổ hợp">
+      <section class="rec" data-recorder hidden aria-label="Đang ghi tổ hợp">
         <div>
           <h2>Đang ghi tổ hợp cho “Chuyển mã nhanh”</h2>
           <p>Nhấn tổ hợp mới · Esc để huỷ</p>

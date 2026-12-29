@@ -18,7 +18,7 @@
   --ctl:28px; --row:50px; --gap:20px;
 }
 @media (max-height:850px){ :root{--row:40px; --gap:12px} }
-*{box-sizing:border-box;margin:0;padding:0}
+
 html,body{height:100%;overflow:hidden}
 body{font:var(--f-m)/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI Variable","Segoe UI",system-ui,sans-serif;
   color:var(--ink);background:var(--shell);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
@@ -45,7 +45,7 @@ header{display:flex;align-items:center;gap:8px;padding:0 10px 0 18px}
 .search kbd{margin-left:auto;height:20px;min-width:30px;border-bottom-width:1px;font-size:var(--f-xs)}
 
 /* workspace */
-.work{display:grid;grid-template-columns:216px minmax(0,1fr) 284px;gap:10px;padding:0 10px;min-height:0}
+.work{display:grid;grid-template-columns:216px minmax(0,1fr) 284px;grid-template-rows:minmax(0,1fr);gap:10px;padding:0 10px;min-height:0}
 nav{display:flex;flex-direction:column;gap:2px;padding-top:5px;min-height:0}
 .brand{display:flex;align-items:center;gap:8px;height:var(--ctl);padding:0 8px;font-weight:600}
 .mark{display:grid;place-items:center;width:16px;height:16px;border-radius:var(--r-s);background:var(--accent);color:var(--on-accent);font-size:var(--f-xs);font-weight:800}
@@ -132,6 +132,40 @@ kbd{font:inherit;font-size:var(--f-s);display:grid;place-items:center;min-width:
 footer{display:flex;align-items:center;gap:16px;padding:0 10px 0 18px;font-size:var(--f-xs);color:var(--ink-3)}
 footer span{display:flex;align-items:center;gap:6px}
 footer .end{margin-left:auto}
+/* ---------- responsive: the window is not always 1440x900 ---------- */
+/* Below 1200 the right rail costs more than it gives: content keeps the width. */
+@media (max-width:1200px){
+  .work{grid-template-columns:216px minmax(0,1fr)}
+  .rail-panel{display:none}
+}
+/* Below 1060 the two settings columns and the permission card stop fitting. */
+@media (max-width:1060px){
+  .cols{grid-template-columns:minmax(0,1fr);gap:10px}
+  .perm-main{grid-template-columns:56px minmax(0,1fr);gap:10px}
+  .perm-main .btns{grid-column:1 / -1;justify-content:flex-start;flex-wrap:wrap}
+  .states{grid-template-columns:minmax(0,1fr)}
+  .state+.state{border-left:none;border-top:1px solid var(--warn-hair)}
+  .seg{width:auto;min-width:160px}
+}
+/* Below 880 the sidebar collapses to icons so the content keeps usable width. */
+@media (max-width:880px){
+  .work{grid-template-columns:56px minmax(0,1fr);gap:8px}
+  .brand span:not(.mark), .group-name, .leaf span, .leaf .end, .leaf .dot, .nav-note{display:none}
+  .leaf{justify-content:center;padding:0}
+  .brand{justify-content:center}
+  .page-head{flex-wrap:wrap;gap:8px}
+  .seg{margin-left:0}
+  .row{flex-wrap:wrap;gap:8px}
+  .row .ctl{margin-left:0;width:100%}
+  .popup{width:100%}
+  .composer{grid-template-columns:minmax(0,1fr);gap:6px}
+  .composer button{justify-self:end}
+}
+/* Nothing in the window may scroll sideways, ever. */
+.body, .rail, .work, .panel{overflow-x:hidden}
+.body > *, .rail > *, .cols > *, .row > *{min-width:0}
+
+*{box-sizing:border-box;margin:0;padding:0}
 </style>
 </head>
 <body>
@@ -140,6 +174,7 @@ footer .end{margin-left:auto}
   <symbol id="i-key" viewBox="0 0 16 16"><path d="M6 6h4v4H6zM6 6H4.5A1.5 1.5 0 1 1 6 4.5zM10 6V4.5A1.5 1.5 0 1 1 11.500 6zM10 10h1.500A1.5 1.5 0 1 1 10 11.500zM6 10v1.500A1.5 1.5 0 1 1 4.5 10z"/></symbol>
   <symbol id="i-macro" viewBox="0 0 16 16"><path d="M2 4h12M2 8h5M2 12h5M9.500 10h5M12 7.500 14.500 10 12 12.500"/></symbol>
   <symbol id="i-convert" viewBox="0 0 16 16"><path d="M2.500 5.500h11L11 3M13.500 10.500h-11L5 13"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 16 16"><path d="M2 8h2.700L6.700 4l3 8L11.500 8H14"/></symbol>
   <symbol id="i-apps" viewBox="0 0 16 16"><path d="M2.500 2.500h4v4h-4zM9.500 2.500h4v4h-4zM2.500 9.500h4v4h-4zM9.500 9.500h4v4h-4z"/></symbol>
   <symbol id="i-shield" viewBox="0 0 16 16"><path d="M8 1.800 13.500 4v3.800c0 3-2.300 5.200-5.500 6.400-3.200-1.200-5.500-3.400-5.500-6.400V4z"/></symbol>
   <symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 7.500V11M8 5h.1"/></symbol>
@@ -274,14 +309,14 @@ footer .end{margin-left:auto}
 
     <div class="dock">
       <div class="composer">
-        <input aria-label="Gõ thử" value="Chuyển mã xong rồi, giờ thử gõ tiếng Việt" spellcheck="false">
+        <input aria-label="Gõ thử" placeholder="Gõ thử: tieengs vieejt" spellcheck="false" autocomplete="off">
         <small>Gõ thử trong cửa sổ này, không cần cấp quyền</small>
         <button class="btn">Xoá</button>
       </div>
     </div>
   </main>
 
-  <aside class="panel">
+  <aside class="panel rail-panel">
     <div class="panel-head"><b>Trạng thái</b><span>›</span><span>trực tiếp</span></div>
     <div class="rail">
       <section>
@@ -324,5 +359,17 @@ footer .end{margin-left:auto}
   <span>Telex</span><span>Unicode dựng sẵn</span><span>⌥Z đổi Việt / Anh</span>
   <span class="end">VieKeys cho macOS</span>
 </footer>
+  <!-- viekeys-app:start -->
+  <link rel="stylesheet" href="app.css">
+  <script>
+    document.documentElement.dataset.probe = "inline";
+    if (window.__TAURI__) {
+      window.__TAURI__.core.invoke("log", { message: "inline script ran" });
+    } else {
+      document.documentElement.dataset.probe = "inline-no-tauri";
+    }
+  </script>
+  <script src="app.js" defer></script>
+  <!-- viekeys-app:end -->
 </body>
 </html>

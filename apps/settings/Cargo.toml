@@ -11,15 +11,44 @@ publish = false
 [features]
 default = []
 # The Tauri shell. Off by default so `cargo build --workspace` works on a machine
-# without the Tauri CLI, the platform webview headers or a display.
-tauri-app = ["dep:tauri", "dep:tauri-build"]
+# without the platform webview headers or a display; `scripts/run-ui.sh` turns it
+# on and launches the window.
+tauri-app = [
+    "dep:tauri",
+    "dep:tauri-build",
+    "dep:objc2-app-kit",
+    "dep:objc2-foundation",
+]
 
 [dependencies]
 viekeys-core = { workspace = true }
 viekeys-daemon = { workspace = true }
 viekeys-platform = { workspace = true }
+serde = { workspace = true }
 serde_json = { workspace = true }
-tauri = { version = "2", optional = true, default-features = false }
+# `wry` is the platform webview; `tray-icon` is the menu-bar item, which is where
+# the product lives (`README.md`, "Requirement: menu bar, not dock").
+tauri = { version = "2", optional = true, default-features = false, features = [
+    "wry",
+    "tray-icon",
+] }
+
+# Activating the app is the one thing Tauri does not do for a menu-bar app:
+# `AppHandle::show` only unhides, so a window opened by a process that was never
+# activated (a terminal launch, a helper script) stays behind whatever is in
+# front. These two crates are already in the tree through `wry`/`tao`.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = [
+    "std",
+    "NSApplication",
+] }
+objc2-foundation = { version = "0.3", optional = true, default-features = false, features = [
+    "std",
+] }
 
 [build-dependencies]
-tauri-build = { version = "2", optional = true, default-features = false }
+# `codegen` generates the app context in the build script, which is the only way
+# the embedded asset map follows a new file under `ui/` (see build.rs).
+tauri-build = { version = "2", optional = true, default-features = false, features = [
+    "codegen",
+] }
