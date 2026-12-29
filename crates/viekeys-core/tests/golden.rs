@@ -8,16 +8,15 @@
 //!
 //! Two tests live here:
 //!
-//! * [`golden_vectors_match_the_case_schema`] runs today. It proves the Rust
-//!   types decode the real corpus — method and encoding names, flag types, the
-//!   `macro` record — so a schema drift is caught before the port starts.
-//! * [`golden_vectors_replay`] is ignored until `Engine::feed` is implemented. It
-//!   still compiles, so the replay harness cannot rot: implementing the engine
-//!   makes `cargo test -p viekeys-core -- --ignored` the acceptance gate.
+//! * [`golden_vectors_match_the_case_schema`] proves the Rust types decode the
+//!   real corpus — method and encoding names, flag types, the `macro` record —
+//!   so a schema drift is caught before a replay mismatch hides it.
+//! * [`golden_vectors_replay`] is the acceptance gate: every vector must produce
+//!   the oracle's bytes and cell count.
 
 use serde::Deserialize;
 use viekeys_core::{
-    Code, Config, Edit, Encoding, Engine, Key, Macro, MacroTable, Method, Modifiers,
+    Code, Config, Edit, Encoding, Engine, Key, Macro, MacroTable, Method, Modifiers, Replay,
 };
 
 /// The whole golden file.
@@ -175,14 +174,63 @@ fn parse_key(token: &str, caps: bool) -> Key {
 }
 
 /// The host mirror of `docs/02-input-pipeline.md` §2: apply one edit to the text
-/// typed so far and return the new text plus the engine cell count.
-fn apply(text: &mut String, cells: &mut u32, edit: &Edit) {
+/// typed so far.
+///
+/// One engine cell is one character of the text: a replacement's `text` carries
+/// one character per unit, whatever the charset needs on the wire (see
+/// `src/encode.rs`), so a backspace pops exactly one cell.
+///
+/// A pass-through key is typed by the host, not by the engine — the legacy
+/// `OpenKey.mm` types it with `keyCodeToCharacter(code | CAPS_MASK)` and gets
+/// nothing back for a shifted digit or symbol, which is reproduced here.
+fn literal(key: &Key) -> Option<char> {
+    match (key.code, key.caps) {
+        (Code::Space, _) => Some(' '),
+        (Code::Return, _) => Some('\n'),
+        (Code::Tab, _) => Some('\t'),
+        (Code::Char(c), true) if c.is_ascii_alphabetic() => Some(c.to_ascii_uppercase()),
+        (Code::Char(_), true) => None,
+        (Code::Char(c), false) => Some(c),
+        _ => None,
+    }
+}
+
+fn apply(text: &mut String, cells: &mut u32, key: &Key, edit: &Edit) {
     match edit {
-        Edit::PassThrough { .. } => {}
-        Edit::Replace {
-            back, text: insert, ..
+        Edit::PassThrough { .. } => {
+            if key.is_shortcut() {
+                return; // a control chord types nothing
+            }
+            if matches!(key.code, Code::Backspace) {
+                text.pop();
+                *cells = cells.saturating_sub(1);
+                return;
+            }
+            if let Some(c) = literal(key) {
+                text.push(c);
+                *cells += 1;
+            }
         }
-        | Edit::Macro {
+        Edit::Replace {
+            back,
+            text: insert,
+            replay,
+            ..
+        } => {
+            for _ in 0..*back {
+                text.pop();
+                *cells = cells.saturating_sub(1);
+            }
+            text.push_str(insert);
+            *cells += insert.chars().count() as u32;
+            if *replay != Replay::No {
+                if let Some(c) = literal(key) {
+                    text.push(c);
+                    *cells += 1;
+                }
+            }
+        }
+        Edit::Macro {
             back, text: insert, ..
         } => {
             for _ in 0..*back {
@@ -191,12 +239,58 @@ fn apply(text: &mut String, cells: &mut u32, edit: &Edit) {
             }
             text.push_str(insert);
             *cells += insert.chars().count() as u32;
+            if let Some(c) = literal(key) {
+                text.push(c);
+                *cells += 1;
+            }
         }
     }
 }
 
-fn hex(text: &str) -> String {
-    text.bytes()
+/// The combining marks of the Unicode compound table, one per mark number.
+const COMBINING: [u32; 5] = [0x0301, 0x0300, 0x0309, 0x0303, 0x0323];
+
+/// The bytes the host sends for one character of the engine's text.
+///
+/// The engine emits one character per unit; this is the inverse of that, the
+/// same step `docs/harness/driver.cpp:renderUnit` applies to one `charData`
+/// entry. Legacy single-byte charsets pack their bytes low half first, and the
+/// host writes the high byte only when it is above 32.
+fn bytes_of(encoding: Encoding, text: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len());
+    for c in text.chars() {
+        let code = c as u32;
+        match encoding {
+            Encoding::Unicode => {
+                let mut buf = [0u8; 4];
+                out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+            }
+            Encoding::UnicodeCompound => {
+                let base = char::from_u32(code & 0x1FFF).unwrap_or(c);
+                let mark = (code >> 13) as usize;
+                let mut buf = [0u8; 4];
+                out.extend_from_slice(base.encode_utf8(&mut buf).as_bytes());
+                if let Some(combining) = COMBINING.get(mark.wrapping_sub(1)) {
+                    if let Some(combining) = char::from_u32(*combining) {
+                        out.extend_from_slice(combining.encode_utf8(&mut buf).as_bytes());
+                    }
+                }
+            }
+            Encoding::Tcvn3 | Encoding::VniWindows | Encoding::Cp1258 => {
+                out.push((code & 0xFF) as u8);
+                let high = ((code >> 8) & 0xFF) as u8;
+                if high > 32 {
+                    out.push(high);
+                }
+            }
+        }
+    }
+    out
+}
+
+fn hex(case: &Case, text: &str) -> String {
+    bytes_of(case.code_table, text)
+        .iter()
         .map(|b| format!("{b:02x}"))
         .collect::<Vec<_>>()
         .join(" ")
@@ -232,7 +326,6 @@ fn golden_vectors_match_the_case_schema() {
 }
 
 #[test]
-#[ignore = "engine port in progress: Engine::feed is todo!()"]
 fn golden_vectors_replay() {
     let golden = load();
 
@@ -245,10 +338,10 @@ fn golden_vectors_replay() {
 
         for key in case.keys() {
             let edit = engine.feed(key);
-            apply(&mut typed, &mut cells, &edit);
+            apply(&mut typed, &mut cells, &key, &edit);
         }
 
-        assert_eq!(hex(&typed), case.out_hex, "vector {} output", case.id);
+        assert_eq!(hex(case, &typed), case.out_hex, "vector {} output", case.id);
         assert_eq!(cells, case.cells, "vector {} cell count", case.id);
     }
 }

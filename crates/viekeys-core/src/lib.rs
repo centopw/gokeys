@@ -17,11 +17,9 @@
 //!
 //! # Status
 //!
-//! This crate is a scaffold. Types, config, legacy settings import and the
-//! macro / smart-switch tables are real and tested; [`Engine::feed`] is
-//! [`todo!`] because the transformation port is the next slice. Behaviour is
-//! pinned by `docs/harness/golden.json` (503 vectors) and
-//! `tests/golden.rs` replays it once the transform lands.
+//! The transformation engine is ported: [`Engine::feed`] is a faithful port of
+//! `vKeyHandleEvent` and its helpers, pinned by the 503 vectors in
+//! `docs/harness/golden.json` (`tests/golden.rs` replays them).
 //!
 //! # Modules
 //!
@@ -34,10 +32,12 @@
 //! | [`legacy`] | `NSUserDefaults` / registry import | done |
 //! | [`macro_table`] | `Macro.cpp` | table only |
 //! | [`smart_switch`] | `SmartSwitchKey.cpp` | table only |
-//! | [`engine`] | `Engine.cpp` | scaffold |
-//! | [`transform`] | `Engine.cpp:1055 handleMainKey` | to port |
-//! | [`spelling`] | `Engine.cpp:176 checkSpelling` | to port |
-//! | [`encode`] | `Engine.cpp:501 getCharacterCode` | to port |
+//! | [`engine`] | `Engine.cpp` `vKeyHandleEvent` | done |
+//! | [`transform`] | `Engine.cpp:1055 handleMainKey` | done |
+//! | [`spelling`] | `Engine.cpp:176 checkSpelling` | done |
+//! | [`encode`] | `Engine.cpp:501 getCharacterCode` | done |
+//! | [`cell`] | `DataType.h` cell flags | done |
+//! | `tables` | `Vietnamese.cpp` | generated |
 
 #![deny(missing_docs)]
 
@@ -51,8 +51,10 @@ pub mod macro_table;
 pub mod method;
 pub mod smart_switch;
 
+mod cell;
 mod encode;
 mod spelling;
+mod tables;
 mod transform;
 
 pub use config::{Config, Language, Platform, SCHEMA_VERSION};
