@@ -169,9 +169,14 @@
     } else if (el.classList.contains("pick") || el.classList.contains("gk-box")) {
       // Our own listbox: press, point at another row, release — the one way a
       // person picks a choice in it. The listbox phase below proves the save.
-      el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
-      await sleep(60);
-      const rows = [...document.querySelectorAll("#gk-list .gk-opt")];
+      // A scroll event left over from the control before it closes the list, as it
+      // should; on a slow machine that arrives late, so open it again.
+      let rows = [];
+      for (let tries = 0; tries < 5 && !rows.length; tries += 1) {
+        el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+        await sleep(60);
+        rows = [...document.querySelectorAll("#gk-list .gk-opt")];
+      }
       const other = rows.find((row) => row.getAttribute("aria-selected") !== "true") ?? rows[0];
       if (other) {
         other.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
