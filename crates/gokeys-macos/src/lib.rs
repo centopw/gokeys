@@ -128,6 +128,7 @@ pub struct PermissionReport {
     pub stale: bool,
 }
 
+#[cfg(target_os = "macos")]
 impl PermissionReport {
     /// True when capture and injection can both work now.
     pub fn usable(self) -> bool {
