@@ -1,61 +1,90 @@
-# VieKeys
+<p align="center"><img src="apps/settings/icons/icon_128x128.png" width="96" alt=""></p>
+<h1 align="center">goKeys</h1>
+<p align="center">Type Vietnamese in any app on your Mac.</p>
+<p align="center"><a href="README.vi.md">Tiếng Việt</a> · <a href="https://github.com/centopw/gokeys/releases">Download</a> · <a href="https://github.com/centopw/gokeys/issues">Report a problem</a></p>
 
-A Vietnamese input method for macOS, Windows and Linux, rewritten in Rust from the
-unmaintained [OpenKey](https://github.com/tuyenvm/OpenKey) 2.0.5 Objective-C app.
+Your keyboard has no `ế` or `ư`. goKeys turns ordinary keys into Vietnamese letters while you type:
 
-VieKeys exists because the old app stops converting while still running: its
-CoreGraphics event tap failed once at launch, was never re-created, and there is no
-surface that says so (`docs/01-liveness.md`). The rewrite keeps every behaviour
-users rely on — Telex/VNI, five output encodings, macros, smart switching,
-per-app settings — and makes input capture observable and re-armable instead of
-a boolean set once at startup.
+| You type | You get | Typing style |
+|---|---|---|
+| `tieengs Vieetj` | tiếng Việt | Telex |
+| `tie61ng Vie65t` | tiếng Việt | VNI |
 
-## Architecture
+![The goKeys settings window](docs/images/window.png)
 
-A pure engine, one transport per OS, a headless daemon, and an optional window.
-`viekeys-core` turns a keystroke into an *edit* — "delete N characters, insert this
-text, maybe replay the key" — with no OS types, no I/O and no globals, so the whole
-Vietnamese transformation is testable and fuzzable off-device; `viekeys-{macos,
-windows,linux}` own the OS side (event tap, hook, X11/Wayland, permissions, key
-injection); `viekeys-daemon` wires one transport to the engine and owns the config,
-so the keystroke path never crosses IPC; `apps/settings` is a Tauri v2 window that
-talks to the daemon only for status and settings. `viekeys-platform` is the seam
-between them: the transport trait, the permission state and the events the UI
-renders.
+## What it does
 
-## Build and test
+- **Switch with one shortcut.** Press <kbd>⌥</kbd> <kbd>Z</kbd> to go between Vietnamese and English. The menu bar shows **V** or **E**.
+- **Remembers each app.** Vietnamese in your chat app, English in your code editor, without switching by hand.
+- **Gõ tắt (text shortcuts).** Type `vn`, get `Việt Nam`.
+- **Old documents.** Types and converts Unicode, TCVN3 (ABC), VNI Windows, Unicode tổ hợp and CP1258.
+- **Tells you when something is wrong.** If macOS blocks goKeys or another app locks the keyboard, the menu says so and says what to do.
+- **Private.** goKeys has no network code and never saves what you type.
+
+## Is it ready?
+
+| System | Status |
+|---|---|
+| macOS 12 or newer, Apple silicon and Intel | **Beta.** Used every day by its author. |
+| Windows, Linux | Not usable yet. The code is here, but there is no app to install. |
+
+Next: a smart mode that decides word by word, so `tôi quên password rồi` works without switching languages.
+
+## Install on a Mac
+
+1. Download **goKeys.dmg** from [Releases](https://github.com/centopw/gokeys/releases) and open it.
+2. Drag **goKeys** onto **Applications**.
+3. Open goKeys. macOS will refuse the first time, because this beta is not registered with Apple. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+4. goKeys asks for permission to read and type keys. Turn on **goKeys** under **Accessibility**, and under **Input Monitoring** if macOS asks.
+5. Quit other Vietnamese keyboards, so letters are not typed twice.
+
+A **V** in the menu bar means you can type.
+
+**After an update** you have to give the permission again: remove goKeys from the Accessibility list with **–**, then add it back. This goes away once releases are signed with an Apple developer account.
+
+**To remove it**, turn off **Khởi động cùng máy** (start at login) in the settings window, quit goKeys from the menu bar and drag it to the Trash. Your settings stay in `~/Library/Application Support/gokeys`; delete that folder too if you want them gone.
+
+## If it does not type
+
+| What you see | What to do |
+|---|---|
+| **E** in the menu bar | Press <kbd>⌥</kbd> <kbd>Z</kbd>. |
+| The menu asks for permission | Follow step 4 above. If the switch is already on, remove goKeys from the list and add it again. |
+| It stops in one place, such as a password box | Normal. macOS hides those keys from every app. It comes back when you leave the box. |
+| Letters appear twice | Another Vietnamese keyboard is running. Quit it. |
+
+Still stuck? [Open an issue](https://github.com/centopw/gokeys/issues) and paste the output of this command. It lists settings and counters, never your text:
 
 ```sh
-cargo build --workspace
-cargo test --workspace        # or: cargo test -p viekeys-core
+/Applications/goKeys.app/Contents/MacOS/gokeysd status
+```
+
+## Build it yourself
+
+You need [Rust](https://rustup.rs) and Apple's command line tools (`xcode-select --install`).
+
+```sh
+git clone https://github.com/centopw/gokeys.git
+cd gokeys
+scripts/dev-signing.sh      # once: a local signature, so the permission survives rebuilds
+scripts/install-macos.sh    # build, check and install /Applications/goKeys.app
+```
+
+Before you send a change:
+
+```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
 ```
 
-The Tauri shell in `apps/settings` is behind its `tauri-app` feature and is not
-built by default, so none of the above needs the Tauri CLI or a webview.
+| Folder | What is in it |
+|---|---|
+| `crates/gokeys-core` | The typing rules: a key goes in, a text change comes out |
+| `crates/gokeys-macos`, `-windows`, `-linux` | Reading and sending keys on each system |
+| `crates/gokeys-daemon` | The background program that connects the two |
+| `crates/gokeys-smart` | The smart mode, not connected yet |
+| `apps/settings` | The window and the menu-bar panel |
+| `docs` | Why things work the way they do |
 
-Engine behaviour is pinned byte-for-byte by `docs/harness/golden.json`, 503 vectors
-captured from the legacy C++ engine. `crates/viekeys-core/tests/golden.rs` parses
-the corpus today and replays it once `Engine::feed` is implemented:
-
-```sh
-cargo test -p viekeys-core -- --ignored     # the golden replay, once the port lands
-```
-
-Status: the workspace, config and platform seams are real; the engine
-transformation and the OS transports are still `todo!()`. See `docs/README.md` for
-the research that specifies them.
-
-## Licence
-
-VieKeys' own code is MIT (`LICENSE`).
-
-`docs/harness/golden.json` is not source code: it is a record of observed
-input → output behaviour, generated by running the legacy engine headless and
-capturing what it typed. The legacy apps' source was read as *behaviour* only —
-architecture and semantics — and no legacy implementation code is copied, ported
-line-for-line or vendored here; the reference implementations carry their own
-licences (OpenKey is GPL-3.0-or-later, and the permission model was studied from
-GPL-3.0-or-later work), which is why the port is a clean-room behavioural rewrite
-targeting the captured vectors rather than a translation.
+To publish a version, change `version` in `Cargo.toml`, then push a tag with the same number (`v0.1.0`). GitHub runs every check, builds the app for both kinds of Mac and publishes it.
