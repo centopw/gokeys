@@ -76,14 +76,23 @@ jobs:
       - run: cargo clippy -p gokeys-settings --features tauri-app --all-targets --locked -- -D warnings
       - run: cargo test -p gokeys-settings --features tauri-app --locked --no-fail-fast
       - run: node --test apps/settings/ui/rules.test.js
-      - name: Every state fits
-        run: bash apps/settings/check-layout.sh
-      - name: Every control does its one job
-        run: bash apps/settings/check-actions.sh
-      - name: Dropdowns and tooltips
-        run: bash apps/settings/check-controls.sh
-      - name: The same in WebKit, the engine the window runs on
-        run: bash apps/settings/check-webkit.sh
+
+  pages:
+    name: Pages (${{ matrix.check }})
+    runs-on: macos-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # layout: every state fits. actions: every control does its one job.
+        # controls: dropdowns and tooltips. webkit: actions again, in the engine
+        # the window runs on.
+        check: [layout, actions, controls, webkit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash apps/settings/check-${{ matrix.check }}.sh
 
   app:
     name: Build goKeys.app

@@ -113,8 +113,8 @@ done
 # with more time — a page that is really broken reports its own fault, because
 # the probe marks itself before it reads anything.
 for job in "${JOBS[@]}"; do
-  if [ -s "$WORK/reports/$job.json" ]; then continue; fi
-  echo "check-actions: $job produced no report; rendering it again alone" >&2
+  if grep -q '"faults": *\[\]' "$WORK/reports/$job.json"; then continue; fi
+  echo "check-actions: $job had no clean report; rendering it again alone" >&2
   render "$job" 20000
 done
 

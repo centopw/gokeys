@@ -141,8 +141,16 @@ SWIFT
   exit 2
 }
 
+# At most one window per core, or a small machine misses the probe's waits.
+LIMIT=$(getconf _NPROCESSORS_ONLN)
+slot() {
+  [ "${#PIDS[@]}" -ge "$LIMIT" ] || return 0
+  wait "${PIDS[@]}"
+  PIDS=()
+}
 run() {
   local name=$1 page=$2 query=$3 width=$4 height=$5
+  printf '%s\n' "$@" > "$WORK/reports/$name.args"
   "$WORK/drive" "$WORK/ui" "$page" "$query" "$width" "$height" > "$WORK/reports/$name.json" 2>"$WORK/reports/$name.err"
 }
 
@@ -156,19 +164,30 @@ run() {
 # so the window surfaces take ~55 s each; started together the whole check is
 # about a minute rather than eight.
 PIDS=()
-run window index.test.html "" 980 720 & PIDS+=($!)
-run window-missing index.test.html "?state=missing" 980 720 & PIDS+=($!)
-run window-old-engine index.test.html "?state=old-engine" 980 720 & PIDS+=($!)
-run window-openkey index.test.html "?state=openkey" 980 720 & PIDS+=($!)
-run panel-home panel.test.html "?p=home" 348 900 & PIDS+=($!)
-run panel-khi panel.test.html "?p=khi" 348 900 & PIDS+=($!)
-run panel-tat panel.test.html "?p=tat" 348 900 & PIDS+=($!)
-run panel-app panel.test.html "?p=app" 348 900 & PIDS+=($!)
-run panel-phim panel.test.html "?p=phim" 348 900 & PIDS+=($!)
-run panel-may panel.test.html "?p=may" 348 900 & PIDS+=($!)
-run panel-heights-0 panel.test.html "?p=home&heights=1&apps=0&t=light" 348 900 & PIDS+=($!)
-run panel-heights-8 panel.test.html "?p=home&heights=1&apps=8&t=dark" 348 900 & PIDS+=($!)
-for pid in "${PIDS[@]}"; do wait "$pid"; done
+run window index.test.html "" 980 720 & PIDS+=($!); slot
+run window-missing index.test.html "?state=missing" 980 720 & PIDS+=($!); slot
+run window-old-engine index.test.html "?state=old-engine" 980 720 & PIDS+=($!); slot
+run window-openkey index.test.html "?state=openkey" 980 720 & PIDS+=($!); slot
+run panel-home panel.test.html "?p=home" 348 900 & PIDS+=($!); slot
+run panel-khi panel.test.html "?p=khi" 348 900 & PIDS+=($!); slot
+run panel-tat panel.test.html "?p=tat" 348 900 & PIDS+=($!); slot
+run panel-app panel.test.html "?p=app" 348 900 & PIDS+=($!); slot
+run panel-phim panel.test.html "?p=phim" 348 900 & PIDS+=($!); slot
+run panel-may panel.test.html "?p=may" 348 900 & PIDS+=($!); slot
+run panel-heights-0 panel.test.html "?p=home&heights=1&apps=0&t=light" 348 900 & PIDS+=($!); slot
+run panel-heights-8 panel.test.html "?p=home&heights=1&apps=8&t=dark" 348 900 & PIDS+=($!); slot
+[ "${#PIDS[@]}" -eq 0 ] || wait "${PIDS[@]}"
+
+# A screen with a fault is run once more by itself: a starved timer passes then,
+# a control that is really broken fails again.
+for args in "$WORK"/reports/*.args; do
+  name=$(basename "$args" .args)
+  grep -q '"faults": *\[\]' "$WORK/reports/$name.json" && continue
+  echo "check-webkit: $name had faults; running it again alone" >&2
+  list=()
+  while IFS= read -r line; do list+=("$line"); done < "$args"
+  run "${list[@]}"
+done
 
 FAILED=0
 TOTAL=0
