@@ -2,7 +2,7 @@
 
 **B — Fluent pro-tool shell.** The window is the shell; the content lives inside it as an inset panel with its own header. Option A was rejected.
 
-Files: `docs/viekey/ui/option-b.html` · shot `docs/viekey/ui/shots/option-b-window.png`. The shipped shell is `docs/viekey/ui/design.html`, with the page mocks under `docs/viekey/ui/pages/`.
+Files: `docs/gokeys/ui/option-b.html` · shot `docs/gokeys/ui/shots/option-b-window.png`. The shipped shell is `docs/gokeys/ui/design.html`, with the page mocks under `docs/gokeys/ui/pages/`.
 
 ## Structure — shell first, content inside
 

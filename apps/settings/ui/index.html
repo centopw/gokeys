@@ -1,375 +1,77 @@
-<!DOCTYPE html>
-<html lang="vi">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VieKeys</title>
-<style>
-:root{
-  color-scheme:dark;
-  --shell:#141618; --panel:#1C1F21; --card:#23272A; --field:#181B1D; --active:#2C3235;
-  --hair:#353B3F; --hair-soft:#2D3235;
-  --ink:#ECEFEE; --ink-2:#B4BDB9; --ink-3:#9BA5A1;
-  --accent:#4CC79A; --accent-soft:#17382D; --accent-ink:#8CE5C0; --on-accent:#05221A;
-  --warn:#EDB57C; --warn-2:#D9BA9B; --warn-bg:#2B231A; --warn-hair:#54412B;
-  --close:#EC6A5E; --mini:#F4BF4F; --zoom:#61C554;
-  --r-s:4px; --r-m:6px; --r-l:12px; --r-full:999px;
-  --f-xs:11px; --f-s:12px; --f-m:13px; --f-l:20px;
-  --ctl:28px; --row:50px; --gap:20px;
-}
-@media (max-height:850px){ :root{--row:40px; --gap:12px} }
-
-html,body{height:100%;overflow:hidden}
-body{font:var(--f-m)/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI Variable","Segoe UI",system-ui,sans-serif;
-  color:var(--ink);background:var(--shell);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
-  display:grid;grid-template-rows:44px minmax(0,1fr) 28px}
-button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;white-space:nowrap}
-button:focus-visible,[draggable]:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
-svg.sm{width:12px;height:12px;stroke-width:1.9} /* 1.9 x 12/16 = same painted stroke as 1.4 x 16/16 */
-
-/* top bar */
-header{display:flex;align-items:center;gap:8px;padding:0 10px 0 18px}
-.lights{display:flex;gap:8px;width:210px;flex:none}
-.lights i{width:12px;height:12px;border-radius:var(--r-full);background:var(--close)}
-.lights i:nth-child(2){background:var(--mini)} .lights i:nth-child(3){background:var(--zoom)}
-.tabs{display:flex;gap:4px}
-.tab{display:flex;align-items:center;gap:8px;height:var(--ctl);padding:0 12px;border-radius:var(--r-m);font-size:var(--f-s);color:var(--ink-2)}
-.tab.on{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
-.icon{width:var(--ctl);height:var(--ctl);display:grid;place-items:center;border-radius:var(--r-m);color:var(--ink-3)}
-.top-end{margin-left:auto;display:flex;align-items:center;gap:8px}
-.chip{display:flex;align-items:center;gap:8px;height:var(--ctl);padding:0 12px;border-radius:var(--r-full);font-size:var(--f-s);
-  border:1px solid var(--warn-hair);background:var(--warn-bg);color:var(--warn)}
-.dot{width:6px;height:6px;border-radius:var(--r-full);background:var(--warn);flex:none}
-.search{display:flex;align-items:center;gap:7px;width:200px;height:var(--ctl);padding:0 3px 0 8px;border:1px solid var(--hair);border-radius:var(--r-m);color:var(--ink-3);font-size:var(--f-s)}
-.search kbd{margin-left:auto;height:20px;min-width:30px;border-bottom-width:1px;font-size:var(--f-xs)}
-
-/* workspace */
-.work{display:grid;grid-template-columns:216px minmax(0,1fr) 284px;grid-template-rows:minmax(0,1fr);gap:10px;padding:0 10px;min-height:0}
-nav{display:flex;flex-direction:column;gap:2px;padding-top:5px;min-height:0}
-.brand{display:flex;align-items:center;gap:8px;height:var(--ctl);padding:0 8px;font-weight:600}
-.mark{display:grid;place-items:center;width:16px;height:16px;border-radius:var(--r-s);background:var(--accent);color:var(--on-accent);font-size:var(--f-xs);font-weight:800}
-.group-name{font-size:var(--f-xs);font-weight:600;color:var(--ink-3);padding:16px 8px 4px}
-.leaf{display:flex;align-items:center;gap:8px;height:var(--ctl);padding:0 8px;border-radius:var(--r-m);font-size:var(--f-s);color:var(--ink-2);text-align:left}
-.leaf.on{background:var(--active);color:var(--ink);font-weight:600}
-.leaf.on svg{color:var(--accent-ink)}
-.leaf .end{margin-left:auto;font-size:var(--f-xs);color:var(--ink-3);font-weight:400}
-.leaf .dot{margin-left:auto}
-.nav-note{margin-top:auto;padding:8px 8px 4px;font-size:var(--f-xs);color:var(--ink-3)}
-
-.panel{display:flex;flex-direction:column;min-height:0;background:var(--panel);border:1px solid var(--hair-soft);border-radius:var(--r-l);overflow:hidden}
-.panel-head{display:flex;align-items:center;gap:8px;height:38px;flex:none;padding:0 6px 0 16px;border-bottom:1px solid var(--hair-soft);font-size:var(--f-s)}
-.panel-head b{font-weight:600}
-.panel-head span{color:var(--ink-3)}
-.panel-head .actions{margin-left:auto;display:flex}
-aside .panel-head{padding:0 10px 0 22px}
-
-/* content */
-.body{flex:1;min-height:0;overflow:auto;padding:var(--gap) 16px 0;display:flex;flex-direction:column;gap:var(--gap)}
-.title{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none}
-h1{font-size:var(--f-l);font-weight:650;letter-spacing:-.01em;line-height:28px}
-.seg{display:grid;grid-template-columns:1fr 1fr;width:188px;height:var(--ctl);padding:2px;gap:2px;background:var(--field);border:1px solid var(--hair);border-radius:var(--r-m)}
-.seg button{font-size:var(--f-s);border-radius:var(--r-s);color:var(--ink-2)}
-.seg [aria-pressed=true]{background:var(--active);color:var(--ink);font-weight:600}
-
-.perm{flex:none;border:1px solid var(--warn-hair);background:var(--warn-bg);border-radius:var(--r-l)}
-.perm-main{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px}
-.tile{width:56px;height:56px;border:1px dashed var(--warn);border-radius:var(--r-l);display:grid;place-items:center;cursor:grab}
-.app-icon{width:42px;height:42px;border-radius:var(--r-l);background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-size:var(--f-l);font-weight:800}
-h2{font-size:var(--f-m);font-weight:600;color:var(--warn)}
-.perm p{font-size:var(--f-s);color:var(--warn-2)}
-.perm p.hint{display:flex;align-items:center;gap:6px;font-size:var(--f-xs);margin-top:4px}
-.btns{display:flex;gap:8px}
-.btn{height:var(--ctl);padding:0 12px;border:1px solid var(--hair);border-radius:var(--r-m);background:var(--card);font-size:var(--f-s);font-weight:600}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-.states{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--warn-hair)}
-.state{padding:8px 12px;font-size:var(--f-xs);color:var(--warn-2)}
-.state+.state{border-left:1px solid var(--warn-hair)}
-.state b{display:flex;align-items:center;gap:6px;font-size:var(--f-s);font-weight:600;color:var(--ink)}
-.state.ok svg{color:var(--accent-ink)} .state.part svg,.state.wait svg{color:var(--warn)}
-
-.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;flex:none;align-items:start}
-.stack{display:flex;flex-direction:column;gap:var(--gap)}
-h3{font-size:var(--f-xs);font-weight:600;color:var(--ink-3);line-height:16px;padding:0 12px;margin-bottom:4px}
-.card{background:var(--card);border:1px solid var(--hair-soft);border-radius:var(--r-l)}
-.row{display:flex;align-items:center;gap:12px;height:var(--row);padding:0 12px}
-.row+.row{border-top:1px solid var(--hair-soft)}
-.row>div:first-child{min-width:0;line-height:16px}
-.row small{display:block;font-size:var(--f-xs);line-height:15px;color:var(--ink-3);white-space:nowrap}
-.row>:last-child:not(:first-child){margin-left:auto;flex:none}
-.popup{display:flex;align-items:center;justify-content:space-between;width:152px;height:var(--ctl);padding:0 8px 0 10px;background:var(--field);border:1px solid var(--hair);border-radius:var(--r-m);font-size:var(--f-s)}
-.popup svg{color:var(--ink-3)}
-.switch{width:36px;height:20px;border-radius:var(--r-full);background:var(--accent);padding:3px;display:flex;justify-content:flex-end}
-.switch::after{content:"";width:14px;height:14px;border-radius:var(--r-full);background:var(--on-accent)}
-.switch[aria-checked=false]{background:transparent;border:1px solid var(--ink-3);padding:2px;justify-content:flex-start}
-.switch[aria-checked=false]::after{background:var(--ink-3)}
-.keys{display:flex;gap:4px}
-kbd{font:inherit;font-size:var(--f-s);display:grid;place-items:center;min-width:24px;height:24px;padding:0 6px;border:1px solid var(--hair);border-bottom-width:2px;border-radius:var(--r-s);background:var(--field);color:var(--ink-2)}
-.convert .popup{width:152px}
-.convert .flow{display:flex;align-items:center;gap:8px;color:var(--ink-3)}
-
-/* composer */
-.dock{flex:none;margin-top:auto;padding:12px 16px;border-top:1px solid var(--hair-soft)}
-.composer{background:var(--field);border:1px solid var(--hair);border-radius:var(--r-l);padding:8px 8px 8px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:center}
-.composer input{font:inherit;color:var(--ink);background:none;border:0;width:100%;height:24px;caret-color:var(--accent)}
-.composer small{font-size:var(--f-xs);color:var(--ink-3);grid-column:1;grid-row:2}
-.composer .btn{grid-column:2;grid-row:1/3}
-
-/* rail */
-.rail{flex:1;min-height:0;overflow:auto;padding:var(--gap) 10px 10px;display:flex;flex-direction:column;gap:var(--gap)}
-.rail .row{height:32px;font-size:var(--f-s);padding:0 12px}
-.rail h3{display:flex;justify-content:space-between;align-items:center}
-.rail h3 button{font-size:var(--f-xs);color:var(--accent-ink);font-weight:600}
-.rail .row span:last-child{color:var(--ink-2)}
-.rail .row .warn{color:var(--warn)}
-.live{padding:12px}
-.live .keys kbd{color:var(--ink);padding:0}
-.live .keys kbd.hit{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
-.word{display:flex;align-items:baseline;justify-content:space-between;margin-top:8px}
-.word strong{font-size:var(--f-l);font-weight:650;color:var(--accent-ink);line-height:28px}
-.word span{font-size:var(--f-xs);color:var(--ink-3)}
-
-footer{display:flex;align-items:center;gap:16px;padding:0 10px 0 18px;font-size:var(--f-xs);color:var(--ink-3)}
-footer span{display:flex;align-items:center;gap:6px}
-footer .end{margin-left:auto}
-/* ---------- responsive: the window is not always 1440x900 ---------- */
-/* Below 1200 the right rail costs more than it gives: content keeps the width. */
-@media (max-width:1200px){
-  .work{grid-template-columns:216px minmax(0,1fr)}
-  .rail-panel{display:none}
-}
-/* Below 1060 the two settings columns and the permission card stop fitting. */
-@media (max-width:1060px){
-  .cols{grid-template-columns:minmax(0,1fr);gap:10px}
-  .perm-main{grid-template-columns:56px minmax(0,1fr);gap:10px}
-  .perm-main .btns{grid-column:1 / -1;justify-content:flex-start;flex-wrap:wrap}
-  .states{grid-template-columns:minmax(0,1fr)}
-  .state+.state{border-left:none;border-top:1px solid var(--warn-hair)}
-  .seg{width:auto;min-width:160px}
-}
-/* Below 880 the sidebar collapses to icons so the content keeps usable width. */
-@media (max-width:880px){
-  .work{grid-template-columns:56px minmax(0,1fr);gap:8px}
-  .brand span:not(.mark), .group-name, .leaf span, .leaf .end, .leaf .dot, .nav-note{display:none}
-  .leaf{justify-content:center;padding:0}
-  .brand{justify-content:center}
-  .page-head{flex-wrap:wrap;gap:8px}
-  .seg{margin-left:0}
-  .row{flex-wrap:wrap;gap:8px}
-  .row .ctl{margin-left:0;width:100%}
-  .popup{width:100%}
-  .composer{grid-template-columns:minmax(0,1fr);gap:6px}
-  .composer button{justify-self:end}
-}
-/* Nothing in the window may scroll sideways, ever. */
-.body, .rail, .work, .panel{overflow-x:hidden}
-.body > *, .rail > *, .cols > *, .row > *{min-width:0}
-
-*{box-sizing:border-box;margin:0;padding:0}
-</style>
-</head>
-<body>
-<svg style="display:none">
-  <symbol id="i-kb" viewBox="0 0 16 16"><rect x="1.5" y="3.5" width="13" height="9" rx="2"/><path d="M4 6.5h.1M8 6.5h.1M12 6.5h.1M5 9.5h6"/></symbol>
-  <symbol id="i-key" viewBox="0 0 16 16"><path d="M6 6h4v4H6zM6 6H4.5A1.5 1.5 0 1 1 6 4.5zM10 6V4.5A1.5 1.5 0 1 1 11.500 6zM10 10h1.500A1.5 1.5 0 1 1 10 11.500zM6 10v1.500A1.5 1.5 0 1 1 4.5 10z"/></symbol>
-  <symbol id="i-macro" viewBox="0 0 16 16"><path d="M2 4h12M2 8h5M2 12h5M9.500 10h5M12 7.500 14.500 10 12 12.500"/></symbol>
-  <symbol id="i-convert" viewBox="0 0 16 16"><path d="M2.500 5.500h11L11 3M13.500 10.500h-11L5 13"/></symbol>
-  <symbol id="i-pulse" viewBox="0 0 16 16"><path d="M2 8h2.700L6.700 4l3 8L11.500 8H14"/></symbol>
-  <symbol id="i-apps" viewBox="0 0 16 16"><path d="M2.500 2.500h4v4h-4zM9.500 2.500h4v4h-4zM2.500 9.500h4v4h-4zM9.500 9.500h4v4h-4z"/></symbol>
-  <symbol id="i-shield" viewBox="0 0 16 16"><path d="M8 1.800 13.500 4v3.800c0 3-2.300 5.200-5.500 6.400-3.200-1.200-5.500-3.400-5.500-6.400V4z"/></symbol>
-  <symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 7.500V11M8 5h.1"/></symbol>
-  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.500"/><path d="m10.500 10.500 3 3"/></symbol>
-  <symbol id="i-sidebar" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M6.200 3v10"/></symbol>
-  <symbol id="i-x" viewBox="0 0 16 16"><path d="m4.500 4.500 7 7M11.500 4.500l-7 7"/></symbol>
-  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
-  <symbol id="i-max" viewBox="0 0 16 16"><path d="M9.500 3H13v3.500M13 3 9 7M6.500 13H3V9.500M3 13l4-4"/></symbol>
-  <symbol id="i-chev" viewBox="0 0 16 16"><path d="m4.500 6.500 3.500 3.500 3.500-3.500"/></symbol>
-  <symbol id="i-drag" viewBox="0 0 16 16"><path d="M3 13 13 3M6.500 3H13v6.500"/></symbol>
-  <symbol id="i-wait" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.500V8l2.500 1.500"/></symbol>
-  <symbol id="i-ok" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="m5.500 8 2 2 3-3.500"/></symbol>
-  <symbol id="i-half" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 2v12M8 5h4.500M8 8h6M8 11h4.500"/></symbol>
-</svg>
-
-<header>
-  <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
-  <button class="icon" aria-label="Ẩn thanh bên"><svg><use href="#i-sidebar"/></svg></button>
-  <div class="tabs" role="tablist">
-    <button class="tab" role="tab" aria-selected="false">Tổng quan</button>
-    <button class="tab on" role="tab" aria-selected="true">Bộ gõ <svg class="sm"><use href="#i-x"/></svg></button>
-    <button class="tab" role="tab" aria-selected="false">Gõ tắt</button>
-    <button class="icon" aria-label="Thẻ mới"><svg><use href="#i-plus"/></svg></button>
-  </div>
-  <div class="top-end">
-    <span class="chip" role="status"><i class="dot"></i>Chờ cấp quyền</span>
-    <button class="search"><svg><use href="#i-search"/></svg>Tìm cài đặt<kbd>⌘K</kbd></button>
-  </div>
-</header>
-
-<div class="work">
-  <nav aria-label="Mục">
-    <div class="brand"><span class="mark">V</span>VieKeys</div>
-    <div class="group-name">Gõ</div>
-    <button class="leaf"><svg><use href="#i-pulse"/></svg>Tổng quan</button>
-    <button class="leaf on" aria-current="page"><svg><use href="#i-kb"/></svg>Bộ gõ</button>
-    <button class="leaf"><svg><use href="#i-key"/></svg>Phím tắt</button>
-    <button class="leaf"><svg><use href="#i-macro"/></svg>Gõ tắt<span class="end">24</span></button>
-    <button class="leaf"><svg><use href="#i-convert"/></svg>Chuyển mã</button>
-    <div class="group-name">Hệ thống</div>
-    <button class="leaf"><svg><use href="#i-apps"/></svg>Ứng dụng<span class="end">4</span></button>
-    <button class="leaf"><svg><use href="#i-shield"/></svg>Quyền truy cập<i class="dot" title="Thiếu quyền"></i></button>
-    <button class="leaf"><svg><use href="#i-info"/></svg>Giới thiệu</button>
-    <p class="nav-note">Đóng cửa sổ, VieKeys vẫn<br>nằm trên thanh menu.</p>
-  </nav>
-
-  <main class="panel">
-    <div class="panel-head">
-      <b>Bộ gõ</b><span>›</span><span>cấu hình</span>
-      <div class="actions">
-        <button class="icon" aria-label="Phóng to"><svg><use href="#i-max"/></svg></button>
-        <button class="icon" aria-label="Đóng"><svg><use href="#i-x"/></svg></button>
-      </div>
-    </div>
-
-    <div class="body">
-      <div class="title">
-        <h1>Gõ tiếng Việt</h1>
-        <div class="seg" role="group" aria-label="Chế độ gõ">
-          <button aria-pressed="true">Tiếng Việt</button><button aria-pressed="false">Tiếng Anh</button>
-        </div>
-      </div>
-
-      <section class="perm" aria-label="Quyền Trợ năng">
-        <div class="perm-main">
-          <div class="tile" draggable="true" tabindex="0" role="button" aria-label="Kéo VieKeys vào danh sách Trợ năng"><span class="app-icon">V</span></div>
-          <div>
-            <h2>VieKeys chưa được cấp quyền Trợ năng</h2>
-            <p>Chưa gõ được tiếng Việt trong ứng dụng khác.</p>
-            <p class="hint"><svg class="sm"><use href="#i-drag"/></svg>Kéo biểu tượng này vào danh sách, hoặc bấm +</p>
-          </div>
-          <div class="btns">
-            <button class="btn" title="Xoá mục quyền cũ rồi xin lại">Bắt đầu lại</button>
-            <button class="btn primary">Mở Cài đặt</button>
-          </div>
-        </div>
-        <div class="states">
-          <div class="state wait"><b><svg class="sm"><use href="#i-wait"/></svg>Khi đang chờ</b>Đã mở Cài đặt, tự kiểm tra lại.</div>
-          <div class="state ok"><b><svg class="sm"><use href="#i-ok"/></svg>Khi đã cấp</b>Bộ gõ chạy ngay, thẻ ẩn đi.</div>
-          <div class="state part"><b><svg class="sm"><use href="#i-half"/></svg>Khi cấp một phần</b>Còn thiếu Giám sát đầu vào.</div>
-        </div>
-      </section>
-
-      <div class="cols">
-        <div class="stack">
-          <section>
-            <h3>Kiểu gõ và bảng mã</h3>
-            <div class="card">
-              <div class="row"><div>Kiểu gõ<small>Cách bỏ dấu</small></div><button class="popup" aria-haspopup="listbox">Telex<svg class="sm"><use href="#i-chev"/></svg></button></div>
-              <div class="row"><div>Bảng mã<small>Chữ xuất ra</small></div><button class="popup" aria-haspopup="listbox">Unicode<svg class="sm"><use href="#i-chev"/></svg></button></div>
-              <div class="row"><div>Đặt dấu<small>Vị trí trên vần</small></div><button class="popup" aria-haspopup="listbox">Kiểu cũ: òa, úy<svg class="sm"><use href="#i-chev"/></svg></button></div>
-            </div>
-          </section>
-          <section>
-            <h3>Phím tắt</h3>
-            <div class="card">
-              <div class="row"><div>Đổi Việt / Anh<small>Dùng được ở mọi nơi</small></div><span class="keys"><kbd>⌥</kbd><kbd>Z</kbd></span></div>
-              <div class="row"><div>Chuyển mã nhanh<small>Văn bản trong clipboard</small></div><button class="btn">Đặt phím</button></div>
-              <div class="row"><div>Tạm tắt chính tả<small>Giữ khi gõ một từ</small></div><span class="keys"><kbd>⌃</kbd></span></div>
-            </div>
-          </section>
-        </div>
-
-        <section>
-          <h3>Tuỳ chọn</h3>
-          <div class="card">
-            <div class="row"><div>Kiểm tra chính tả<small>Không bỏ dấu cho từ sai vần</small></div><button class="switch" role="switch" aria-checked="true" aria-label="Kiểm tra chính tả"></button></div>
-            <div class="row"><div>Khôi phục từ sai<small>Trả lại đúng phím đã gõ</small></div><button class="switch" role="switch" aria-checked="false" aria-label="Khôi phục từ sai"></button></div>
-            <div class="row"><div>Bỏ dấu tự do<small>Đặt dấu ở cuối từ cũng được</small></div><button class="switch" role="switch" aria-checked="false" aria-label="Bỏ dấu tự do"></button></div>
-            <div class="row"><div>Gõ nhanh Telex<small>cc → ch, gg → gi, nn → ng</small></div><button class="switch" role="switch" aria-checked="false" aria-label="Gõ nhanh Telex"></button></div>
-            <div class="row"><div>Gõ tắt<small>Thay từ viết tắt khi gõ</small></div><button class="switch" role="switch" aria-checked="true" aria-label="Gõ tắt"></button></div>
-            <div class="row"><div>Nhớ theo ứng dụng<small>Việt/Anh và bảng mã từng app</small></div><button class="switch" role="switch" aria-checked="true" aria-label="Nhớ theo ứng dụng"></button></div>
-            <div class="row"><div>Khởi động cùng máy<small>Chạy sẵn trên thanh menu</small></div><button class="switch" role="switch" aria-checked="true" aria-label="Khởi động cùng máy"></button></div>
-          </div>
-        </section>
-      </div>
-
-      <section style="flex:none">
-        <h3>Công cụ chuyển mã</h3>
-        <div class="card convert">
-          <div class="row">
-            <div class="flow">
-              <button class="popup" aria-label="Bảng mã nguồn">TCVN3 (ABC)<svg class="sm"><use href="#i-chev"/></svg></button>
-              →
-              <button class="popup" aria-label="Bảng mã đích">Unicode<svg class="sm"><use href="#i-chev"/></svg></button>
-            </div>
-            <button class="btn">Chuyển mã clipboard</button>
-          </div>
-        </div>
-      </section>
-    </div>
-
-    <div class="dock">
-      <div class="composer">
-        <input aria-label="Gõ thử" placeholder="Gõ thử: tieengs vieejt" spellcheck="false" autocomplete="off">
-        <small>Gõ thử trong cửa sổ này, không cần cấp quyền</small>
-        <button class="btn">Xoá</button>
-      </div>
-    </div>
-  </main>
-
-  <aside class="panel rail-panel">
-    <div class="panel-head"><b>Trạng thái</b><span>›</span><span>trực tiếp</span></div>
-    <div class="rail">
-      <section>
-        <h3>Từ đang gõ</h3>
-        <div class="card live">
-          <div class="keys"><kbd>t</kbd><kbd>i</kbd><kbd class="hit">e</kbd><kbd class="hit">e</kbd><kbd>n</kbd><kbd>g</kbd><kbd class="hit">s</kbd></div>
-          <div class="word"><strong>tiếng</strong><span>ee → ê, s → dấu sắc</span></div>
-        </div>
-      </section>
-      <section>
-        <h3>Hệ thống</h3>
-        <div class="card">
-          <div class="row"><span>Trợ năng</span><span class="warn">chưa cấp</span></div>
-          <div class="row"><span>Giám sát đầu vào</span><span>chưa kiểm tra</span></div>
-          <div class="row"><span>Bắt phím (event tap)</span><span class="warn">chưa tạo</span></div>
-        </div>
-      </section>
-      <section>
-        <h3>Theo ứng dụng<button>Sửa</button></h3>
-        <div class="card">
-          <div class="row"><span>Slack</span><span>Việt · Unicode</span></div>
-          <div class="row"><span>Microsoft Word</span><span>Việt · VNI Windows</span></div>
-          <div class="row"><span>Xcode</span><span>Anh</span></div>
-          <div class="row"><span>Terminal</span><span>Loại trừ</span></div>
-        </div>
-      </section>
-      <section>
-        <h3>Gõ tắt<button>Mở bảng</button></h3>
-        <div class="card">
-          <div class="row"><span>vn</span><span>Việt Nam</span></div>
-          <div class="row"><span>cty</span><span>công ty</span></div>
-          <div class="row"><span>ko</span><span>không</span></div>
-        </div>
-      </section>
-    </div>
-  </aside>
-</div>
-
-<footer>
-  <span>Telex</span><span>Unicode dựng sẵn</span><span>⌥Z đổi Việt / Anh</span>
-  <span class="end">VieKeys cho macOS</span>
-</footer>
-  <!-- viekeys-app:start -->
-  <link rel="stylesheet" href="app.css">
-  <script>
-    document.documentElement.dataset.probe = "inline";
-    if (window.__TAURI__) {
-      window.__TAURI__.core.invoke("log", { message: "inline script ran" });
-    } else {
-      document.documentElement.dataset.probe = "inline-no-tauri";
-    }
-  </script>
-  <script src="app.js" defer></script>
-  <!-- viekeys-app:end -->
-</body>
-</html>
+<!doctype html><html lang="vi"><meta charset="utf-8"><title>goKeys</title><link rel="stylesheet" href="reset.css"><link rel="stylesheet" href="look.css"><style>
+body{font:400 var(--f)/30px BVP,system-ui;background:var(--bg);color:var(--ink)}
+.win{height:100%;display:grid;grid-template-rows:44px minmax(0,1fr) 44px}header{padding:16px}.scroll{overflow:auto;padding:12px var(--gut) 32px;scroll-padding:16px}
+/* the one sentence that matters */
+h1{font-size:var(--f-lead);line-height:48px;font-weight:500;letter-spacing:-.02em;padding-bottom:20px}
+.pick{position:relative;color:var(--on);font-weight:500;white-space:nowrap;border-bottom:1px solid var(--on);transition:background-color var(--fast) var(--ease)}h1 .pick{font-weight:600;border-width:2px}
+.pick::after{content:"";display:inline-block;width:.3em;height:.3em;margin:0 .1em .16em .28em;border:solid;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}h1 .pick::after{border-width:0 2px 2px 0}
+.pick:hover,.pick[aria-expanded=true]{background:var(--soft)}.pick select{position:absolute;inset:0;width:100%;height:100%;opacity:0}.pick:focus-within{outline:2px solid var(--focus);outline-offset:2px}button.pick{line-height:24px}
+/* rows */
+.s{display:grid;grid-template-columns:var(--col) minmax(0,1fr);gap:0 24px;padding:12px 0;border-top:1px solid var(--rule)}h2{font-size:var(--f);font-weight:600}
+.pull{margin-left:-6px}
+/* one notice at a time, above the sentence */
+.note{display:flex;align-items:center;gap:16px;margin-bottom:20px;padding:12px 16px;border-radius:var(--r-l);background:var(--warnbg);color:var(--warn);line-height:22px}.note[hidden]{display:none}.note div{flex:1}.note b{display:block;font-weight:600}form .go{background:var(--soft);color:var(--on)}.note .go{background:var(--warn);color:var(--warnbg)}.note .link{color:inherit}.note .link:hover{background:none;text-decoration:underline}.note img{border-radius:var(--r);flex:none}
+/* typing test */
+.try{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 32px;align-items:baseline}.line{border:0;background:none;box-shadow:inset 0 -1px 0 var(--mut);height:30px;padding:0;width:100%;min-width:0;text-overflow:ellipsis;border-radius:0}.try output{font-weight:600;color:var(--on);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* shortcuts */
+.two{display:grid;grid-template-columns:1fr 1fr;column-gap:32px}form[data-add]{display:grid;grid-template-columns:88px minmax(0,1fr) auto;gap:12px;align-items:center;min-height:36px;padding-bottom:4px}
+.m{display:grid;grid-template-columns:16px 64px minmax(0,1fr) 28px;gap:8px;align-items:center;min-height:34px}.m input:not([type]){border:0;background:none;min-width:0;width:100%;height:28px;padding:0;text-overflow:ellipsis;border-radius:0}.m input:not([type]):hover{box-shadow:inset 0 -1px 0 var(--mut)}.m .k{font-weight:600;color:var(--on)}.m.off .k,.m.off .v{color:var(--mut)}
+.x{width:28px;height:28px;border-radius:var(--pill);display:grid;place-items:center;color:var(--mut)}.x:hover{background:var(--soft);color:var(--ink)}::placeholder{color:var(--mut);opacity:1}
+/* converter preview, engine details */
+summary{list-style:none;display:inline-block;cursor:default;margin-left:-8px}summary::-webkit-details-marker{display:none}.panes{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:8px 0}.panes textarea{width:100%;height:112px;resize:vertical;border:1px solid var(--rule);border-radius:var(--r);background:none;padding:8px 12px;line-height:24px}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:0 24px;font-size:var(--f-s);line-height:26px;padding:4px 0}dt{color:var(--mut)}dd{margin:0;font-variant-numeric:tabular-nums}.quiet{color:var(--mut)}
+.warnline{color:var(--warn);font-size:var(--f-s);line-height:26px}.warnline .link{color:inherit;text-decoration:underline}
+/* app popover */
+#pop{position:fixed;inset:auto;margin:0;width:248px;border:0;border-radius:var(--r-l);padding:12px 8px;background:var(--bg);color:var(--ink);box-shadow:var(--shadow);line-height:24px}#pop h3{font-size:var(--f);padding:0 8px 6px}#pop label.o{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border-radius:var(--r)}#pop label.o:hover,#pop .rm:hover{background:var(--soft)}#pop label.o:has(:checked){color:var(--on);font-weight:500}#pop input{accent-color:var(--on);margin:0}#pop .enc{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 8px;margin-top:6px;border-top:1px solid var(--rule)}#pop select{height:28px;border:1px solid var(--rule);border-radius:var(--r);background:var(--bg);max-width:136px;padding:0 4px}.rm{display:block;width:100%;text-align:left;height:30px;padding:0 8px;border-radius:var(--r);color:var(--mut)}
+footer{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:0 var(--gut);border-top:1px solid var(--rule);color:var(--mut);font-size:var(--f-s)}footer p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}footer span{white-space:nowrap}footer .bad{color:var(--warn);font-weight:500}.link[disabled]{color:var(--mut);pointer-events:none}.link[disabled]:hover{background:none}
+@media(max-width:860px){:root{--gut:32px;--col:96px;--f-lead:24px}h1{line-height:40px}.s{column-gap:16px}.two{grid-template-columns:1fr}}
+/* a question the window asks itself: import, reset */
+dialog{position:fixed;inset:0;margin:auto;border:0;border-radius:var(--r-l);padding:20px 24px;background:var(--bg);color:var(--ink);box-shadow:var(--shadow);width:min(440px,calc(100% - 32px));line-height:24px}dialog::backdrop{background:var(--veil)}dialog h2{font-size:var(--f);font-weight:600;padding-bottom:8px}dialog p{color:var(--mut);font-size:var(--f-s);line-height:22px;padding-bottom:16px}#ask-answers{display:flex;justify-content:flex-end;gap:8px}#ask-answers .link{height:30px;line-height:30px}
+</style><main class="win"><header data-tauri-drag-region aria-hidden="true"></header><div class="scroll" id="b">
+<section class="note" id="note" role="status" hidden><img id="note-icon" src="logo.svg" alt="" width="44" height="44"><div><b id="note-title"></b><span id="note-detail"></span></div><button class="link" id="note-link" hidden></button><button class="go" id="note-go" hidden></button></section>
+<h1>Gõ&nbsp;<label class="pick" id="pick-lang"><span id="tx-lang">tiếng Việt</span><select id="f-lang" data-field="language" aria-label="Ngôn ngữ"><option value="vietnamese">Tiếng Việt</option><option value="english">Tiếng Anh</option></select></label> bằng&nbsp;<label class="pick" id="pick-method"><span id="tx-method">Telex</span><select id="f-method" data-field="method" aria-label="Kiểu gõ"><option value="telex">Telex</option><option value="vni">VNI</option><option value="simple_telex_1">Simple Telex 1</option><option value="simple_telex_2">Simple Telex 2</option></select></label>,<br>xuất&nbsp;ra&nbsp;<label class="pick" id="pick-encoding"><span id="tx-encoding">Unicode</span><select id="f-encoding" data-field="encoding" aria-label="Bảng mã"><option value="unicode">Unicode</option><option value="tcvn3">TCVN3 (ABC)</option><option value="vni_windows">VNI Windows</option><option value="unicode_compound">Unicode tổ hợp</option><option value="cp1258">CP1258</option></select></label>, đặt&nbsp;dấu&nbsp;kiểu&nbsp;<label class="pick" id="pick-tone"><span id="tx-tone">òa, úy</span><select id="f-tone" data-field="modern_orthography" aria-label="Đặt dấu"><option value="old">òa, úy</option><option value="modern">oà, uý</option></select></label>.</h1>
+<section class="s" id="thu"><h2>Gõ thử</h2><div><div class="try"><input class="line" id="try" aria-label="Gõ thử" placeholder="Gõ vào đây, ví dụ tieengs" spellcheck="false" autocomplete="off" data-d="Dùng đúng cài đặt hiện tại, không cần cấp quyền"><output id="out" aria-live="polite"></output></div></div></section>
+<section class="s" id="khi"><h2>Khi gõ</h2><div class="pull">
+<label class="ph" data-d="Không bỏ dấu cho từ sai vần"><input type="checkbox" data-field="spell_checking">Kiểm tra chính tả</label>
+<label class="ph" data-d="Gõ windows vẫn ra windows, không thành ưindows"><input type="checkbox" data-field="restore_if_wrong_spelling">Khôi phục từ sai</label>
+<label class="ph" data-d="Dấu đứng yên khi gõ tiếp: hoafn ra hòan, không phải hoàn"><input type="checkbox" data-field="free_mark">Bỏ dấu tự do</label>
+<label class="ph" data-d="Sau dấu chấm và khi xuống dòng"><input type="checkbox" data-field="upper_case_first_char">Viết hoa đầu câu</label>
+</div></section>
+<section class="s" id="nhanh"><h2>Gõ nhanh</h2><div class="pull">
+<label class="ph" data-d="cc ra ch, gg ra gi, nn ra ng"><input type="checkbox" data-field="quick_telex">Gõ nhanh Telex</label>
+<label class="ph" data-d="f ra ph, j ra gi. Với VNI, w ra qu"><input type="checkbox" data-field="quick_start_consonant">Phụ âm đầu nhanh</label>
+<label class="ph" data-d="g ra ng, h ra nh, k ra ch"><input type="checkbox" data-field="quick_end_consonant">Phụ âm cuối nhanh</label>
+<label class="ph" data-d="Cho phép từ bắt đầu bằng z, w, j, f"><input type="checkbox" data-field="allow_consonant_zfwj">Phụ âm z, w, j, f</label>
+</div></section>
+<section class="s" id="phim"><h2>Phím tắt</h2><div><span>Nhấn <button class="hk" id="hk-toggle" aria-label="Đổi Việt / Anh" data-hk="0"></button> để đổi Việt / Anh, <button class="hk" id="hk-convert" aria-label="Chuyển mã nhanh" data-hk="1"></button> để chuyển mã nhanh.</span><div class="pull" style="padding-top:8px">
+<label class="ph" data-d="Một tiếng ngắn khi đổi Việt / Anh"><input type="checkbox" id="beep">Âm thanh khi đổi V/E</label>
+<label class="ph" data-d="Chỉ cho từ đang gõ"><input type="checkbox" data-field="temp_off_spelling">Giữ ⌃ để tạm tắt chính tả</label>
+<label class="ph" data-d="Từ đang gõ giữ nguyên như phím bấm"><input type="checkbox" data-field="temp_off_open_key">Giữ ⌘ để tạm tắt bộ gõ</label>
+</div><p class="warnline" id="rec-hint" hidden></p><p class="warnline" id="conflict" hidden><span id="conflict-text"></span> <button class="link" id="conflict-clear">Bỏ trùng</button></p></div></section>
+<section class="s" id="app"><h2>Ứng dụng</h2><div><p id="apps"></p><div class="pull">
+<label class="ph" data-d="Đổi ứng dụng là đổi chế độ"><input type="checkbox" data-field="use_smart_switch_key">Nhớ Việt / Anh từng ứng dụng</label>
+<label class="ph" data-d="Mỗi ứng dụng một bảng mã"><input type="checkbox" data-field="remember_encoding">Nhớ bảng mã từng ứng dụng</label>
+<label class="ph" data-d="Dành cho máy có bộ gõ khác"><input type="checkbox" data-field="other_language">Nghỉ khi bàn phím hệ thống khác Anh</label>
+<label class="ph" data-d="Ô gợi ý không làm mất chữ"><input type="checkbox" data-field="fix_recommend_browser">Sửa gợi ý của trình duyệt</label>
+<label class="ph" data-d="Chrome, Edge, Cốc Cốc"><input type="checkbox" data-field="fix_chromium_browser">Sửa riêng cho Chromium</label>
+<label class="ph" data-d="Chèn từng ký tự thay vì cả chuỗi"><input type="checkbox" data-field="send_key_step_by_step">Gửi từng phím</label>
+<label class="ph" data-d="Telex vẫn đúng trên bàn phím khác"><input type="checkbox" data-field="perform_layout_compat">Hợp với Dvorak, Colemak</label>
+</div></div></section>
+<section class="s" id="tat"><h2>Gõ tắt</h2><div><form data-add><input class="line" id="m-key" aria-label="Viết tắt" placeholder="hn" autocomplete="off" spellcheck="false"><input class="line" id="m-value" aria-label="Thay bằng" placeholder="Hà Nội" autocomplete="off" spellcheck="false"><button class="go">Thêm</button></form><ul id="macros" class="two"></ul><div class="links" id="mlinks"></div><div class="pull" style="padding-top:8px">
+<label class="ph" data-d="Thay từ viết tắt khi gõ"><input type="checkbox" data-field="use_macro">Dùng gõ tắt</label>
+<label class="ph" data-d="VN ra VIỆT NAM"><input type="checkbox" data-field="auto_caps_macro">Viết hoa theo cách gõ</label>
+<label class="ph" data-d="Từ viết tắt vẫn được thay ở chế độ Anh"><input type="checkbox" data-field="use_macro_in_english_mode">Dùng cả khi gõ tiếng Anh</label>
+</div></div></section>
+<section class="s" id="ma"><h2>Chuyển mã</h2><div>Đổi clipboard từ <label class="pick" id="pick-cfrom"><span id="tx-cfrom">Unicode</span><select id="f-cfrom" data-field="convert.from" aria-label="Từ bảng mã"><option value="unicode">Unicode</option><option value="tcvn3">TCVN3 (ABC)</option><option value="vni_windows">VNI Windows</option><option value="unicode_compound">Unicode tổ hợp</option><option value="cp1258">CP1258</option></select></label> sang <label class="pick" id="pick-cto"><span id="tx-cto">Unicode</span><select id="f-cto" data-field="convert.to" aria-label="Sang bảng mã"><option value="unicode">Unicode</option><option value="tcvn3">TCVN3 (ABC)</option><option value="vni_windows">VNI Windows</option><option value="unicode_compound">Unicode tổ hợp</option><option value="cp1258">CP1258</option></select></label>, chữ <label class="pick" id="pick-ccase"><span id="tx-ccase">giữ nguyên</span><select id="f-ccase" data-field="convert.case" aria-label="Kiểu chữ"><option value="none">giữ nguyên</option><option value="upper">HOA toàn bộ</option><option value="lower">thường toàn bộ</option><option value="first_letter">Hoa đầu câu</option><option value="each_word">Hoa mỗi từ</option></select></label>.<div class="pull" style="padding-top:8px">
+<label class="ph" data-d="Bỏ hết dấu thanh và dấu mũ"><input type="checkbox" data-field="convert.remove_marks">Xoá dấu</label>
+<label class="ph" data-d="Hiện thông báo sau khi chuyển"><input type="checkbox" data-field="convert.alert_when_done">Báo khi xong</label>
+</div><div class="links"><button class="link" id="clipboard-convert" disabled>Chuyển clipboard</button></div><details id="xem"><summary class="link">Dán văn bản để xem trước</summary><div class="panes"><textarea id="conv-source" aria-label="Văn bản gốc" placeholder="Văn bản gốc" spellcheck="false"></textarea><textarea id="conv-result" aria-label="Kết quả" readonly placeholder="Kết quả"></textarea></div><div class="links"><button class="link" id="conv-copy">Chép kết quả</button><button class="link" id="conv-save">Ghi ra tệp .txt</button></div></details></div></section>
+<section class="s" id="may"><h2>Hệ thống</h2><div><div class="pull">
+<label class="ph" data-d="Chạy sẵn trên thanh menu"><input type="checkbox" data-field="launch_at_login">Khởi động cùng máy</label>
+<label class="ph" data-d="Luôn thấy biểu tượng goKeys"><input type="checkbox" data-field="show_icon_on_dock">Hiện trên Dock</label>
+<label class="ph" data-d="Hợp với thanh menu một màu"><input type="checkbox" data-field="gray_icon">Biểu tượng xám</label>
+</div><p id="perm-line">Quyền Trợ năng đã cấp, Giám sát đầu vào đã cấp.</p><details id="tt"><summary class="link">Tình trạng bộ gõ</summary><dl><dt>Phím đã nhận</dt><dd id="stat-keys">—</dd><dt>Độ trễ gần nhất</dt><dd id="stat-latency">—</dd><dt>Phím bị rơi</dt><dd id="stat-dropped">—</dd><dt>Chạy từ</dt><dd id="stat-uptime">—</dd><dt>Lỗi gần nhất</dt><dd id="stat-error">Không có</dd></dl></details><div class="links"><button class="link" id="reset">Cài đặt gốc</button><button class="link" id="repo">Mã nguồn</button><span class="quiet" id="version"></span></div></div></section>
+</div><footer><p id="hint">Bấm vào chữ màu xanh để đổi. Mọi thay đổi có hiệu lực ngay.</p><span id="st">Đang nhận phím</span></footer></main>
+<div id="pop" popover></div>
+<dialog id="ask"><h2 id="ask-title"></h2><p id="ask-detail"></p><div id="ask-answers"></div></dialog>
+<script src="rules.js"></script><script src="common.js"></script><script src="app.js" defer></script></html>

@@ -1,5 +1,5 @@
 //
-//  shim.cpp - VieKeys harness: the app-layer globals the engine needs.
+//  shim.cpp - goKeys harness: the app-layer globals the engine needs.
 //
 //  Sources/OpenKey/engine/*.cpp declare these as `extern int` in Engine.h and
 //  never define them: the macOS/Windows/Linux app layer owns them (see
@@ -35,7 +35,7 @@
 //  vUseModernOrthography = 1, but loadDefaultConfig (:296) writes 0 (old
 //  orthography) on first launch / "reset to default". The shim keeps the
 //  static initialiser, i.e. modern; every vector states the flag it uses, and
-//  docs/viekey/harness/golden.json pairs both via ortho.modern.* / ortho.old.*.
+//  docs/gokeys/harness/golden.json pairs both via ortho.modern.* / ortho.old.*.
 //
 
 #include "Engine.h"

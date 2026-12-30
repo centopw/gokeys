@@ -1,0 +1,13 @@
+[package]
+name = "gokeys-smart"
+description = "Per-word decision for smart typing: keep the Vietnamese reading or the keys as typed."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+gokeys-core = { workspace = true }

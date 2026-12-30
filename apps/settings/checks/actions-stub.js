@@ -1,0 +1,161 @@
+(() => {
+  const q = new URLSearchParams(location.search);
+  const state = q.get("state") || "";
+  window.__calls = [];
+  const view = {
+    config: __CONFIG__,
+    daemon: {
+      connected: state !== "stopped",
+      health: "healthy",
+      reason: "Đang gõ",
+      paused_by: null,
+      permission: state === "missing" ? "missing" : "granted",
+      tap_enabled: true,
+      foreground_app: "com.apple.TextEdit",
+      foreground_app_name: "TextEdit",
+      retry: false,
+      keys_seen: 12,
+      macros_expanded: 1,
+      language_switches: 1,
+      dropped: 0,
+      last_latency_us: 90,
+      max_latency_us: 900,
+      over_budget: 0,
+      uptime_ms: 60000,
+      last_event_ms: 1000,
+      last_error: null,
+      warning: null,
+      // OpenKey is what the person has open; VieKeys is the app this one
+      // replaced. Both get the sentence and a button.
+      paused_by_engine:
+        state === "old-engine" ? "VieKeys" : state === "openkey" ? "OpenKey" : null,
+    },
+    config_path: "~/config.json",
+    notice: null,
+    version: "0.1.0",
+    page: "",
+  };
+  // The tables are stateful: one-row writes answer the table as it now stands,
+  // which is what the pages draw.
+  let apps = [
+    { id: "com.apple.TextEdit", name: "TextEdit", language: "vietnamese", encoding: "unicode", excluded: false },
+    // No app of its own: the store answers with no name, and the pages must
+    // leave it out rather than show a bundle id (`verifier`, 13:09 build).
+    { id: "com.apple.UserNotificationCenter", name: "", language: "vietnamese", encoding: "", excluded: false },
+  ];
+  const installed = apps.concat([{ id: "com.apple.Safari", name: "Safari", language: "vietnamese", encoding: "", excluded: false }]);
+  let macros = Array.from({ length: 10 }, (_, i) => ({ key: "m" + (i + 1), value: "Mẫu " + (i + 1), enabled: i !== 0 }));
+  // `?apps=N` gives the panel N apps (0 and 8 are the height check's cases).
+  const wantedApps = q.get("apps");
+  if (wantedApps !== null) {
+    const names = ["Mail", "Safari", "Notes", "Calendar", "Music", "Photos", "Maps", "Slack"];
+    apps = names.slice(0, Number(wantedApps)).map((name, i) => ({
+      id: "com.example.app" + i,
+      name,
+      language: i % 2 ? "english" : "vietnamese",
+      encoding: "",
+      excluded: false,
+    }));
+  }
+  // The conflict line and "Xem cả N mục" only exist in their states; the bridge
+  // answers with those states so both controls are really used.
+  view.config.convert_hotkey = view.config.switch_key_status;
+  window.__fire = (name) => window.__listeners?.[name]?.({ payload: view });
+  // One command fails once, so a page's handling of a refusal can be seen.
+  window.__failNext = (cmd) => {
+    window.__failing = cmd;
+  };
+  window.__chord = () => view.config.switch_key_status;
+  window.__setConfig = (key, value) => {
+    view.config[key] = value;
+  };
+  window.__addMacro = (row) => {
+    macros.push(row);
+  };
+  window.__macroKeys = () => macros.map((entry) => entry.key);
+  window.__allMacros = () => macros.slice();
+  window.__setMacros = (rows) => {
+    macros = rows.slice();
+  };
+  window.__appModes = () => apps.map((entry) => [entry.id, entry.excluded, entry.language]);
+  window.__TAURI__ = {
+    core: {
+      invoke: async (cmd, args) => {
+        window.__calls.push(cmd);
+        // The recorder's cases read the value a save carried, not only its name.
+        (window.__args ||= []).push([cmd, args]);
+        if (window.__failing === cmd) {
+          window.__failing = null;
+          throw new Error("refused for the check");
+        }
+        switch (cmd) {
+          case "macros": return macros;
+          case "apps": return apps;
+          case "installed_apps": return installed;
+          case "import_macros": return [{ key: "cty", value: "công ty", enabled: true }];
+          case "type_text": return { output: "tiếng", word: "tiếng", keys: [] };
+          case "convert_text": return { text: "TIẾNG", changed: 3, characters: 5, words: 1, micros: 1 };
+          case "export_macros": case "save_text": return "/tmp/out.txt";
+          case "open_pane": return "";
+          case "reset_permission": return { commands: ["tccutil reset Accessibility com.centopw.gokeys"], explanation: "Đã chép lệnh." };
+          case "set_macro": {
+            const at = macros.findIndex((entry) => entry.key === args.row.key);
+            if (at >= 0) macros[at] = args.row;
+            else macros.push(args.row);
+            return macros.slice();
+          }
+          case "remove_macro": {
+            // The real table removes with swap_remove: the last row moves into
+            // the gap. A filter here would hide the index faults it exposes.
+            const at = macros.findIndex((entry) => entry.key === args.key);
+            if (at >= 0) {
+              const last = macros.pop();
+              if (at < macros.length) macros[at] = last;
+            }
+            return macros.slice();
+          }
+          case "set_macros":
+            macros = args.rows.slice();
+            return macros.slice();
+          case "set_app": {
+            const at = apps.findIndex((entry) => entry.id === args.row.id);
+            if (at >= 0) apps[at] = args.row;
+            else apps = apps.concat([args.row]);
+            return apps.slice();
+          }
+          case "remove_app":
+            apps = apps.filter((entry) => entry.id !== args.id);
+            return apps.slice();
+          case "reset_config": return view;
+          case "set_config": {
+            // The real app answers a save with the merged document; the probe's
+            // next control depends on that (a charset change enables the
+            // converter button).
+            for (const [key, value] of Object.entries(args.patch)) {
+              if (value && typeof value === "object" && !Array.isArray(value)) {
+                view.config[key] = Object.assign({}, view.config[key], value);
+              } else {
+                view.config[key] = value;
+              }
+            }
+            return view;
+          }
+          case "clipboard_convert": return { text: "x", changed: 1, characters: 1, words: 1, micros: 1 };
+          case "resize_panel":
+            (window.__heights ||= []).push(args);
+            return null;
+          case "log": return null;
+          default: return view;
+        }
+      },
+    },
+    event: {
+      // The checks fire the app's own poll event to see what an outside change
+      // does to a page that is already open.
+      listen: async (name, callback) => {
+        (window.__listeners ||= {})[name] = callback;
+        return () => {};
+      },
+    },
+  };
+})();

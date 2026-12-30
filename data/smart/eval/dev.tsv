@@ -1,0 +1,950 @@
+dev-0001	office_dev	Anh xem giúp em cái {en:PR} mới, em sửa {en:lint} xong rồi mà {en:CI} vẫn đỏ
+dev-0002	office_dev	Hôm qua em {en:repro} được lỗi gửi {en:email} trùng, do {en:job} chạy lại sau {en:retry}
+dev-0003	office_dev	Chị ơi {en:staging} hết chỗ rồi, em dọn {en:image} cũ trước nhé
+dev-0004	office_dev	Bản {en:2.4} đã lên {en:prod}, em theo dõi {en:error} {en:rate} một tiếng nhé
+dev-0005	office_dev	Em đổi tên {en:endpoint} sang {en:kebab} chưa, {en:client} cũ vẫn gọi kiểu cũ đấy
+dev-0006	office_dev	Cái {en:test} này {en:flaky}, em bỏ qua tạm rồi mở {en:ticket} sau
+dev-0007	office_dev	Anh vừa {en:revert} {en:commit} của em vì {en:migration} khóa bảng
+dev-0008	office_dev	Em xem lại phần {en:null} đi, dữ liệu cũ toàn giá trị rỗng
+dev-0009	office_dev	Chị cần em viết {en:doc} cho luồng {en:onboarding} trước thứ tư
+dev-0010	office_dev	{en:Log} trên {en:Kibana} nhiều {en:warning} quá, em lọc bớt nhé
+dev-0011	office_dev	Anh ơi {en:token} hết hạn rồi, em {en:refresh} lại nhé
+dev-0012	office_dev	Em {en:benchmark} lại {en:search} chưa, {en:latency} tăng từ sáng
+dev-0013	office_dev	Cái {en:job} đồng bộ giá chạy sai giờ, em sửa {en:cron} nhé
+dev-0014	office_dev	Chị đang {en:review} {en:PR} của Minh, em chờ chút
+dev-0015	office_dev	Em thêm {en:index} cho cột {en:created_at} rồi, {en:query} nhanh hơn hẳn
+dev-0016	office_dev	Anh quên đặt biến {en:env} mới, {en:deploy} lên là chết ngay
+dev-0017	office_dev	Em kiểm tra chỗ {en:upload} {en:avatar} bị quay ngang nhé
+dev-0018	office_dev	Cái {en:webhook} thanh toán gửi trùng ba lần, em {en:dedupe} theo {en:event} {en:id}
+dev-0019	office_dev	Anh vừa nâng {en:node} lên {en:20}, em chạy lại {en:test} nhé
+dev-0020	office_dev	Em {en:document} lại {en:API} đổi tham số cho {en:mobile} đọc nhé
+dev-0021	office_dev	Chị ơi {en:disk} trên {en:db} còn {en:12} phần trăm, em dọn {en:log} đi
+dev-0022	office_dev	Em xem {en:alert} này nhé, nó kêu suốt đêm mà không rõ nguyên nhân
+dev-0023	office_dev	Cái {en:branch} {en:release} lệch {en:main} ba {en:commit}, em {en:rebase} lại
+dev-0024	office_dev	Anh đã mở {en:ticket} cho lỗi {en:login} chậm, em nhận nhé
+dev-0025	office_dev	Em thử đổi {en:timeout} lên {en:60s} xem còn bị không
+dev-0026	office_dev	Chị gửi em quyền vào {en:bucket} {en:backup} qua {en:slack} rồi
+dev-0027	office_dev	Cái {en:worker} chết lúc {en:3} giờ sáng, em xem {en:restart} {en:policy} nhé
+dev-0028	office_dev	Anh cần em soi lại {en:logic} {en:retry}, nó thử lại cả lỗi {en:400}
+dev-0029	office_dev	Em {en:mock} {en:response} của bên thứ ba trong {en:test} nhé
+dev-0030	office_dev	Chị vừa {en:merge} {en:hotfix} vào {en:main}, em {en:cherry} {en:pick} sang {en:release}
+dev-0031	office_dev	Em xem {en:memory} {en:usage} của {en:service} {en:report} nhé, nó tăng đều
+dev-0032	office_dev	Cái {en:lint} {en:rule} mới chặn {en:console} {en:log}, em sửa mấy chỗ cũ nhé
+dev-0033	office_dev	Anh vừa {en:pin} {en:version} {en:python} trong {en:dockerfile}, em {en:build} lại thử
+dev-0034	office_dev	Em {en:check} giúp chị {en:license} của {en:package} mới, sợ dính {en:GPL}
+dev-0035	office_dev	Cái {en:queue} bị kẹt vì {en:consumer} chết, em {en:restart} nhé
+dev-0036	office_dev	Anh cần em {en:estimate} lại {en:task} này, {en:5} {en:point} hơi thấp
+dev-0037	office_dev	Em {en:update} {en:readme} phần chạy {en:local} nhé
+dev-0038	office_dev	Cái {en:redirect} sau {en:login} đang về {en:404}, em kiểm tra {en:route} nhé
+dev-0039	office_dev	Anh thấy {en:coverage} tụt còn {en:62}, em thêm {en:test} cho {en:cart} nhé
+dev-0040	office_dev	Em {en:notify} {en:team} {en:infra} khi {en:deploy} xong nhé
+dev-0041	office_dev	Anh để em {en:pair} với bạn mới buổi chiều, bạn ấy chưa quen {en:repo}
+dev-0042	office_dev	Chị ơi phòng họp đổi sang {en:4} giờ, em gửi lại lời mời nhé
+dev-0043	office_dev	Bản {en:hotfix} đã {en:rollback}, em kiểm tra {en:healthcheck} của ba {en:service} nhé
+dev-0044	office_dev	Anh cần em viết {en:runbook} cho {en:incident} loại này
+dev-0045	office_dev	Cái {en:quota} {en:API} bị vượt, em xin thêm {en:limit} bên {en:cloud} nhé
+dev-0046	office_dev	Em xem {en:Grafana}, {en:CPU} đang {en:85} phần trăm suốt {en:20} phút
+dev-0047	office_dev	Chị vừa {en:approve} {en:PR} {en:web}, em {en:merge} giúp chị nhé
+dev-0048	office_dev	Anh thấy {en:schema} thiếu {en:constraint} ở cột {en:phone}
+dev-0049	office_dev	Em đổi {en:feature} {en:flag} sang {en:on} cho nội bộ trước nhé
+dev-0050	office_dev	Cái {en:search} trả kết quả trùng, em kiểm tra {en:group} {en:by} nhé
+dev-0051	office_dev	Anh cần em {en:review} {en:threat} {en:model} cho phần thanh toán
+dev-0052	office_dev	Em {en:export} dữ liệu {en:user} ra {en:csv} rồi gửi chị nhé
+dev-0053	office_dev	Chị ơi {en:CI} chậm vì {en:cache} {en:miss}, em xem {en:key} nhé
+dev-0054	office_dev	Anh vừa {en:update} {en:SDK} lên {en:5.2}, em chạy {en:test} {en:integration} nhé
+dev-0055	office_dev	Em {en:split} {en:PR} này thành hai phần cho dễ {en:review} nhé
+dev-0056	office_dev	Cái {en:notification} {en:push} không tới máy {en:ios}, em kiểm tra {en:cert} nhé
+dev-0057	office_dev	Anh cần em đo {en:bundle} {en:size} sau khi bỏ {en:moment}
+dev-0058	office_dev	Em {en:restart} {en:Nginx} giúp chị nhé, cấu hình mới chưa {en:reload}
+dev-0059	office_dev	Cái {en:error} {en:500} chỉ xảy ra khi {en:user} dùng {en:Safari}
+dev-0060	office_dev	Anh đã đổi {en:secret} {en:JWT}, em {en:deploy} lại {en:auth} nhé
+dev-0061	office_dev	Em {en:write} {en:test} cho {en:edge} {en:case} {en:file} rỗng nhé
+dev-0062	office_dev	Chị cần em {en:triage} đám {en:bug} từ {en:crash} cuối tuần
+dev-0063	office_dev	Anh thấy {en:repo} có {en:40} {en:branch} cũ, em {en:close} bớt nhé
+dev-0064	office_dev	Em {en:rotate} {en:key} {en:SSH} của {en:staging} nhé
+dev-0065	office_dev	Cái {en:dashboard} thiếu {en:series} {en:disk}, em thêm nhé
+dev-0066	office_dev	Anh cần em viết {en:changelog} cho {en:release} này
+dev-0067	office_dev	Em {en:verify} {en:backup} hôm qua giúp chị nhé
+dev-0068	office_dev	Cái {en:hook} {en:pre} {en:commit} chạy chậm quá, em tắt tạm nhé
+dev-0069	office_dev	Anh vừa {en:migrate} {en:repo} sang {en:monorepo}, em {en:review} {en:structure} nhé
+dev-0070	office_dev	Em {en:log} lỗi {en:parse} {en:JSON} vào {en:file} riêng nhé
+dev-0071	office_dev	Chị ơi khách báo {en:page} {en:checkout} trắng xóa, em xem {en:console} nhé
+dev-0072	office_dev	Anh cần em xác nhận {en:job} chạy theo {en:UTC}
+dev-0073	office_dev	Em {en:disable} {en:user} {en:test} đó giúp chị nhé
+dev-0074	office_dev	Cái {en:promise} không {en:await} nên lỗi bị nuốt, em sửa nhé
+dev-0075	office_dev	Anh thấy {en:memory} {en:leak} ở {en:listener} {en:socket}, em {en:unbind} nhé
+dev-0076	office_dev	Em {en:book} {en:room} cho buổi {en:retro} thứ sáu nhé
+dev-0077	office_dev	Chị cần em {en:summarize} {en:feedback} của {en:user} tuần này
+dev-0078	office_dev	Anh vừa {en:add} {en:rule} {en:rate} {en:limit} cho {en:login}, em thử nhé
+dev-0079	office_dev	Em {en:check} {en:cert} {en:SSL} của {en:domain} chính nhé
+dev-0080	office_dev	Cái {en:cron} chạy trùng trên hai {en:instance}, em {en:lock} bằng {en:redis} nhé
+dev-0081	casual_chat	Nay về muộn nên tao ghé quán bún đầu ngõ ăn tạm
+dev-0082	casual_chat	Mày ơi, xe tao hỏng đề rồi, mai chắc dắt bộ ra tiệm
+dev-0083	casual_chat	Cuối tuần bố mẹ lên chơi nên tao phải dọn lại cái nhà
+dev-0084	casual_chat	Con mèo nhà tao vừa đẻ bốn con, nhỏ xíu mà nghịch
+dev-0085	casual_chat	Trời đang mưa to, mày có áo mưa không cho tao mượn
+dev-0086	casual_chat	Tối qua thức khuya xem bóng đá, sáng nay dậy muộn
+dev-0087	casual_chat	Mày thử cái quán mới mở cạnh trường chưa, ngon phết
+dev-0088	casual_chat	Tao vừa đổi số điện thoại, lưu lại số mới nhé
+dev-0089	casual_chat	Chị tao gửi cho ít mít chín, ăn ngọt lịm
+dev-0090	casual_chat	Nay họp xong sớm nên tao ghé thăm bà ngoại
+dev-0091	casual_chat	Mày có biết chỗ nào sửa quạt không, quạt phòng tao kêu to
+dev-0092	casual_chat	Đứa cháu tao nay biết gọi bà, cả nhà cười nghiêng ngả
+dev-0093	casual_chat	Tao đang tính mua cái máy lọc không khí, mày thấy có đáng không
+dev-0094	casual_chat	Sáng nay chợ đông quá, tao chen mãi mới mua được ít cá
+dev-0095	casual_chat	Bạn cùng phòng tao chuyển đi rồi, giờ phòng trống một nửa
+dev-0096	casual_chat	Mày rảnh chiều mai không, qua nhà tao ăn cơm
+dev-0097	casual_chat	Tao vừa trượt chân ngã trước cổng công ty, quê muốn độn thổ
+dev-0098	casual_chat	Cái tủ lạnh nhà tao kêu cả đêm, chắc sắp hỏng
+dev-0099	casual_chat	Hôm kia tao gặp cô giáo cũ ở siêu thị, cô vẫn nhớ tên
+dev-0100	casual_chat	Nhà mày còn dư cái bàn nào không, tao cần gấp
+dev-0101	casual_chat	Nay được nghỉ nên tao ở nhà nấu phở, cả buổi mới xong
+dev-0102	casual_chat	Mày có quen ai làm bên ngân hàng không, tao cần hỏi chút
+dev-0103	casual_chat	Con tao dạo này lười ăn, mẹ tao bảo phải đổi món
+dev-0104	casual_chat	Tao vừa tìm được bộ phim hay trên ứng dụng, xem cuốn lắm
+dev-0105	casual_chat	Sáng ra đường quên ví, tao phải quay về lấy
+dev-0106	casual_chat	Anh tao sửa lại dàn đèn ngoài sân, giờ sáng rõ hơn
+dev-0107	casual_chat	Tao đang tập đi bộ mỗi tối, được một tuần rồi
+dev-0108	casual_chat	Mày xem tin gì chưa, bão vào miền Trung nặng lắm
+dev-0109	casual_chat	Cái {en:laptop} của tao lại bị treo, chắc phải cài lại
+dev-0110	casual_chat	Nay mẹ tao nấu canh chua cá lóc, tao ăn ba bát
+dev-0111	casual_chat	Tao vừa đăng ký học bơi cho con, tuần sau bắt đầu
+dev-0112	casual_chat	Mày có biết ai bán hoa giấy rẻ không, tao muốn trồng trước cửa
+dev-0113	casual_chat	Tối nay cả nhà tao đi ăn cưới ở nhà hàng bên kia sông
+dev-0114	casual_chat	Bố tao bảo năm nay cúng ông bà sớm hơn mọi năm
+dev-0115	casual_chat	Tao bị đau họng mấy hôm nay, uống thuốc mãi chưa đỡ
+dev-0116	casual_chat	Bạn tao mới mở tiệm cắt tóc gần chợ, mày ghé ủng hộ nhé
+dev-0117	casual_chat	Nay tao dậy từ năm giờ để kịp chuyến xe về quê
+dev-0118	casual_chat	Cái cửa nhà tao kẹt, mày có mở giúp được không
+dev-0119	casual_chat	Tao vừa nhận tháng lương đầu tiên ở chỗ mới, vui ghê
+dev-0120	casual_chat	Mày có theo dõi cái kênh nấu ăn đó không, món nào cũng dễ
+dev-0121	casual_chat	Con chó nhà tao sủa mãi khi thấy người lạ
+dev-0122	casual_chat	Hôm qua tao đi khám răng, bác sĩ bảo phải nhổ một cái
+dev-0123	casual_chat	Sáng chủ nhật tao dắt con ra công viên chơi cầu trượt
+dev-0124	casual_chat	Mày có cái áo khoác nào cho tao mượn không, lạnh quá
+dev-0125	casual_chat	Tao vừa dọn kho, tìm được mấy cuốn truyện hồi nhỏ
+dev-0126	casual_chat	Chị tao bảo cuối năm cưới, tao phải chuẩn bị quà
+dev-0127	casual_chat	Nay siêu thị giảm giá, tao mua một đống đồ ăn vặt
+dev-0128	casual_chat	Tao thấy trên mạng chỉ cách tự sửa vòi nước, chắc làm được
+dev-0129	casual_chat	Mày qua nhà tao lấy ít bánh mẹ tao vừa làm nhé
+dev-0130	casual_chat	Con gái tao nay tự buộc được dây giày, khoe cả buổi
+dev-0131	casual_chat	Tao đang cân nhắc chuyển sang làm gần nhà cho đỡ mệt
+dev-0132	casual_chat	Mưa tạt hết vào cửa sổ, tao phải lấy khăn lau cả buổi
+dev-0133	casual_chat	Anh họ tao mới mua đất ở ngoại thành, rủ cuối tuần lên chơi
+dev-0134	casual_chat	Nay tao thử nấu chè đậu đen, ngọt vừa phải
+dev-0135	casual_chat	Mày có biết ai sửa được ti vi không, nhà tao mất hình
+dev-0136	casual_chat	Tao vừa xem lại ảnh hồi cấp ba, nhớ mấy đứa bạn ghê
+dev-0137	casual_chat	Bà tao bảo phải ăn sáng trước khi ra đường, không thì mệt
+dev-0138	casual_chat	Tối qua mất điện cả tiếng, tao phải thắp nến để đọc sách
+dev-0139	casual_chat	Mày thấy cái giá vàng dạo này thế nào, tao định bán ít
+dev-0140	casual_chat	Tao phải đi họp phụ huynh cho con chiều nay
+dev-0141	casual_chat	Nhà tao mới lắp cái quạt trần, mát hơn hẳn
+dev-0142	casual_chat	Bạn tao vừa khoe ảnh cưới trên mạng, đẹp lắm
+dev-0143	casual_chat	Nay chợ vắng, tao mua được mớ rau rẻ
+dev-0144	casual_chat	Tao đang đọc cuốn sách về cách nuôi con, thấy bổ ích
+dev-0145	casual_chat	Mày có biết chỗ nào gửi xe qua đêm gần phố cổ không
+dev-0146	casual_chat	Con tao nay được cô khen, tao vui cả ngày
+dev-0147	casual_chat	Tao vừa phát hiện quán cà phê yên tĩnh sau hẻm
+dev-0148	casual_chat	Chị dâu tao nấu ăn khéo, món nào cũng vừa miệng
+dev-0149	casual_chat	Nay tao bị tắc đường gần nửa tiếng, đến cơ quan muộn
+dev-0150	casual_chat	Mày gửi tao cái địa chỉ nhà mày với, mai tao qua
+dev-0151	casual_chat	Tao thấy mệt từ sáng, chắc do tối qua thiếu ngủ
+dev-0152	casual_chat	Bố mẹ tao mới sửa lại cái bếp, sạch sẽ hơn nhiều
+dev-0153	casual_chat	Tao đang tập cho con tự ngủ một mình, khó ghê
+dev-0154	casual_chat	Mày có thấy con mèo nhà tao đâu không, sáng giờ mất
+dev-0155	casual_chat	Nay tao làm rơi điện thoại xuống cống, may vẫn dùng được
+dev-0156	casual_chat	Cả xóm đang sửa đường, bụi mù mịt
+dev-0157	casual_chat	Tao vừa đặt vé về quê dịp Tết, may còn chỗ
+dev-0158	casual_chat	Mày có cái sạc dự phòng nào không, pin tao cạn
+dev-0159	casual_chat	Con tao nay sốt, tao phải xin nghỉ ở nhà trông
+dev-0160	casual_chat	Tao thấy cái áo này hợp với mày, mua đi
+dev-0161	teencode_heavy	{tc:hnay} mình mệt {tc:vcl}, đi {tc:lm} về chỉ muốn ngủ
+dev-0162	teencode_heavy	bạn ơi {tc:dc} {tc:ko} cho mình mượn cái sạc
+dev-0163	teencode_heavy	{tc:khum} {tc:bít} sao nó {tc:z} nữa, {tc:tui} chịu
+dev-0164	teencode_heavy	{tc:kh} {tc:đc} {tc:đou}, mình {tc:chx} rảnh
+dev-0165	teencode_heavy	{tc:ngta} {tc:bth} mà, mình {tc:cx} {tc:oke}
+dev-0166	teencode_heavy	{tc:z} hả, bạn {tc:ns} thiệt {tc:hông}
+dev-0167	teencode_heavy	{tc:v} thì {tc:tui} đi {tc:lun}, đợi mình xíu
+dev-0168	teencode_heavy	{tc:nma} mình nghĩ lại rồi, {tc:k} đi nữa
+dev-0169	teencode_heavy	{tc:cmt} của bạn {tc:tui} đọc rồi, {tc:haha}
+dev-0170	teencode_heavy	{tc:stt} mới của {tc:ny} bạn {tc:đẹpppp} ghê
+dev-0171	teencode_heavy	{tc:gato} {tc:vcl}, {tc:ny} {tc:mn} đi chơi mà {tc:k} rủ mình
+dev-0172	teencode_heavy	{tc:uk} {tc:đc} đó, mình đồng ý
+dev-0173	teencode_heavy	{tc:ukm} {tc:tui} {tc:bít} rồi, {tc:kh} cần nhắc
+dev-0174	teencode_heavy	{tc:oke} bạn, mai mình qua sớm
+dev-0175	teencode_heavy	{tc:okela} {tc:lun}, chốt {tc:v}
+dev-0176	teencode_heavy	{tc:zui} {tc:quáaaa}, nay mình {tc:đc} khen
+dev-0177	teencode_heavy	{tc:zô} đi {tc:mn}, quán này ngon {tc:vcl}
+dev-0178	teencode_heavy	{tc:wên} mất rồi, {tc:tui} {tc:k} mang ví
+dev-0179	teencode_heavy	{tc:kó} ai như bạn, {tc:hihi}
+dev-0180	teencode_heavy	{tc:thik} cái áo này ghê, bạn mua ở đâu {tc:zậy}
+dev-0181	teencode_heavy	{tc:kkk} nhìn mặt nó mà {tc:mik} {tc:k} nhịn {tc:đc}
+dev-0182	teencode_heavy	{tc:nhữg} ngày này mình bận {tc:vcl}
+dev-0183	teencode_heavy	{tc:đag} ở quán quen, bạn qua {tc:ko}
+dev-0184	teencode_heavy	{tc:khôg} {tc:bt} {tc:lm} {tc:j} nữa, chán thật
+dev-0185	teencode_heavy	{tc:rùi} {tc:òi}, đừng có lo
+dev-0186	teencode_heavy	{tc:trc} khi đi, nhớ khóa cửa
+dev-0187	teencode_heavy	bạn {tc:ib} {tc:tui} {tc:vs}, {tc:mik} {tc:k} thấy thông báo
+dev-0188	teencode_heavy	{tc:ny} mình {tc:hok} {tc:rep} tin, {tc:bùn} ghê
+dev-0189	teencode_heavy	{tc:mn} ơi mai học đúng giờ {tc:nhó}
+dev-0190	teencode_heavy	{tc:tui} đói {tc:quáaaa}, có {tc:j} ăn {tc:k}
+dev-0191	teencode_heavy	đi ngủ đi, {tc:đêmmmm} {tc:rùi}
+dev-0192	teencode_heavy	{tc:iu} {tc:mn} {tc:nhìu}, cảm ơn đã giúp {tc:mik}
+dev-0193	teencode_heavy	{tc:bt} thì thế, có {tc:j} đâu
+dev-0194	teencode_heavy	{tc:hok} {tc:đc} {tc:đou}, mình phải {tc:lm} {tc:btvn}
+dev-0195	teencode_heavy	{tc:thui} để mai, {tc:hnay} {tc:tui} lười
+dev-0196	teencode_heavy	{tc:đc} thì {tc:đc}, {tc:nma} đừng trễ
+dev-0197	teencode_heavy	{tc:cx} {tc:đc}, bạn lo {tc:lm} {tc:j}
+dev-0198	teencode_heavy	{tc:zậy} à, {tc:mik} tưởng bạn {tc:bít} rồi
+dev-0199	teencode_heavy	vậy thì {tc:thui}, mình {tc:k} {tc:ns} nữa
+dev-0200	teencode_heavy	{tc:dc} {tc:ko} bạn, giúp {tc:tui} {tc:vs}
+dev-0201	teencode_heavy	{tc:hoy} {tc:thoy}, {tc:mik} {tc:k} giận đâu
+dev-0202	teencode_heavy	{tc:thoi} để mình {tc:lm} cho
+dev-0203	teencode_heavy	{tc:hk} cần đâu, {tc:tui} tự lo {tc:đc}
+dev-0204	teencode_heavy	{tc:hem} có chi đâu bạn
+dev-0205	teencode_heavy	{tc:hơm} nay {tc:mik} ở nhà
+dev-0206	teencode_heavy	{tc:kg} {tc:bít} bạn nghĩ {tc:j}
+dev-0207	teencode_heavy	{tc:khg} sao đâu, mình chờ {tc:đc}
+dev-0208	teencode_heavy	{tc:hông} thì thôi, {tc:k} ép
+dev-0209	teencode_heavy	{tc:chx} xong bài nữa, {tc:tui} lo quá
+dev-0210	teencode_heavy	{tc:chs} sao dạo này {tc:mik} hay quên
+dev-0211	teencode_heavy	{tc:ck} mình đi {tc:lm} về muộn lắm
+dev-0212	teencode_heavy	{tc:vk} {tc:tui} nấu ăn ngon lắm
+dev-0213	teencode_heavy	{tc:ox} với {tc:bx} nhà {tc:mik} mới cưới
+dev-0214	teencode_heavy	{tc:cj} mình vừa mua xe mới
+dev-0215	teencode_heavy	{tc:ae} trong nhà đang chuẩn bị giỗ
+dev-0216	teencode_heavy	{tc:tui} đang ở quán cà phê
+dev-0217	teencode_heavy	{tc:mik} {tc:cx} muốn đi lắm
+dev-0218	teencode_heavy	{tc:mng} ơi mai họp lúc mấy giờ
+dev-0219	teencode_heavy	{tc:ng} ta nói {tc:j} kệ {tc:ng} ta
+dev-0220	teencode_heavy	cà phê ở đây ngon thật
+dev-0221	teencode_heavy	{tc:neh}, bạn nhớ mang áo khoác
+dev-0222	teencode_heavy	{tc:nhoa}, mai gặp lại
+dev-0223	teencode_heavy	{tc:nhen}, {tc:tui} chờ bạn
+dev-0224	teencode_heavy	{tc:nhez}, đừng trễ nữa
+dev-0225	teencode_heavy	{tc:nhak}, đừng quên
+dev-0226	teencode_heavy	{tc:nka}, {tc:ntn} rồi, giúp {tc:mik} chút
+dev-0227	teencode_heavy	{tc:nhá}, gửi mình cái {en:link}
+dev-0228	teencode_heavy	{tc:nhóe}, nghe rõ chưa
+dev-0229	teencode_heavy	{tc:ak}, {tc:tui} quên mất tiêu
+dev-0230	teencode_heavy	{tc:mak} bạn {tc:k} {tc:ns} sớm
+dev-0231	teencode_heavy	{tc:nc} với bạn vui ghê
+dev-0232	teencode_heavy	{tc:lmj} mà bạn căng thế
+dev-0233	teencode_heavy	{tc:đou} có đâu, bạn nhầm rồi
+dev-0234	teencode_heavy	{tc:đey}, {tc:mik} để trên bàn
+dev-0235	teencode_heavy	rồi {tc:r}, đợi xíu
+dev-0236	teencode_heavy	{tc:ròi} để mình xem
+dev-0237	teencode_heavy	{tc:ròy}, bạn cứ yên tâm
+dev-0238	teencode_heavy	{tc:gòi} sao, ổn hết chưa
+dev-0239	teencode_heavy	{tc:gồi}, {tc:tui} hiểu rồi
+dev-0240	teencode_heavy	{tc:đượt} rồi, {tc:k} sao đâu
+dev-0241	gaming	{tc:kèo} tối qua thua sát nút, chỉ thiếu một pha {en:team} {en:fight}
+dev-0242	gaming	{en:Jungle} bên mình bị {en:invade} từ đầu, {en:camp} nào cũng mất
+dev-0243	gaming	Tao {en:main} {en:support} nên quen nhìn {en:map} hơn là {en:farm}
+dev-0244	gaming	{en:Ping} nhảy liên tục lúc {en:team} vào {en:baron}, không {en:smite} kịp
+dev-0245	gaming	{tc:gánh} {en:team} ba {en:game} liền, mệt muốn xỉu
+dev-0246	gaming	{en:Draft} thiếu {en:initiator}, vào {en:fight} là bị {en:focus} chết trước
+dev-0247	gaming	Tao {tc:tạ} khoản {en:aim}, {en:headshot} toàn trượt
+dev-0248	gaming	{en:Patch} mới {en:nerf} {en:assassin}, {en:meta} đổi hẳn
+dev-0249	gaming	{en:Server} {en:lag} cả tối, {en:ping} nhảy từ {en:40} lên {en:200}
+dev-0250	gaming	{tc:xịt} {en:rank} ba trận, tụt xuống {en:gold} rồi
+dev-0251	gaming	{en:Boss} cuối {en:map} có {en:phase} đổi {en:mechanic}, {en:team} {en:wipe} hai lần
+dev-0252	gaming	Tao {tc:cày} {en:event} cả tuần mới đủ {en:token} đổi {en:skin}
+dev-0253	gaming	{en:Matchmaking} ghép {en:newbie} vào {en:diamond}, đánh không hiểu gì
+dev-0254	gaming	{tc:cháy} quá, pha {en:clutch} đó xem lại vẫn hay
+dev-0255	gaming	{en:Item} này {en:scale} theo {en:level}, mua sớm có lợi
+dev-0256	gaming	{en:Cooldown} {en:ultimate} lâu quá, {en:combo} không kịp {en:burst}
+dev-0257	gaming	Tao thử {en:build} {en:crit} cho {en:archer}, {en:damage} cao hơn hẳn
+dev-0258	gaming	{en:Guild} mình thiếu {en:healer} cho {en:raid} tối mai
+dev-0259	gaming	{en:Loot} {en:drop} {en:rate} thấp, {en:farm} cả tuần chưa ra {en:weapon}
+dev-0260	gaming	{en:Tournament} trường tổ chức cuối tháng, mình lập {en:team} không
+dev-0261	gaming	{en:Replay} này cho thấy {en:enemy} {en:flank} từ {en:river}
+dev-0262	gaming	{en:Skin} mới nhìn đẹp nhưng {en:hitbox} cảm giác to hơn
+dev-0263	gaming	Tao vừa {en:reach} {en:master}, nghỉ một tuần đã
+dev-0264	gaming	{en:Quest} {en:chain} dài, làm xong được {en:title} hiếm
+dev-0265	gaming	{en:Healer} bên mình {en:focus} sai {en:target}, {en:tank} bị bỏ rơi
+dev-0266	gaming	{en:Ping} thấp mà vẫn {en:desync}, chắc {en:server} có vấn đề
+dev-0267	gaming	Tao thích chơi {en:support} hơn {en:carry}, nhàn hơn
+dev-0268	gaming	{en:Ability} {en:passive} của {en:hero} này khó hiểu quá
+dev-0269	gaming	{en:Ladder} giờ toàn {en:smurf}, đánh mệt thật
+dev-0270	gaming	{en:Settings} {en:sensitivity} tao vừa chỉnh lại, {en:aim} khá hơn
+dev-0271	gaming	{en:Loot} {en:box} mở ra toàn đồ rác
+dev-0272	gaming	{en:Event} Tết có {en:double} {en:exp}, {tc:cày} thoải mái
+dev-0273	gaming	{en:Team} {en:chat} toàn tiếng anh, tao đọc không kịp
+dev-0274	gaming	{en:Ward} {en:vision} quan trọng hơn {en:kill} lẻ
+dev-0275	gaming	Tao {en:queue} một mình, chán quá
+dev-0276	gaming	{en:Gold} {en:lead} lớn mà vẫn thua vì {en:throw} ở {en:baron}
+dev-0277	gaming	{en:Server} {en:merge} làm {en:name} tao mất, phải đổi
+dev-0278	gaming	{en:Skill} {en:shot} cần {en:aim} chuẩn, tao tập mãi chưa quen
+dev-0279	gaming	{en:Party} thiếu người, {en:fill} thêm {en:random} đi
+dev-0280	gaming	{en:Lag} {en:compensation} không cứu nổi pha {en:dodge} đó
+dev-0281	gaming	{en:Buff} {en:team} của {en:support} mạnh hơn tao tưởng
+dev-0282	gaming	{en:Guild} {en:leader} nghỉ {en:game}, cả {en:clan} im luôn
+dev-0283	gaming	{en:Patch} {en:note} dài, tao chỉ đọc phần {en:nerf} {en:main}
+dev-0284	gaming	{en:Match} tối qua có một {en:player} {en:afk} giữa {en:game}
+dev-0285	gaming	{en:Cooldown} {en:flash} năm phút, dùng sai là chết
+dev-0286	gaming	{en:Tower} bị {en:push} sớm, {en:lane} mất {en:map} {en:control}
+dev-0287	gaming	Tao đổi sang {en:controller} chơi, quen tay hơn {en:keyboard}
+dev-0288	gaming	{en:Season} {en:pass} đáng mua không {tc:mn}, tao phân vân
+dev-0289	gaming	{en:Ranked} tối nay thua bảy {en:game} liền, chán thật
+dev-0290	gaming	{en:Support} quên {en:ward}, {en:jungle} bị {en:invade} hoài
+dev-0291	gaming	{en:Draft} thiếu {en:frontline}, {en:team} kia có {en:tank} dày
+dev-0292	gaming	{en:Lane} tao bị {en:freeze}, gọi {en:gank} mãi không ai sang
+dev-0293	gaming	{en:Server} bảo trì đến mười giờ, {en:rank} {en:reset} luôn
+dev-0294	gaming	{en:Boss} thứ ba có {en:phase} đổi {en:mechanic}, {en:team} {en:wipe} liên tục
+dev-0295	gaming	{en:Streamer} đó {en:clear} {en:boss} bằng một tay luôn
+dev-0296	gaming	{en:Season} này {en:meta} thiên về {en:range}, {en:melee} khó chơi
+dev-0297	gaming	Tao quên {en:claim} {en:reward} {en:daily}, tiếc ghê
+dev-0298	gaming	{en:Frame} {en:drop} khi {en:fight} {en:boss} lớn, chắc do {en:GPU}
+dev-0299	gaming	{en:Account} phụ của tao bị khóa vì {en:login} lạ
+dev-0300	gaming	{en:Lobby} chờ lâu quá, tao đi pha cà phê đây
+dev-0301	gaming	{en:Clan} {en:war} thua sát nút, chỉ thiếu một {en:point}
+dev-0302	gaming	{en:Weapon} này {en:drop} {en:rate} thấp, {en:farm} cả tuần chưa ra
+dev-0303	gaming	{en:Team} kia {en:split} {en:push} hai {en:lane}, mình {en:recall} không kịp
+dev-0304	gaming	{en:Match} trước {en:lag} {en:spike} đúng lúc {en:team} {en:fight}
+dev-0305	gaming	{en:Roles} thiếu {en:initiator}, {en:draft} nên đổi hướng
+dev-0306	gaming	{en:Damage} {en:dealer} chết sớm thì {en:fight} gần như thua
+dev-0307	gaming	Lượt cấm {en:hero} {en:heal} mạnh
+dev-0308	gaming	{en:Team} kia {en:camp} {en:spawn} mình hoài, {en:ward} {en:map} đi
+dev-0309	gaming	{en:Ultimate} của {en:hero} này {en:scale} theo {en:mana}, lạ thật
+dev-0310	gaming	{en:Skin} {en:event} này phải {en:grind} mới có, tao bỏ
+dev-0311	gaming	Tao chơi {en:solo} {en:queue} nên gặp {en:team} lệch trình hoài
+dev-0312	gaming	{en:Tournament} vòng bảng đánh {en:bo3}, mình chuẩn bị {en:picks} chưa
+dev-0313	gaming	{en:Match} này {en:objective} quan trọng hơn {en:kill}, {en:team} cứ lao vào
+dev-0314	gaming	{en:Guide} trên {en:wiki} cũ rồi, {en:item} đã đổi
+dev-0315	gaming	{en:Ability} {en:cooldown} ngắn, {en:poke} liên tục làm {en:enemy} khó chịu
+dev-0316	gaming	{en:Strats} cũ không còn hiệu quả, {en:meta} xoay vòng nhanh
+dev-0317	gaming	{en:Comp} của mình thiếu {en:damage}, {en:fight} kéo dài là thua
+dev-0318	gaming	{en:Ward} {en:control} {en:river} giúp mình {en:secure} {en:dragon}
+dev-0319	gaming	Bảng xếp hạng mới đưa {en:hero} này lên {en:tier} cao nhất, tao thấy hơi quá
+dev-0320	gaming	{en:Build} {en:tank} của tao {en:scale} chậm nhưng khó chết
+dev-0321	shopping	{en:Shop} ơi em hỏi mẫu áo khoác này còn {en:size} lớn không ạ
+dev-0322	shopping	Đơn {en:8271} của em báo {en:packed} từ sáng mà chưa thấy {en:shipper} gọi
+dev-0323	shopping	Cho em xin {en:tracking} {en:code} đơn hôm qua với ạ
+dev-0324	shopping	Mẫu {en:hoodie} này {en:material} dày không ạ, em sợ nóng
+dev-0325	shopping	Em muốn đổi sang màu be, {en:shop} kiểm tra còn hàng không ạ
+dev-0326	shopping	{en:Voucher} {en:freeship} dùng cho đơn từ {en:199k} đúng không ạ
+dev-0327	shopping	Em chuyển khoản rồi, {en:shop} {en:confirm} giúp em nhé
+dev-0328	shopping	Địa chỉ giao hàng em ghi sai số nhà, sửa giúp em với
+dev-0329	shopping	{en:Bill} của em xuất thiếu {en:VAT}, {en:shop} làm lại được không
+dev-0330	shopping	Mẫu này {en:form} ôm nên em lấy lên một cỡ được không ạ
+dev-0331	shopping	Còn cỡ trung bình không, em cần gấp trước thứ bảy
+dev-0332	shopping	{en:Stock} đỏ rồi, bao giờ {en:restock} ạ
+dev-0333	shopping	Em {en:cancel} đơn {en:912} vì đặt nhầm màu
+dev-0334	shopping	{en:Refund} về thẻ mất mấy ngày ạ, em gửi trả tuần trước
+dev-0335	shopping	{en:Sale} cuối tuần có áp dụng cho hàng mới không ạ
+dev-0336	shopping	Em cần {en:invoice} công ty, {en:shop} gửi qua {en:email} giúp em
+dev-0337	shopping	Mẫu {tc:sp} này có {tc:km} gì không ạ
+dev-0338	shopping	{en:Cart} của em bị mất, phải chọn lại từ đầu
+dev-0339	shopping	{en:Ship} ra Hà Nội mất mấy hôm ạ
+dev-0340	shopping	Em muốn lấy {tc:sll} thì có giá tốt hơn không ạ
+dev-0341	shopping	{en:Warranty} mười hai tháng đúng không ạ
+dev-0342	shopping	{en:Payment} bằng {en:QR} em quét mãi không được
+dev-0343	shopping	{en:Gift} {en:wrap} có mất phí không ạ
+dev-0344	shopping	{en:Membership} bạc được miễn phí giao mấy đơn ạ
+dev-0345	shopping	Mẫu {tc:sp} này hết {tc:sz} nhỏ rồi đúng không ạ
+dev-0346	shopping	Em đặt hai cỡ khác nhau, {en:shop} gộp một đơn giúp em nhé
+dev-0347	shopping	{en:Exchange} trong bảy ngày đúng không ạ
+dev-0348	shopping	{en:Package} của em bị móp góc, {en:shop} xử lý sao ạ
+dev-0349	shopping	Em hỏi {en:cod} thu thêm phí không ạ
+dev-0350	shopping	{en:Promotion} Tết bắt đầu từ ngày nào ạ
+dev-0351	shopping	{en:Loyalty} điểm của em còn bao nhiêu ạ
+dev-0352	shopping	Em cần {en:express}, có giao trong ngày không ạ
+dev-0353	shopping	Mẫu {en:tote} màu đen còn không ạ
+dev-0354	shopping	{en:Size} {en:chart} tính theo {en:cm} đúng không ạ
+dev-0355	shopping	Em thấy ảnh khác ngoài đời, {en:color} có lệch nhiều không ạ
+dev-0356	shopping	{en:Shop} {en:confirm} giúp em đơn {en:6640} nhé
+dev-0357	shopping	{en:Refund} một phần cho đơn thiếu hàng được không ạ
+dev-0358	shopping	{en:Pre} {en:order} được tặng gì không ạ
+dev-0359	shopping	{en:Bundle} ba món giảm mười lăm phần trăm đúng không ạ
+dev-0360	shopping	Em cần {tc:shipcod} hay chuyển khoản trước ạ
+dev-0361	shopping	{en:Store} quận bảy còn mẫu này không, em ghé thử
+dev-0362	shopping	Em muốn mua {tc:sl} lớn cho công ty, có báo giá không ạ
+dev-0363	shopping	{en:Feedback} năm sao em gửi rồi, {en:shop} xem giúp em
+dev-0364	shopping	{en:Discount} thành viên dùng chung với {en:sale} được không ạ
+dev-0365	shopping	{en:Installment} không lãi suất có áp dụng không ạ
+dev-0366	shopping	{en:Return} {en:policy} có áp dụng cho hàng {en:sale} không ạ
+dev-0367	shopping	Em hỏi {en:material} này có co khi giặt không ạ
+dev-0368	shopping	{en:Notify} em khi có hàng lại nhé
+dev-0369	shopping	{en:Shop} ơi mẫu này có màu xanh không ạ
+dev-0370	shopping	Em cần xuất {en:invoice} đỏ, {en:shop} hỗ trợ được không
+dev-0371	shopping	{en:Gift} {en:card} mệnh giá bao nhiêu ạ
+dev-0372	shopping	{en:Cart} của em báo lỗi khi thêm món thứ ba
+dev-0373	shopping	{en:Flash} {en:sale} mấy giờ bắt đầu ạ
+dev-0374	shopping	Em muốn đổi {en:size} nhưng đơn đã {en:shipped}
+dev-0375	shopping	{en:Coupon} hết hạn hôm qua, em dùng mã khác được không
+dev-0376	shopping	{en:Ship} {en:cod} có kiểm hàng trước khi trả tiền không ạ
+dev-0377	shopping	{en:Shop} gửi em bảng {en:size} chi tiết với ạ
+dev-0378	shopping	Em mua hai cái có được giảm thêm không ạ
+dev-0379	shopping	{en:Shop} đóng gói kỹ giúp em, hàng dễ vỡ
+dev-0380	shopping	Em nhận hàng rồi, cảm ơn {en:shop} nhiều
+dev-0381	shopping	{en:Review} của em bị ẩn, {en:shop} kiểm tra giúp em
+dev-0382	shopping	Em cần mua {tc:sp} này số lượng nhiều, {en:shop} báo giá {tc:sl} giúp em
+dev-0383	shopping	{en:Warranty} bảo hành ở trung tâm nào ạ
+dev-0384	shopping	Em đặt nhầm địa chỉ, {en:shop} đổi giúp em trước khi giao
+dev-0385	shopping	{en:Invoice} ghi sai tên công ty, {en:shop} sửa lại nhé
+dev-0386	shopping	Em muốn {en:pre} {en:order} mẫu mới, khi nào mở ạ
+dev-0387	shopping	{en:Tracking} báo giao thành công mà em chưa nhận được
+dev-0388	shopping	{en:Shop} ơi em hỏi chút về {en:warranty} ạ
+dev-0389	shopping	Em cần đổi màu, {en:shop} giữ hàng giúp em hai ngày nhé
+dev-0390	shopping	{en:Discount} {en:code} của em không áp dụng được
+dev-0391	shopping	Em chuyển khoản nhầm số tiền, {en:shop} hoàn lại giúp em
+dev-0392	shopping	{en:Stock} còn ít nên em chốt luôn
+dev-0393	shopping	Em muốn lấy thêm phụ kiện, {en:shop} tính chung một đơn nhé
+dev-0394	shopping	{en:Review} ảnh thật giúp em, em sợ {en:size} lệch
+dev-0395	shopping	Em hỏi {en:ship} đi tỉnh có {en:cod} không ạ
+dev-0396	shopping	{en:Shop} ơi em cần {en:invoice} trước cuối tháng
+dev-0397	shopping	Em đã nhận {en:refund} chưa, {en:shop} kiểm tra giúp em
+dev-0398	shopping	{en:Shop} tư vấn giúp em chọn {en:size} với ạ
+dev-0399	shopping	Em muốn mua {tc:sll} để bán lại, có chiết khấu không ạ
+dev-0400	shopping	{en:Shop} ơi em đổi ý rồi, {en:cancel} đơn mới đặt giúp em nhé
+dev-0401	social_media	Cái {en:clip} mèo này {en:view} hai triệu rồi, {en:share} khắp nơi
+dev-0402	social_media	Em vừa đăng {tc:stt} hỏi ý kiến mà không ai trả lời
+dev-0403	social_media	{tc:cmt} của em bị ẩn vì có {en:link}, em sửa lại rồi
+dev-0404	social_media	{tc:fl} thêm vài {en:page} về nấu ăn cho vui
+dev-0405	social_media	{tc:sub} kênh của chị rồi mà không thấy thông báo
+dev-0406	social_media	{tc:fb} của em dạo này ít hiện bài của bạn bè
+dev-0407	social_media	{tc:ig} bị lỗi khi đăng {en:story} có {en:music}
+dev-0408	social_media	{tc:gr} kín của em có năm nghìn {en:member}
+dev-0409	social_media	{tc:grp} mua bán duyệt bài chậm quá
+dev-0410	social_media	{tc:acc} phụ của em bị khóa vì đăng nhiều
+dev-0411	social_media	{tc:nick} cũ em để làm kỷ niệm, không xóa
+dev-0412	social_media	{tc:clone} của {en:page} lớn đăng lại y nguyên
+dev-0413	social_media	{tc:pass} em vừa đổi, không nhớ nữa
+dev-0414	social_media	{en:Caption} dài quá nên ít người đọc hết
+dev-0415	social_media	{en:Reels} dùng {en:trend} này đang lên nhanh
+dev-0416	social_media	{en:Comment} hỏi giá mà {en:admin} im luôn
+dev-0417	social_media	{en:Hashtag} này bão hòa rồi, {en:reach} tụt thấy rõ
+dev-0418	social_media	{en:Story} hai mươi bốn giờ của em có {en:poll}
+dev-0419	social_media	{en:Bio} ghi {en:link} {en:shopee}, ai hỏi cũng gửi
+dev-0420	social_media	{en:Account} này {en:clone} của {en:page} lớn, {en:report} đi
+dev-0421	social_media	{en:Caption} có {en:typo} chỗ chính tả, sửa lại
+dev-0422	social_media	{en:Video} {en:duet} với {en:trend}, {en:view} tăng nhanh
+dev-0423	social_media	{en:Story} {en:mention} em, em {en:repost} lại rồi
+dev-0424	social_media	{en:Algorithm} đổi nên {en:page} của em {en:reach} giảm
+dev-0425	social_media	{en:Inbox} {en:spam} nhiều, em {en:block} cả chục {en:account}
+dev-0426	social_media	{en:Live} {en:stream} hôm qua có ba trăm người xem
+dev-0427	social_media	{en:Meme} này {en:save} cả nghìn lần
+dev-0428	social_media	{en:Caption} dùng {en:emoji} nhiều quá, đọc mỏi mắt
+dev-0429	social_media	{en:Page} vừa thay {en:avatar} mà chưa ai để ý
+dev-0430	social_media	{en:Comment} của em bị {en:hide} vì chứa {en:link}
+dev-0431	social_media	{en:Story} {en:ads} chạy rẻ mà {en:conversion} thấp
+dev-0432	social_media	{en:Reels} này {en:audio} hay, em lưu làm {en:trend}
+dev-0433	social_media	{en:Follow} {en:back} giúp em nhé, em {en:follow} rồi
+dev-0434	social_media	{en:Analytics} báo {en:reach} {en:organic} giảm
+dev-0435	social_media	{en:Caption} ngắn mà {en:engagement} cao, lạ thật
+dev-0436	social_media	{en:Page} bị {en:warning} vì {en:copyright} {en:music}
+dev-0437	social_media	{en:Comment} {en:toxic} quá, em tắt {en:comment} luôn
+dev-0438	social_media	{en:Story} {en:highlight} của em sắp đầy
+dev-0439	social_media	{en:Post} {en:collab} với {en:brand} nhỏ, {en:reach} cũng ổn
+dev-0440	social_media	{en:Reels} {en:trend} này dễ làm, cả {en:page} làm theo
+dev-0441	social_media	{en:Group} kín của em có năm nghìn {en:member}, {en:spam} cũng nhiều
+dev-0442	social_media	{en:Caption} hỏi ý kiến mà không ai trả lời
+dev-0443	social_media	{en:Video} {en:quality} {en:1080} mà {en:upload} lâu quá
+dev-0444	social_media	{en:Page} đăng lúc tám giờ tối thì {en:view} cao hơn
+dev-0445	social_media	{en:Comment} {en:mention} bạn em, {en:tag} sai người rồi
+dev-0446	social_media	{en:Story} {en:countdown} cho buổi {en:launch} sản phẩm
+dev-0447	social_media	{en:Reels} {en:cover} chọn ảnh xấu, {en:click} thấp
+dev-0448	social_media	{en:Admin} {en:pin} {en:comment} hướng dẫn mua hàng
+dev-0449	social_media	{en:Post} {en:schedule} sai giờ, đăng lúc hai giờ sáng
+dev-0450	social_media	{en:Caption} {en:emotional} quá, {en:comment} toàn khen
+dev-0451	social_media	{en:Page} vừa {en:verify} xong, {en:reach} tốt hơn
+dev-0452	social_media	{en:Reels} này {en:hook} hay, giữ người xem đến cuối
+dev-0453	social_media	{en:Comment} hỏi {en:size} mà {en:admin} trả lời chung chung
+dev-0454	social_media	{en:Story} {en:share} bài của em, em cảm ơn nhé
+dev-0455	social_media	{en:Group} cấm {en:spam} {en:link}, ai vi phạm bị {en:kick}
+dev-0456	social_media	{en:Analytics} cho thấy {en:audience} chủ yếu mười tám đến hai tư
+dev-0457	social_media	{en:Post} này {en:boost} năm mươi nghìn mà {en:reach} không tăng
+dev-0458	social_media	{en:Caption} viết bằng tiếng anh cho {en:audience} quốc tế
+dev-0459	social_media	{en:Reels} {en:remix} của em lên {en:trending}, không ngờ
+dev-0460	social_media	{en:Page} đổi {en:name} xong {en:follower} giảm nhẹ
+dev-0461	social_media	{en:Comment} {en:spam} {en:link} nhiều, em {en:filter} từ khóa
+dev-0462	social_media	{en:Story} {en:question} {en:box} có hai trăm câu trả lời
+dev-0463	social_media	{en:Post} {en:carousel} năm ảnh {en:swipe} mượt hơn {en:video}
+dev-0464	social_media	{en:Page} {en:reach} không ba ngày liền, chắc bị {en:limit}
+dev-0465	social_media	Em vừa lập {tc:gr} riêng để chia sẻ ảnh chụp
+dev-0466	social_media	{tc:stt} của em bị báo cáo, không rõ lý do
+dev-0467	social_media	{tc:cmt} dưới bài đó toàn người quen
+dev-0468	social_media	{tc:fl} nhiều quá nên {en:feed} loạn hết
+dev-0469	social_media	{tc:sub} rồi mà quên bật chuông
+dev-0470	social_media	{tc:fb} đổi giao diện làm em không quen
+dev-0471	social_media	{tc:ig} của em để chế độ riêng tư
+dev-0472	social_media	{tc:acc} chính em dùng hai lớp bảo mật
+dev-0473	social_media	{tc:nick} mới nghe hơi lạ, em đang nghĩ lại
+dev-0474	social_media	{tc:clone} để đăng ảnh cũ, không tương tác gì
+dev-0475	social_media	{tc:pass} mạnh hơn thì đỡ lo
+dev-0476	social_media	Em thấy {en:story} của chị bị {en:mute} tiếng
+dev-0477	social_media	{en:Comment} của em bị đẩy xuống cuối, lạ thật
+dev-0478	social_media	{en:Live} hôm qua em quên bật {en:notification}
+dev-0479	social_media	{en:Bio} của em chưa ghi {en:link}, ai hỏi cũng phải nhắn riêng
+dev-0480	social_media	{en:Post} này {en:save} nhiều hơn {en:like}, hơi khó hiểu
+dev-0481	study	Mai nộp {en:assignment} môn {en:marketing} mà nhóm chưa xong phần {en:data}
+dev-0482	study	Thầy dời buổi {en:lecture} sang sáng thứ năm, em nhớ vào đúng giờ
+dev-0483	study	Em tìm thêm {en:journal} cho phần {en:literature} {en:review} nhé
+dev-0484	study	{en:Quiz} chương bốn có hai mươi câu, em ôn phần {en:theory} trước
+dev-0485	study	Phòng thi {en:midterm} đổi sang {en:B2}, em kiểm tra lại trên {en:portal}
+dev-0486	study	{tc:gv} hướng dẫn dặn gửi {en:draft} trước thứ sáu
+dev-0487	study	Buổi {en:presentation} nhóm mình mười lăm phút, ai nói phần {en:data}
+dev-0488	study	{en:Lab} {en:report} phải kèm {en:graph}, em vẽ bằng {en:excel} được không
+dev-0489	study	Học bổng yêu cầu {en:GPA} từ ba phẩy hai, em tính lại điểm chưa
+dev-0490	study	Thư viện đóng cửa lúc chín giờ tối, mình về sớm thôi
+dev-0491	study	Thầy trả {en:feedback} muộn, em chủ động hỏi lại nhé
+dev-0492	study	Nhóm {en:project} có sáu người mà chỉ ba người làm
+dev-0493	study	Luận văn cần thêm phần {en:methodology} rõ hơn
+dev-0494	study	Buổi {en:seminar} thứ sáu có khách mời từ {en:industry}
+dev-0495	study	Đăng ký {en:course} mở lúc tám giờ sáng thứ hai
+dev-0496	study	Em xin {en:transcript} ở phòng đào tạo hay trên {en:portal}
+dev-0497	study	Trích dẫn theo {en:APA} hay {en:MLA} ạ, thầy chưa nói rõ
+dev-0498	study	Buổi {en:workshop} về {en:data} dùng {en:python}, em cài sẵn
+dev-0499	study	Tuần này đọc bốn chương, em đọc trước hai chương nhé
+dev-0500	study	Lớp đông nên thầy chia nhóm thảo luận
+dev-0501	study	Nộp muộn bị trừ mười phần trăm mỗi ngày
+dev-0502	study	Phần {en:peer} {en:review} mở đến hết tuần
+dev-0503	study	Giảng viên dặn đọc {en:case} {en:study} trước buổi sau
+dev-0504	study	Bài thi gồm bốn mươi câu trắc nghiệm và hai câu tự luận
+dev-0505	study	Cổng nộp bài lỗi, em gửi qua {en:email} tạm
+dev-0506	study	Điểm {en:final} chiếm sáu mươi phần trăm
+dev-0507	study	Thực tập cần {en:CV} và {en:cover} {en:letter}, em viết chưa
+dev-0508	study	Đề cương có lịch rõ, em theo đó ôn dần
+dev-0509	study	Diễn đàn thảo luận tuần này có năm mươi câu trả lời
+dev-0510	study	Trợ giảng chấm bài {en:lab} mỗi tuần
+dev-0511	study	Môn này cần học trước {en:statistics}, em học chưa
+dev-0512	study	Bảo vệ luận văn dời sang tháng sau
+dev-0513	study	Đi học dưới tám mươi phần trăm là không được thi
+dev-0514	study	Phần mềm kiểm tra trùng lặp báo hai mươi lăm phần trăm
+dev-0515	study	Nhóm học tối thứ ba ở thư viện, em tham gia không
+dev-0516	study	{en:slide} bài giảng có trăm trang, em tải về đọc dần
+dev-0517	study	Bài {en:quiz} luyện tập trên {en:LMS} mở cả tuần
+dev-0518	study	Buổi {en:demo} đồ án lúc chín giờ sáng thứ bảy
+dev-0519	study	Thầy khuyên em thu hẹp đề tài cho kịp tiến độ
+dev-0520	study	Điểm quá trình chiếm bốn mươi phần trăm, hai bài {en:essay}
+dev-0521	study	Tìm {en:paper} trên {en:google} {en:scholar} nhanh hơn
+dev-0522	study	Đọc quy định an toàn trước khi vào phòng thí nghiệm
+dev-0523	study	Môn này ba tín chỉ, học kỳ sau em cần đủ mười tám
+dev-0524	study	Giờ tiếp sinh viên của thầy là chiều thứ tư
+dev-0525	study	Nộp đề cương trước thứ hai, đừng viết lan man
+dev-0526	study	Bảng hỏi cần trăm phản hồi, em gửi giúp nhóm
+dev-0527	study	Kỳ nghỉ bắt đầu từ tuần sau, thi xong hết chưa
+dev-0528	study	Đồ án nhỏ chấm theo {en:rubric}, em đọc kỹ trước
+dev-0529	study	Phần mềm quản lý trích dẫn đồng bộ với {en:word} không em
+dev-0530	study	Chương hai cần thêm tổng quan tài liệu
+dev-0531	study	Buổi tranh biện chia hai đội, em chuẩn bị lập luận
+dev-0532	study	Điểm danh trực tuyến tính bằng bài {en:quiz} đầu giờ
+dev-0533	study	Trung tâm tổ chức buổi hướng dẫn viết {en:CV}
+dev-0534	study	Tiêu chí chấm công bố trên {en:portal}
+dev-0535	study	Học kỳ này em đăng ký năm môn, hơi nặng
+dev-0536	study	Mỗi tuần một buổi {en:tutorial}, trợ giảng giải bài trên bảng
+dev-0537	study	{tc:hs} trong lớp em nghỉ khá nhiều buổi
+dev-0538	study	{tc:sv} năm cuối phải làm khóa luận
+dev-0539	study	{tc:đh} mở thêm ngành về môi trường
+dev-0540	study	{tc:thpt} gần nhà em vừa xây thêm dãy lớp
+dev-0541	study	{tc:kt} giữa kỳ tuần sau, em ôn chưa
+dev-0542	study	{tc:sbt} bài tập về nhà in ở cuối sách
+dev-0543	study	{tc:sgk} mới đổi bìa, em mua chưa
+dev-0544	study	{tc:btvn} hôm nay nhiều quá, làm mãi chưa xong
+dev-0545	study	{tc:cn} là môn em thích nhất học kỳ này
+dev-0546	study	{tc:gv} chủ nhiệm nhắc nộp học phí trước thứ sáu
+dev-0547	study	Em vừa nộp {en:assignment} trên {en:portal}, {en:confirm} giúp em nhé
+dev-0548	study	Bài {en:reading} tuần này khó, em đọc lại lần hai
+dev-0549	study	{en:Discussion} {en:board} yêu cầu trả lời hai câu
+dev-0550	study	Em chưa hiểu phần {en:statistics}, nhờ bạn giảng lại
+dev-0551	study	{en:Scholarship} cần thư giới thiệu, em xin thầy chưa
+dev-0552	study	{en:Attendance} của em đang sát mức tối thiểu
+dev-0553	study	{en:Exam} {en:schedule} dời sang tuần sau, em kiểm tra lại
+dev-0554	study	{en:Lab} tuần này đo {en:sensor}, em mang áo khoác
+dev-0555	study	{en:Coursework} chiếm bốn mươi phần trăm điểm
+dev-0556	study	{en:Advisor} hẹn gặp em vào thứ ba
+dev-0557	study	{en:Thesis} {en:proposal} cần thêm phần giới thiệu
+dev-0558	study	{en:Seminar} tuần trước em vắng, có bản ghi không
+dev-0559	study	{en:Grade} của em chưa cập nhật trên hệ thống
+dev-0560	study	{en:Peer} {en:review} nhóm em chấm chéo nhau
+dev-0561	pure_vi	Buổi sáng ở làng, tiếng gà gáy vọng từ đầu ngõ
+dev-0562	pure_vi	Mẹ tôi dậy từ bốn giờ để nấu nồi xôi cho cả nhà
+dev-0563	pure_vi	Ông cụ đầu xóm vẫn quét lá mỗi chiều trước hiên
+dev-0564	pure_vi	Con đường đất đỏ mùa này bụi mù mịt
+dev-0565	pure_vi	Chị tôi gánh rau ra chợ bán từ sáng sớm
+dev-0566	pure_vi	Cái ao sau nhà năm nay thả thêm cá trắm
+dev-0567	pure_vi	Trời trở gió, bà tôi đóng cửa cho kín
+dev-0568	pure_vi	Đứa cháu nhỏ thích ngồi trên chiếc võng tre
+dev-0569	pure_vi	Anh hai tôi đi làm xa, Tết mới về
+dev-0570	pure_vi	Nhà bên cạnh vừa dựng lại mái tôn
+dev-0571	pure_vi	Mùa lúa chín, cả cánh đồng vàng óng
+dev-0572	pure_vi	Tôi phụ mẹ nhổ cỏ ngoài vườn suốt buổi
+dev-0573	pure_vi	Bố tôi sửa lại cái chuồng gà cho chắc
+dev-0574	pure_vi	Chú tôi kể chuyện đi bộ đội ngày trẻ
+dev-0575	pure_vi	Bà ngoại têm trầu rồi ngồi ngắm con cháu
+dev-0576	pure_vi	Cây bưởi trước cửa năm nay sai quả
+dev-0577	pure_vi	Buổi trưa cả xóm im ắng như tờ
+dev-0578	pure_vi	Tôi dắt xe ra đầu ngõ bơm lốp
+dev-0579	pure_vi	Mấy bà hàng xóm rủ nhau đi chùa đầu tháng
+dev-0580	pure_vi	Đêm qua mưa lớn làm ngập con hẻm nhỏ
+dev-0581	pure_vi	Tôi đun ấm nước rồi pha trà mời khách
+dev-0582	pure_vi	Em gái tôi đang tập viết chữ đẹp
+dev-0583	pure_vi	Cái quạt cũ kêu cót két từ sáng
+dev-0584	pure_vi	Bác thợ mộc đến đo lại cái cửa
+dev-0585	pure_vi	Tôi đem quần áo ra phơi trước sân
+dev-0586	pure_vi	Con chó nằm dài dưới gốc mít
+dev-0587	pure_vi	Chiều xuống, khói bếp bay lên nghi ngút
+dev-0588	pure_vi	Tôi nhớ mùi cơm mới của mẹ ngày xưa
+dev-0589	pure_vi	Anh ba tôi lái xe tải chạy tuyến tỉnh
+dev-0590	pure_vi	Bà tôi thích nghe đài phát thanh buổi tối
+dev-0591	pure_vi	Cái giếng sau nhà nước vẫn trong
+dev-0592	pure_vi	Tôi cùng bố kéo lưới ở đầm sen
+dev-0593	pure_vi	Mấy đứa trẻ thả diều trên triền đê
+dev-0594	pure_vi	Mẹ tôi phơi mớ cá khô trên giàn
+dev-0595	pure_vi	Tôi đạp xe hơn chục cây số về thăm quê
+dev-0596	pure_vi	Đêm nay trăng sáng, cả xóm ngồi ngoài sân
+dev-0597	pure_vi	Ông tôi kể về trận lụt năm đó
+dev-0598	pure_vi	Tôi quét sân rồi tưới mấy chậu cúc
+dev-0599	pure_vi	Cái chợ quê họp từ sáng đến trưa
+dev-0600	pure_vi	Anh tôi chở mẹ đi khám ở huyện
+dev-0601	pure_vi	Tôi học cách làm nước mắm từ bà
+dev-0602	pure_vi	Bà con góp tiền làm lại cây cầu nhỏ
+dev-0603	pure_vi	Mùa này muỗi nhiều, tôi phải thắp hương xua
+dev-0604	pure_vi	Đàn vịt bơi kín cả mặt ao
+dev-0605	pure_vi	Tôi ngồi bên bếp lửa nghe mẹ dặn dò
+dev-0606	pure_vi	Cơn bão làm tốc mái mấy nhà ven biển
+dev-0607	pure_vi	Đội cứu hộ đến kịp trước khi nước dâng
+dev-0608	pure_vi	Chính quyền xã họp dân bàn chuyện nước sạch
+dev-0609	pure_vi	Tuyến đường mới rút ngắn thời gian đi lại
+dev-0610	pure_vi	Trường mầm non được xây thêm hai phòng học
+dev-0611	pure_vi	Trạm y tế xã thiếu thuốc cho người già
+dev-0612	pure_vi	Người dân được hướng dẫn phân loại rác tại nhà
+dev-0613	pure_vi	Hội phụ nữ tổ chức lớp dạy nghề cho chị em
+dev-0614	pure_vi	Giá phân bón tăng làm chi phí mùa vụ nặng thêm
+dev-0615	pure_vi	Bà con chuyển sang trồng cây ăn quả
+dev-0616	pure_vi	Nước sông lên nhanh sau mấy ngày mưa
+dev-0617	pure_vi	Đoàn thanh niên giúp dân dựng lại nhà
+dev-0618	pure_vi	Tôi xin vào làm ở hợp tác xã gần nhà
+dev-0619	pure_vi	Chị tôi mở quán ăn nhỏ cạnh chợ
+dev-0620	pure_vi	Anh ấy kiên nhẫn dạy con học từng chữ
+dev-0621	pure_vi	Buổi tối cả nhà quây quần xem ti vi
+dev-0622	pure_vi	Mẹ tôi nhắc tôi giữ sức khỏe khi trời lạnh
+dev-0623	pure_vi	Tôi đi khám định kỳ ở bệnh viện huyện
+dev-0624	pure_vi	Bác sĩ dặn tôi bớt ăn mặn
+dev-0625	pure_vi	Tôi tập thể dục ở sân đình mỗi sáng
+dev-0626	pure_vi	Cây xoài già trước ngõ vẫn ra quả đều
+dev-0627	pure_vi	Tôi sửa lại cái rào để gà không sang vườn
+dev-0628	pure_vi	Hàng xóm đưa cho tôi ít ổi mới hái
+dev-0629	pure_vi	Tôi phơi lúa trên sân gạch ba ngày
+dev-0630	pure_vi	Con trâu được dắt ra đồng từ sớm
+dev-0631	pure_vi	Mấy cậu bé câu cá ở mương nước
+dev-0632	pure_vi	Tôi đan lại cái rổ bị sứt nan
+dev-0633	pure_vi	Bà tôi bảo phải giữ phép tắc với người lớn
+dev-0634	pure_vi	Tôi dành buổi chiều đọc sách bên cửa sổ
+dev-0635	pure_vi	Em tôi vẽ bức tranh về cánh đồng lúa
+dev-0636	pure_vi	Tôi mang cơm ra đồng cho bố
+dev-0637	pure_vi	Cái cối đá nặng, hai người mới khiêng nổi
+dev-0638	pure_vi	Tôi chẻ củi đủ dùng cho cả tuần
+dev-0639	pure_vi	Bữa cơm có canh rau muống và cá rô
+dev-0640	pure_vi	Tôi học cách buộc cua bằng lá chuối
+dev-0641	pure_vi	Đêm khuya, tiếng ếch ngoài ruộng vang lên
+dev-0642	pure_vi	Tôi thắp đèn dầu khi mất điện
+dev-0643	pure_vi	Cả nhà ngồi kể chuyện đến khuya
+dev-0644	pure_vi	Tôi dọn kho, tìm lại được cuốn nhật ký cũ
+dev-0645	pure_vi	Bức ảnh cũ chụp cả nhà trước sân đình
+dev-0646	pure_vi	Tôi nhớ những buổi chiều thả trâu trên đê
+dev-0647	pure_vi	Bà tôi dặn phải thắp hương ngày giỗ
+dev-0648	pure_vi	Tôi cùng chú sửa lại hàng rào đá
+dev-0649	pure_vi	Mùa nước nổi, cá về đầy đồng
+dev-0650	pure_vi	Tôi chở em đi học bằng xe đạp cũ
+dev-0651	pure_vi	Cái bàn gỗ được đóng lại từ tấm ván thừa
+dev-0652	pure_vi	Tôi nhóm bếp để nấu ấm nước
+dev-0653	pure_vi	Bà tôi ngồi têm trầu bên hiên nhà
+dev-0654	pure_vi	Đàn gà chạy tán loạn khi có người lạ
+dev-0655	pure_vi	Tôi ra đồng thăm lúa từ sáng sớm
+dev-0656	pure_vi	Cái rổ tre đã cũ nhưng vẫn chắc
+dev-0657	pure_vi	Tôi bắc thang hái mấy quả bưởi
+dev-0658	pure_vi	Mẹ tôi khâu lại chiếc áo bị rách
+dev-0659	pure_vi	Tôi rửa rau ở giếng sau nhà
+dev-0660	pure_vi	Bố tôi chỉ cách nhận biết cá tươi
+dev-0661	pure_vi	Tôi đi bộ dọc bờ kênh ngắm hoàng hôn
+dev-0662	pure_vi	Mấy bà hàng xóm ngồi trò chuyện dưới gốc đa
+dev-0663	pure_vi	Tôi đưa bà ra chợ mua ít bánh
+dev-0664	pure_vi	Cái sân đình lát gạch đỏ đã mòn
+dev-0665	pure_vi	Tôi thích nghe tiếng chuông chùa buổi sáng
+dev-0666	pure_vi	Hôm giỗ, họ hàng về đông đủ
+dev-0667	pure_vi	Tôi rửa mấy cái bát sau bữa cơm
+dev-0668	pure_vi	Mẹ tôi nấu nồi canh bí đao
+dev-0669	pure_vi	Tôi ra vườn hái nắm lá chanh
+dev-0670	pure_vi	Cái đài cũ vẫn bắt sóng tốt
+dev-0671	pure_vi	Tôi treo lại bức ảnh gia đình trên tường
+dev-0672	pure_vi	Anh tôi vác bao lúa ra sân phơi
+dev-0673	pure_vi	Tôi cùng bạn đi hớt cỏ ngoài đồng
+dev-0674	pure_vi	Mấy cây cau trước nhà đã cao quá
+dev-0675	pure_vi	Tôi hái mấy quả cà xanh để muối
+dev-0676	pure_vi	Bà tôi bảo mùa này phải phơi khô lạc
+dev-0677	pure_vi	Tôi gánh nước giúp mẹ nấu cơm
+dev-0678	pure_vi	Đêm mưa, tôi nghe tiếng dế kêu ngoài vườn
+dev-0679	pure_vi	Tôi cắt mấy tấm mía để nấu nước
+dev-0680	pure_vi	Bố tôi dựng thêm cái rèm che nắng
+dev-0681	pure_vi	Tôi may lại cái gối bị bung chỉ
+dev-0682	pure_vi	Tôi phụ bà xếp mấy tấm chiếu
+dev-0683	pure_vi	Cái chổi rơm đã rụng gần hết
+dev-0684	pure_vi	Tôi đi chợ mua ít mắm và đường
+dev-0685	pure_vi	Mẹ tôi muối dưa từ hôm trước
+dev-0686	pure_vi	Tôi đem nồi ra rửa sạch
+dev-0687	pure_vi	Bà tôi ngồi nhặt rau trên sập gụ
+dev-0688	pure_vi	Tôi cùng em tưới mấy chậu cây trước hiên
+dev-0689	pure_vi	Mùa này nắng gắt nhưng lúa vẫn lên đều
+dev-0690	pure_vi	Tôi nhắc bố vì trời sắp mưa
+dev-0691	pure_vi	Cái quần bị sờn chỉ, tôi khâu lại
+dev-0692	pure_vi	Tôi đánh rửa thềm nhà cho sạch
+dev-0693	pure_vi	Anh tôi chở bà đi thăm họ hàng
+dev-0694	pure_vi	Tôi xin phép mẹ ra đồng chơi
+dev-0695	pure_vi	Bữa tối hôm ấy có món cá kho
+dev-0696	pure_vi	Tôi hái mấy bông hoa dại cắm lọ
+dev-0697	pure_vi	Cái giỏ tre chứa đầy khoai mì
+dev-0698	pure_vi	Tôi ngồi nghe bà hát ru em bé
+dev-0699	pure_vi	Chị tôi thêu lại chiếc khăn tay
+dev-0700	pure_vi	Tôi quay lại đóng cổng cho chắc
+dev-0701	pure_vi	Đàn ong bay quanh mấy luống cải
+dev-0702	pure_vi	Tôi đỡ bà ngồi xuống chiếc chõng tre
+dev-0703	pure_vi	Tôi đỡ bà ngồi xuống chiếc chõng tre trước hiên
+dev-0704	pure_vi	Cái nong phơi lạc đặt trên giàn trước sân
+dev-0705	pure_vi	Tôi nhóm lửa để nấu nồi nước chè xanh
+dev-0706	pure_vi	Bà tôi nhắc cháu phải khoanh tay khi chào khách
+dev-0707	pure_vi	Mấy cây chuối sau nhà đã ra buồng
+dev-0708	pure_vi	Tôi đem đôi dép cũ ra vá lại quai
+dev-0709	pure_vi	Trời chiều dịu, tôi ra ngõ hóng mát
+dev-0710	pure_vi	Ông tôi sửa lại chiếc xe đạp hỏng phanh
+dev-0711	pure_vi	Tôi cùng chị hái mấy quả ổi chín
+dev-0712	pure_vi	Cái bếp củi vẫn đỏ lửa suốt buổi
+dev-0713	pure_vi	Tôi dọn lại mấy tấm chiếu trong buồng
+dev-0714	pure_vi	Chị tôi pha nước chanh cho cả nhà
+dev-0715	pure_vi	Đàn trâu được lùa về chuồng khi trời tối
+dev-0716	pure_vi	Tôi nhặt rau muống ở bờ ao
+dev-0717	pure_vi	Bà tôi phơi mấy tấm mền ra nắng
+dev-0718	pure_vi	Tôi cùng bố chặt mấy cây tre già
+dev-0719	pure_vi	Cái gầu tát nước đã cũ nhưng vẫn dùng được
+dev-0720	pure_vi	Mẹ tôi nhắc tôi ăn cơm đúng bữa
+dev-0721	pure_en	{en:Our} {en:neighbours} {en:keep} {en:chickens} {en:in} {en:the} {en:garden} {en:behind} {en:the} {en:fence}.
+dev-0722	pure_en	{en:I} {en:left} {en:the} {en:laundry} {en:out} {en:and} {en:it} {en:rained} {en:before} {en:noon}.
+dev-0723	pure_en	{en:The} {en:bus} {en:driver} {en:waited} {en:while} {en:an} {en:older} {en:woman} {en:climbed} {en:aboard}.
+dev-0724	pure_en	{en:My} {en:cousin} {en:teaches} {en:chemistry} {en:at} {en:a} {en:school} {en:two} {en:towns} {en:away}.
+dev-0725	pure_en	{en:We} {en:boiled} {en:water} {en:on} {en:the} {en:stove} {en:because} {en:the} {en:kettle} {en:broke}.
+dev-0726	pure_en	{en:The} {en:market} {en:stalls} {en:close} {en:early} {en:when} {en:the} {en:weather} {en:turns} {en:cold}.
+dev-0727	pure_en	{en:He} {en:keeps} {en:a} {en:spare} {en:key} {en:under} {en:the} {en:third} {en:flower} {en:pot}.
+dev-0728	pure_en	{en:She} {en:wrote} {en:the} {en:address} {en:on} {en:the} {en:back} {en:of} {en:a} {en:receipt}.
+dev-0729	pure_en	{en:The} {en:dog} {en:barked} {en:at} {en:the} {en:postman} {en:for} {en:a} {en:full} {en:minute}.
+dev-0730	pure_en	{en:I} {en:changed} {en:the} {en:sheets} {en:and} {en:opened} {en:all} {en:the} {en:windows}.
+dev-0731	pure_en	{en:The} {en:shop} {en:on} {en:the} {en:corner} {en:sells} {en:candles} {en:and} {en:tinned} {en:fish}.
+dev-0732	pure_en	{en:We} {en:planted} {en:beans} {en:along} {en:the} {en:south} {en:wall} {en:last} {en:spring}.
+dev-0733	pure_en	{en:The} {en:train} {en:was} {en:quiet} {en:except} {en:for} {en:one} {en:child} {en:laughing}.
+dev-0734	pure_en	{en:My} {en:uncle} {en:repaired} {en:the} {en:chair} {en:with} {en:a} {en:nail} {en:and} {en:a} {en:hammer}.
+dev-0735	pure_en	{en:They} {en:painted} {en:the} {en:shutters} {en:blue} {en:and} {en:left} {en:the} {en:door} {en:white}.
+dev-0736	pure_en	{en:The} {en:bakery} {en:smelled} {en:of} {en:butter} {en:and} {en:warm} {en:sugar}.
+dev-0737	pure_en	{en:I} {en:found} {en:an} {en:old} {en:photograph} {en:behind} {en:the} {en:kitchen} {en:drawer}.
+dev-0738	pure_en	{en:The} {en:river} {en:came} {en:up} {en:to} {en:the} {en:bottom} {en:step} {en:after} {en:the} {en:storm}.
+dev-0739	pure_en	{en:He} {en:sends} {en:his} {en:mother} {en:a} {en:letter} {en:every} {en:second} {en:Sunday}.
+dev-0740	pure_en	{en:We} {en:drank} {en:tea} {en:and} {en:watched} {en:the} {en:rain} {en:from} {en:the} {en:porch}.
+dev-0741	pure_en	{en:The} {en:school} {en:closed} {en:for} {en:a} {en:week} {en:while} {en:the} {en:roof} {en:was} {en:replaced}.
+dev-0742	pure_en	{en:My} {en:sister} {en:keeps} {en:a} {en:list} {en:of} {en:books} {en:she} {en:wants} {en:to} {en:read}.
+dev-0743	pure_en	{en:The} {en:restaurant} {en:only} {en:opens} {en:after} {en:six} {en:in} {en:the} {en:evening}.
+dev-0744	pure_en	{en:A} {en:cat} {en:slept} {en:on} {en:the} {en:warm} {en:stones} {en:by} {en:the} {en:gate}.
+dev-0745	pure_en	{en:The} {en:doctor} {en:said} {en:the} {en:results} {en:would} {en:take} {en:three} {en:days}.
+dev-0746	pure_en	{en:We} {en:carried} {en:the} {en:boxes} {en:upstairs} {en:one} {en:at} {en:a} {en:time}.
+dev-0747	pure_en	{en:He} {en:sharpened} {en:the} {en:knife} {en:before} {en:cutting} {en:the} {en:bread}.
+dev-0748	pure_en	{en:The} {en:light} {en:in} {en:the} {en:hallway} {en:flickers} {en:when} {en:the} {en:fridge} {en:starts}.
+dev-0749	pure_en	{en:I} {en:paid} {en:the} {en:electricity} {en:bill} {en:at} {en:the} {en:post} {en:office}.
+dev-0750	pure_en	{en:The} {en:children} {en:made} {en:a} {en:boat} {en:from} {en:an} {en:old} {en:crate}.
+dev-0751	pure_en	{en:She} {en:learns} {en:the} {en:piano} {en:from} {en:a} {en:retired} {en:teacher}.
+dev-0752	pure_en	{en:We} {en:walked} {en:to} {en:the} {en:lake} {en:and} {en:back} {en:before} {en:lunch}.
+dev-0753	pure_en	{en:The} {en:shopkeeper} {en:counted} {en:the} {en:coins} {en:twice}.
+dev-0754	pure_en	{en:My} {en:father} {en:keeps} {en:his} {en:tools} {en:in} {en:an} {en:old} {en:wooden} {en:chest}.
+dev-0755	pure_en	{en:The} {en:road} {en:was} {en:muddy} {en:so} {en:we} {en:left} {en:the} {en:car} {en:at} {en:home}.
+dev-0756	pure_en	{en:A} {en:bird} {en:built} {en:a} {en:nest} {en:under} {en:the} {en:kitchen} {en:window}.
+dev-0757	pure_en	{en:We} {en:packed} {en:the} {en:plates} {en:in} {en:newspaper} {en:before} {en:moving}.
+dev-0758	pure_en	{en:The} {en:pharmacy} {en:closes} {en:at} {en:eight} {en:on} {en:weekdays}.
+dev-0759	pure_en	{en:He} {en:tells} {en:the} {en:same} {en:joke} {en:every} {en:time} {en:we} {en:meet}.
+dev-0760	pure_en	{en:The} {en:clock} {en:in} {en:the} {en:hall} {en:is} {en:five} {en:minutes} {en:slow}.
+dev-0761	pure_en	{en:I} {en:borrowed} {en:a} {en:book} {en:about} {en:the} {en:history} {en:of} {en:tea}.
+dev-0762	pure_en	{en:The} {en:garden} {en:gate} {en:needs} {en:oil} {en:on} {en:the} {en:hinges}.
+dev-0763	pure_en	{en:We} {en:ate} {en:soup} {en:and} {en:bread} {en:by} {en:candlelight}.
+dev-0764	pure_en	{en:She} {en:keeps} {en:her} {en:bicycle} {en:in} {en:the} {en:hallway} {en:to} {en:be} {en:safe}.
+dev-0765	pure_en	{en:The} {en:bus} {en:was} {en:crowded} {en:so} {en:I} {en:stood} {en:near} {en:the} {en:door}.
+dev-0766	pure_en	{en:My} {en:brother} {en:works} {en:nights} {en:at} {en:a} {en:warehouse}.
+dev-0767	pure_en	{en:We} {en:saw} {en:a} {en:fox} {en:at} {en:the} {en:edge} {en:of} {en:the} {en:field}.
+dev-0768	pure_en	{en:The} {en:tap} {en:drips} {en:even} {en:after} {en:I} {en:turn} {en:it} {en:tight}.
+dev-0769	pure_en	{en:He} {en:hung} {en:the} {en:mirror} {en:above} {en:the} {en:sink}.
+dev-0770	pure_en	{en:I} {en:wrote} {en:the} {en:shopping} {en:list} {en:on} {en:the} {en:back} {en:of} {en:an} {en:envelope}.
+dev-0771	pure_en	{en:The} {en:classroom} {en:was} {en:cold} {en:so} {en:we} {en:kept} {en:our} {en:coats} {en:on}.
+dev-0772	pure_en	{en:We} {en:picked} {en:apples} {en:and} {en:made} {en:a} {en:large} {en:pot} {en:of} {en:jam}.
+dev-0773	pure_en	{en:The} {en:road} {en:signs} {en:were} {en:covered} {en:by} {en:branches} {en:after} {en:the} {en:wind}.
+dev-0774	pure_en	{en:My} {en:aunt} {en:sends} {en:a} {en:parcel} {en:every} {en:winter}.
+dev-0775	pure_en	{en:He} {en:learns} {en:new} {en:words} {en:by} {en:listening} {en:to} {en:the} {en:radio}.
+dev-0776	pure_en	{en:The} {en:bakery} {en:gives} {en:yesterday} {en:bread} {en:to} {en:the} {en:shelter}.
+dev-0777	pure_en	{en:We} {en:found} {en:a} {en:small} {en:cafe} {en:behind} {en:the} {en:old} {en:church}.
+dev-0778	pure_en	{en:The} {en:sofa} {en:needs} {en:new} {en:covers} {en:before} {en:winter}.
+dev-0779	pure_en	{en:I} {en:fixed} {en:the} {en:handle} {en:on} {en:the} {en:kitchen} {en:cupboard}.
+dev-0780	pure_en	{en:The} {en:cat} {en:hides} {en:under} {en:the} {en:bed} {en:when} {en:visitors} {en:arrive}.
+dev-0781	pure_en	{en:We} {en:waited} {en:on} {en:the} {en:platform} {en:for} {en:half} {en:an} {en:hour}.
+dev-0782	pure_en	{en:My} {en:father} {en:reads} {en:the} {en:paper} {en:with} {en:his} {en:glasses} {en:on}.
+dev-0783	pure_en	{en:The} {en:fire} {en:was} {en:lit} {en:before} {en:the} {en:guests} {en:came}.
+dev-0784	pure_en	{en:She} {en:keeps} {en:receipts} {en:in} {en:a} {en:shoebox} {en:under} {en:the} {en:stairs}.
+dev-0785	pure_en	{en:The} {en:children} {en:drew} {en:chalk} {en:lines} {en:on} {en:the} {en:pavement}.
+dev-0786	pure_en	{en:We} {en:hung} {en:the} {en:washing} {en:on} {en:the} {en:balcony} {en:rail}.
+dev-0787	pure_en	{en:A} {en:wasp} {en:flew} {en:into} {en:the} {en:room} {en:through} {en:the} {en:open} {en:window}.
+dev-0788	pure_en	{en:The} {en:shop} {en:assistant} {en:wrapped} {en:the} {en:vase} {en:in} {en:paper}.
+dev-0789	pure_en	{en:I} {en:moved} {en:the} {en:desk} {en:closer} {en:to} {en:the} {en:window}.
+dev-0790	pure_en	{en:He} {en:grows} {en:mint} {en:and} {en:parsley} {en:in} {en:two} {en:clay} {en:pots}.
+dev-0791	pure_en	{en:The} {en:train} {en:slows} {en:down} {en:near} {en:the} {en:old} {en:station}.
+dev-0792	pure_en	{en:We} {en:ordered} {en:two} {en:coffees} {en:and} {en:shared} {en:a} {en:slice} {en:of} {en:cake}.
+dev-0793	pure_en	{en:My} {en:grandmother} {en:irons} {en:her} {en:handkerchiefs} {en:every} {en:Sunday}.
+dev-0794	pure_en	{en:The} {en:car} {en:makes} {en:a} {en:noise} {en:when} {en:I} {en:turn} {en:left}.
+dev-0795	pure_en	{en:We} {en:cleared} {en:the} {en:table} {en:and} {en:washed} {en:the} {en:cups}.
+dev-0796	pure_en	{en:The} {en:library} {en:keeps} {en:old} {en:newspapers} {en:on} {en:the} {en:top} {en:floor}.
+dev-0797	pure_en	{en:She} {en:writes} {en:letters} {en:by} {en:hand} {en:and} {en:posts} {en:them} {en:herself}.
+dev-0798	pure_en	{en:The} {en:lamp} {en:on} {en:the} {en:landing} {en:burned} {en:out} {en:again}.
+dev-0799	pure_en	{en:We} {en:watched} {en:the} {en:sun} {en:set} {en:behind} {en:the} {en:hills}.
+dev-0800	pure_en	{en:His} {en:boots} {en:were} {en:wet} {en:so} {en:he} {en:left} {en:them} {en:outside}.
+dev-0801	pure_en	{en:The} {en:bakery} {en:opens} {en:before} {en:the} {en:sun} {en:comes} {en:up}.
+dev-0802	pure_en	{en:I} {en:put} {en:a} {en:new} {en:battery} {en:in} {en:the} {en:clock}.
+dev-0803	pure_en	{en:They} {en:moved} {en:the} {en:table} {en:to} {en:make} {en:room} {en:for} {en:dancing}.
+dev-0804	pure_en	{en:The} {en:river} {en:is} {en:shallow} {en:enough} {en:to} {en:cross} {en:on} {en:foot}.
+dev-0805	pure_en	{en:She} {en:copies} {en:her} {en:recipes} {en:into} {en:a} {en:blue} {en:notebook}.
+dev-0806	pure_en	{en:The} {en:heating} {en:stopped} {en:working} {en:on} {en:the} {en:coldest} {en:night}.
+dev-0807	pure_en	{en:We} {en:heard} {en:the} {en:train} {en:whistle} {en:from} {en:the} {en:valley}.
+dev-0808	pure_en	{en:My} {en:nephew} {en:collects} {en:stones} {en:from} {en:every} {en:beach} {en:we} {en:visit}.
+dev-0809	pure_en	{en:The} {en:shop} {en:has} {en:a} {en:new} {en:sign} {en:above} {en:the} {en:door}.
+dev-0810	pure_en	{en:He} {en:waters} {en:the} {en:tomatoes} {en:every} {en:evening} {en:after} {en:work}.
+dev-0811	pure_en	{en:The} {en:kettle} {en:whistles} {en:when} {en:the} {en:water} {en:boils}.
+dev-0812	pure_en	{en:We} {en:stacked} {en:the} {en:firewood} {en:against} {en:the} {en:back} {en:wall}.
+dev-0813	pure_en	{en:The} {en:classroom} {en:walls} {en:are} {en:covered} {en:with} {en:drawings}.
+dev-0814	pure_en	{en:I} {en:forgot} {en:the} {en:keys} {en:and} {en:waited} {en:outside} {en:for} {en:an} {en:hour}.
+dev-0815	pure_en	{en:She} {en:folds} {en:the} {en:maps} {en:and} {en:puts} {en:them} {en:in} {en:the} {en:glove} {en:box}.
+dev-0816	pure_en	{en:The} {en:dog} {en:sleeps} {en:on} {en:the} {en:rug} {en:by} {en:the} {en:door}.
+dev-0817	pure_en	{en:We} {en:bought} {en:fish} {en:and} {en:vegetables} {en:at} {en:the} {en:morning} {en:market}.
+dev-0818	pure_en	{en:The} {en:bus} {en:stops} {en:in} {en:front} {en:of} {en:the} {en:school}.
+dev-0819	pure_en	{en:He} {en:wiped} {en:the} {en:table} {en:with} {en:a} {en:damp} {en:cloth}.
+dev-0820	pure_en	{en:My} {en:sister} {en:sews} {en:aprons} {en:from} {en:old} {en:shirts}.
+dev-0821	pure_en	{en:The} {en:first} {en:frost} {en:came} {en:earlier} {en:than} {en:last} {en:year}.
+dev-0822	pure_en	{en:We} {en:shared} {en:an} {en:umbrella} {en:on} {en:the} {en:way} {en:home}.
+dev-0823	pure_en	{en:The} {en:attic} {en:smells} {en:of} {en:dust} {en:and} {en:old} {en:paper}.
+dev-0824	pure_en	{en:He} {en:painted} {en:the} {en:fence} {en:in} {en:one} {en:afternoon}.
+dev-0825	pure_en	{en:The} {en:soup} {en:was} {en:hot} {en:and} {en:thick} {en:with} {en:noodles}.
+dev-0826	pure_en	{en:She} {en:keeps} {en:plants} {en:on} {en:every} {en:windowsill}.
+dev-0827	pure_en	{en:We} {en:heard} {en:music} {en:from} {en:the} {en:square} {en:all} {en:evening}.
+dev-0828	pure_en	{en:The} {en:shop} {en:replaced} {en:the} {en:broken} {en:window} {en:on} {en:Monday}.
+dev-0829	pure_en	{en:My} {en:mother} {en:dried} {en:herbs} {en:on} {en:the} {en:kitchen} {en:table}.
+dev-0830	pure_en	{en:The} {en:children} {en:played} {en:cards} {en:while} {en:it} {en:rained}.
+dev-0831	pure_en	{en:He} {en:built} {en:a} {en:shelf} {en:for} {en:the} {en:books}.
+dev-0832	pure_en	{en:We} {en:watched} {en:the} {en:boats} {en:come} {en:into} {en:the} {en:harbour}.
+dev-0833	pure_en	{en:The} {en:path} {en:to} {en:the} {en:beach} {en:is} {en:narrow} {en:and} {en:steep}.
+dev-0834	pure_en	{en:She} {en:reads} {en:a} {en:page} {en:before} {en:sleeping} {en:each} {en:night}.
+dev-0835	pure_en	{en:The} {en:neighbours} {en:painted} {en:their} {en:door} {en:a} {en:deep} {en:red}.
+dev-0836	pure_en	{en:We} {en:bought} {en:a} {en:lamp} {en:that} {en:runs} {en:on} {en:batteries}.
+dev-0837	pure_en	{en:The} {en:old} {en:clock} {en:stopped} {en:at} {en:half} {en:past} {en:four}.
+dev-0838	pure_en	{en:He} {en:keeps} {en:a} {en:torch} {en:beside} {en:the} {en:bed}.
+dev-0839	pure_en	{en:The} {en:market} {en:sells} {en:bread}, {en:cheese} {en:and} {en:fresh} {en:eggs}.
+dev-0840	pure_en	{en:I} {en:swept} {en:the} {en:leaves} {en:from} {en:the} {en:front} {en:steps}.
+dev-0841	pure_en	{en:We} {en:walked} {en:home} {en:through} {en:the} {en:park} {en:after} {en:dinner}.
+dev-0842	pure_en	{en:The} {en:cat} {en:follows} {en:me} {en:to} {en:the} {en:corner} {en:every} {en:morning}.
+dev-0843	pure_en	{en:My} {en:cousin} {en:sends} {en:photos} {en:of} {en:the} {en:garden}.
+dev-0844	pure_en	{en:The} {en:school} {en:bus} {en:arrives} {en:at} {en:seven} {en:fifteen}.
+dev-0845	pure_en	{en:We} {en:covered} {en:the} {en:plants} {en:before} {en:the} {en:cold} {en:night}.
+dev-0846	pure_en	{en:He} {en:writes} {en:notes} {en:on} {en:small} {en:yellow} {en:cards}.
+dev-0847	pure_en	{en:The} {en:lamp} {en:above} {en:the} {en:table} {en:needs} {en:a} {en:stronger} {en:bulb}.
+dev-0848	pure_en	{en:We} {en:keep} {en:the} {en:spare} {en:chairs} {en:in} {en:the} {en:hallway} {en:cupboard}.
+dev-0849	pure_en	{en:My} {en:brother} {en:walks} {en:to} {en:work} {en:when} {en:the} {en:weather} {en:is} {en:fine}.
+dev-0850	pure_en	{en:The} {en:recipe} {en:asks} {en:for} {en:two} {en:spoons} {en:of} {en:honey}.
+dev-0851	ambiguous	Lũ trẻ cười hí hí khi xem phim hoạt hình
+dev-0852	ambiguous	{en:His} {en:office} {en:is} {en:on} {en:the} {en:second} {en:floor}
+dev-0853	ambiguous	Thí sinh phải có mặt trước bảy giờ sáng
+dev-0854	ambiguous	{en:This} {en:box} {en:is} {en:heavier} {en:than} {en:that} {en:one}
+dev-0855	ambiguous	Á, con kiến bò lên tay em
+dev-0856	ambiguous	{en:Use} {en:the} {en:same} {en:salt} {en:as} {en:last} {en:time}
+dev-0857	ambiguous	Ngoài ngõ có tiếng í ới gọi nhau
+dev-0858	ambiguous	{en:The} {en:bus} {en:is} {en:late} {en:again} {en:today}
+dev-0859	ambiguous	Cả làng ra đình dự hội
+dev-0860	ambiguous	{en:Our} {en:car} {en:is} {en:at} {en:the} {en:garage}
+dev-0861	ambiguous	Bả bán cá ngoài chợ từ sáng
+dev-0862	ambiguous	{en:The} {en:bar} {en:downstairs} {en:closes} {en:at} {en:midnight}
+dev-0863	ambiguous	Mã đơn hàng của em là gì ạ
+dev-0864	ambiguous	{en:The} {en:max} {en:load} {en:is} {en:ten} {en:kilos}
+dev-0865	ambiguous	Bõ công chị dậy sớm xếp hàng
+dev-0866	ambiguous	{en:A} {en:box} {en:of} {en:tea} {en:arrived} {en:today}
+dev-0867	ambiguous	Bên kia sông có bãi ngô
+dev-0868	ambiguous	{en:She} {en:has} {en:been} {en:ill} {en:since} {en:Monday}
+dev-0869	ambiguous	Môn văn năm nay đổi cách chấm
+dev-0870	ambiguous	{en:The} {en:moon} {en:was} {en:hidden} {en:by} {en:clouds}
+dev-0871	ambiguous	Tiếng sôn sôn ngoài hiên khiến tôi tỉnh
+dev-0872	ambiguous	{en:Dinner} {en:will} {en:be} {en:ready} {en:soon}
+dev-0873	ambiguous	Xóm tôi ăn tối rôm rả ngoài ngõ
+dev-0874	ambiguous	{en:Our} {en:room} {en:has} {en:a} {en:small} {en:balcony}
+dev-0875	ambiguous	Anh sê cái ghế sang cho em ngồi
+dev-0876	ambiguous	{en:We} {en:can} {en:see} {en:the} {en:sea} {en:from} {en:here}
+dev-0877	ambiguous	Tôi ăn thêm một tô bún nữa
+dev-0878	ambiguous	{en:This} {en:coat} {en:is} {en:too} {en:warm} {en:for} {en:April}
+dev-0879	ambiguous	Bà hơ khô mấy tấm mía trên bếp
+dev-0880	ambiguous	{en:How} {en:many} {en:seats} {en:are} {en:left}
+dev-0881	ambiguous	Cái quần bị tét đường chỉ ở gấu
+dev-0882	ambiguous	{en:Every} {en:test} {en:needs} {en:a} {en:clear} {en:name}
+dev-0883	ambiguous	Anh gá tạm cái kệ vào tường
+dev-0884	ambiguous	{en:The} {en:gas} {en:heater} {en:needs} {en:a} {en:service}
+dev-0885	ambiguous	Con bê đang bú mẹ ngoài chuồng
+dev-0886	ambiguous	{en:We} {en:took} {en:the} {en:bus} {en:into} {en:town}
+dev-0887	ambiguous	Sáng nào tôi cũng tập thể dục ngoài sân
+dev-0888	ambiguous	{en:There} {en:are} {en:two} {en:chairs} {en:outside}
+dev-0889	ambiguous	Thế thì mai mình đi sớm hơn
+dev-0890	ambiguous	{en:These} {en:shoes} {en:are} {en:too} {en:small}
+dev-0891	ambiguous	Con cảm ơn cô đã dạy cháu
+dev-0892	ambiguous	{en:She} {en:grows} {en:her} {en:own} {en:herbs}
+dev-0893	ambiguous	Tên trên giấy khai sinh viết thế nào
+dev-0894	ambiguous	{en:My} {en:teen} {en:brother} {en:plays} {en:chess}
+dev-0895	ambiguous	Còn ít gạo quá, mình mua thêm
+dev-0896	ambiguous	{en:The} {en:cat} {en:licked} {en:its} {en:paw}
+dev-0897	ambiguous	Em quên mang áo mưa rồi
+dev-0898	ambiguous	{en:The} {en:queen} {en:opened} {en:the} {en:bridge}
+dev-0899	ambiguous	Nuôi chim cũng có thú riêng
+dev-0900	ambiguous	{en:The} {en:path} {en:was} {en:blocked}, {en:thus} {en:we} {en:turned} {en:back}
+dev-0901	ambiguous	Chả ai dám nói trước mặt cụ
+dev-0902	ambiguous	{en:Store} {en:the} {en:char} {en:value} {en:in} {en:a} {en:field}
+dev-0903	ambiguous	Cả đội hát một bài rồi mới về
+dev-0904	ambiguous	{en:Leave} {en:your} {en:hats} {en:in} {en:the} {en:hall}
+dev-0905	ambiguous	Tôi không dám hỏi thầy câu đó
+dev-0906	ambiguous	{en:The} {en:dams} {en:hold} {en:water} {en:for} {en:the} {en:fields}
+dev-0907	ambiguous	Ông ấy là sĩ quan về hưu
+dev-0908	ambiguous	{en:Six} {en:chairs} {en:fit} {en:around} {en:the} {en:table}
+dev-0909	ambiguous	Cơ vai tôi đau sau buổi tập
+dev-0910	ambiguous	{en:The} {en:cow} {en:walks} {en:slowly} {en:across} {en:the} {en:road}
+dev-0911	ambiguous	Bản báo cáo cần sửa phần đầu
+dev-0912	ambiguous	{en:The} {en:barn} {en:smells} {en:of} {en:hay}
+dev-0913	ambiguous	Vẻ mặt chị ấy hơi lo
+dev-0914	ambiguous	{en:Check} {en:the} {en:app} {en:ver} {en:label} {en:first}
+dev-0915	ambiguous	Mẹ cho gà ăn cám mỗi sáng
+dev-0916	ambiguous	{en:The} {en:cams} {en:record} {en:for} {en:twelve} {en:hours}
+dev-0917	ambiguous	Lũ trẻ chạy theo đàn vịt
+dev-0918	ambiguous	{en:Three} {en:hundred} {en:lux} {en:is} {en:enough} {en:here}
+dev-0919	ambiguous	Hồ sau nhà rất sạch
+dev-0920	ambiguous	{en:The} {en:horse} {en:lifted} {en:one} {en:hoof}
+dev-0921	ambiguous	Sơ đồ này thiếu một nhánh
+dev-0922	ambiguous	{en:We} {en:sow} {en:seeds} {en:in} {en:March}
+dev-0923	ambiguous	Tôi mơ thấy mình đang bay
+dev-0924	ambiguous	{en:He} {en:cuts} {en:the} {en:lawn} {en:on} {en:Saturdays}
+dev-0925	ambiguous	Có ai để quên áo trên ghế
+dev-0926	ambiguous	{en:The} {en:cos} {en:function} {en:returns} {en:a} {en:number}
+dev-0927	ambiguous	Lẽ ra phải báo trước một tuần
+dev-0928	ambiguous	{en:The} {en:lex} {en:parser} {en:reads} {en:tokens}
+dev-0929	ambiguous	Cố thêm chút nữa là xong
+dev-0930	ambiguous	{en:The} {en:baby} {en:coos} {en:at} {en:her} {en:mother}
+dev-0931	ambiguous	Tốt nhất là kiểm tra lại
+dev-0932	ambiguous	{en:She} {en:toots} {en:the} {en:horn} {en:twice}
+dev-0933	ambiguous	Sát cổng có quán nước nhỏ
+dev-0934	ambiguous	{en:He} {en:sats} {en:on} {en:the} {en:bench} {en:outside}
+dev-0935	ambiguous	Mẹ hôn lên trán em bé
+dev-0936	ambiguous	{en:The} {en:boys} {en:hoon} {en:around} {en:the} {en:car} {en:park}
+dev-0937	ambiguous	Trong câu này giữ {en:this} chứ đừng đổi sang thí nhé
+dev-0938	ambiguous	{en:is} là động từ, í thì là âm thanh, khác nhau
+dev-0939	ambiguous	{en:car} là xe hơi, cả thì là tất cả
+dev-0940	ambiguous	{en:bar} là quán, bả thì là bà ấy
+dev-0941	ambiguous	{en:max} là tối đa, mã thì là mã số
+dev-0942	ambiguous	{en:box} là cái hộp, bõ thì là bõ công
+dev-0943	ambiguous	{en:been} là quá khứ, bên thì là phía bên
+dev-0944	ambiguous	{en:gas} là xăng, gá thì là gá tạm
+dev-0945	ambiguous	Nếu gõ {en:as} thì ra á, còn ý em là {en:as} {en:well}
+dev-0946	ambiguous	{en:test} là bài kiểm tra, tét thì là rách
+dev-0947	ambiguous	{en:bus} là xe buýt, bú thì là bú sữa
+dev-0948	ambiguous	{en:how} là thế nào, hơ thì là hơ lửa
+dev-0949	ambiguous	{en:too} là quá, tô thì là bát
+dev-0950	ambiguous	{en:see} là nhìn, sê thì là sê ghế

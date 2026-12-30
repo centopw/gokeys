@@ -1,7 +1,7 @@
 # 02 - The Vietnamese input engine: keystroke to text, and how to port it
 
-Status: forensic + design note for the VieKeys rewrite.
-Owner: `engine` (swarm "VieKeys: OpenKey forensics + rewrite options").
+Status: forensic + design note for the goKeys rewrite.
+Owner: `engine` (swarm "goKeys: OpenKey forensics + rewrite options").
 Scope: `Sources/OpenKey/engine/` (the pure-C++ part) and the host contract it
 implements. The app layer (event tap, accessibility, smart switch, tray UI) is
 out of scope here and covered by `01-liveness.md`, `03-platform-migration.md`,
@@ -609,7 +609,7 @@ those five (`AppDelegate.m:200-360`). A port that claims VIQR has to invent it.
 Two crates keep the core pure (`no_std`-able: no OS, no I/O, no locale):
 
 ```text
-crates/viekeys-engine/            # pure keystroke -> action
+crates/gokeys-engine/            # pure keystroke -> action
   src/lib.rs            public API: Engine, Config, Action, Character
   src/config.rs         Config (the 13 fields) + InputType + CodeTable enums
   src/keystroke.rs      Key { code: u16, caps: Caps, ctrl: bool }, KeyEvent::{Down,Up,Mouse}
@@ -623,9 +623,9 @@ crates/viekeys-engine/            # pure keystroke -> action
   src/encode.rs         get_character_code(): code tables, Unit { chars: [u16; 2], len }
   src/macro_table.rs    MacroTable (host-provided), find_macro() + autocaps
   src/tables/*.rs       generated const tables (see below)
-crates/viekeys-host/              # applies Action to a real text field
+crates/gokeys-host/              # applies Action to a real text field
   src/apply.rs          delete n chars, insert units, replay key, keep units_per_char
-crates/viekeys-platform-{macos,windows,linux}/   # keycodes, event tap, layout map
+crates/gokeys-platform-{macos,windows,linux}/   # keycodes, event tap, layout map
 ```
 
 API shape (one keystroke in, one action out — no globals):
@@ -671,7 +671,7 @@ changes behaviour silently.
 
 Testing: `tests/golden.rs` loads `docs/harness/golden.json`, replays
 `keys` with the documented host algorithm (a 40-line mirror of §2, also
-provided as `viekeys_host::apply`), and asserts `out_hex` (and the cell count)
+provided as `gokeys_host::apply`), and asserts `out_hex` (and the cell count)
 for all 503 vectors. Keep the JSON as the single source of truth for behaviour;
 do not re-derive expectations by hand.
 

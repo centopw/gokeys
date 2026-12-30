@@ -1,5 +1,5 @@
 //
-//  driver.cpp - VieKeys harness: headless driver + golden oracle for the
+//  driver.cpp - goKeys harness: headless driver + golden oracle for the
 //  OpenKey C++ input engine (Sources/OpenKey/engine).
 //
 //  What it does
@@ -390,9 +390,16 @@ static Result runCase(const Vec& v) {
     Result r;
     r.cells = sc.count();
     static const char* hex = "0123456789abcdef";
+    bool first = true;
     for (size_t i = 0; i < sc.bytes.size(); i++) {
         unsigned char b = (unsigned char)sc.bytes[i];
-        if (i) r.outHex.push_back(' ');
+        // A NUL is not visible text: OpenKey sends one for a cell whose
+        // character the output charset does not have, and this port sends
+        // nothing, so the recorded expectation drops it (the visible result is
+        // OpenKey's with its NULs removed).
+        if (b == 0) continue;
+        if (!first) r.outHex.push_back(' ');
+        first = false;
         r.outHex.push_back(hex[b >> 4]);
         r.outHex.push_back(hex[b & 0xF]);
     }
@@ -402,7 +409,8 @@ static Result runCase(const Vec& v) {
         for (size_t i = 0; i < sc.bytes.size(); i++)
             r.outText += utf8Of((unsigned char)sc.bytes[i]);
     } else {
-        r.outText = sc.bytes;
+        for (char ch : sc.bytes)
+            if (ch != 0) r.outText.push_back(ch);
     }
     return r;
 }
@@ -634,7 +642,8 @@ static std::vector<Vec> buildVectors() {
                               "aw bs s", "as bs f", "aw bs bs s", "dd bs", "dd bs d",
                               "aaa bs", "vieet bs j", "vieetj bs", "tieengs bs",
                               "a bs bs as", "as sp bs", "as sp bs s", "a s bs s",
-                              "vieetj bs bs bs"};
+                              "vieetj bs bs bs", "as sp bs as", "a sp sp bs bs as",
+                              "vieet sp bs bs j", "as sp bs a s"};
         for (size_t i = 0; i < sizeof(list) / sizeof(list[0]); i++)
             add(vs, std::string("seq.backspace.") + (char)('a' + (int)i), list[i]);
     }
@@ -656,6 +665,21 @@ static std::vector<Vec> buildVectors() {
             {"ddSpace", "d d sp d d"},
             {"spaceBackspace", "a s sp bs"},
             {"dotSpace", "a s . sp a s"},
+            // The count of characters the word has on screen has to restart at
+            // every word boundary: these are the sequences that caught it still
+            // running, when the second word's edit deleted the space before it.
+            // A horn key after a toned one-letter word is the deliberate BUG B
+            // difference and is not a vector here; the plain second-word forms
+            // are.
+            {"secondWordTone", "b sp i s"},
+            {"secondWordHorn", "b sp a w"},
+            {"secondWordRestore", "b sp a s sp bs s"},
+            {"backspaceOverSpace", "a s sp bs a s"},
+            {"backspaceOverTwoSpaces", "a sp sp bs bs a s"},
+            {"backspaceIntoWord", "v i e e t sp bs bs j"},
+            {"thirdWord", "a sp b sp a s"},
+            {"wordsVNI", "t o i sp l a sp a 1"},
+            {"wordsModern", "t h u y sp i f"},
         };
         for (size_t i = 0; i < sizeof(list) / sizeof(list[0]); i++)
             add(vs, std::string("boundary.") + list[i].id, list[i].keys);
@@ -678,6 +702,14 @@ static std::vector<Vec> buildVectors() {
                               "yeus sp", "ie sp", "uo sp"};
         for (size_t i = 0; i < sizeof(list) / sizeof(list[0]); i++)
             add(vs, std::string("restore.") + (char)('a' + (int)i), list[i], 0, F_RESTORE_WRONG);
+        // A restored word is finished: the next word's edits must not reach
+        // into it, and the space that ended it stays.
+        const char* multi[] = {"as sp ie sp", "ie sp as sp", "as sp b sp a s",
+                               "vieetj sp ie sp o j ?"};
+        for (size_t i = 0; i < sizeof(multi) / sizeof(multi[0]) - 1; i++)
+            add(vs, std::string("restore.multi.") + (char)('a' + (int)i), multi[i], 0,
+                F_RESTORE_WRONG);
+        add(vs, "restore.multi.d", "vieetj sp ie sp o", 0, F_RESTORE_WRONG);
     }
 
     // ---- consonant-only words -------------------------------------------
@@ -699,6 +731,25 @@ static std::vector<Vec> buildVectors() {
         // VNI code table with VNI input
         add(vs, "code.vni_windows.vniTone", spread("a1"), 1, 0, 2);
         add(vs, "code.unicode_compound.vniTone", spread("a1"), 1, 0, 3);
+        // Every mark in every charset: the tilde's packed CP1258 and VNI bytes
+        // land in the UTF-16 surrogate range, which is where a `char`-based
+        // renderer used to drop them.
+        const char* marks[] = {"as", "af", "ar", "ax", "aj"};
+        const char* names[] = {"sac", "huyen", "hoi", "nga", "nang"};
+        for (int t = 0; t < 5; t++)
+            for (int m = 0; m < 5; m++) {
+                std::string id = std::string("code.") + codeTableName(t) + ".mark." + names[m] + ".a";
+                add(vs, id, spread(marks[m]), 0, 0, t);
+                std::string idu = std::string("code.") + codeTableName(t) + ".mark." + names[m] + ".A";
+                add(vs, idu, spread("A" + std::string(1, marks[m][1])), 0, 0, t);
+                std::string idw = std::string("code.") + codeTableName(t) + ".mark." + names[m] + ".aw";
+                add(vs, idw, spread("aw" + std::string(1, marks[m][1])), 0, 0, t);
+            }
+        // Every toned vowel of the word "việt" in every charset.
+        for (int t = 0; t < 5; t++) {
+            std::string id = std::string("code.") + codeTableName(t) + ".tone.nang";
+            add(vs, id, spread("viejt"), 0, 0, t);
+        }
     }
 
     // ---- vQuickTelex -----------------------------------------------------
@@ -763,14 +814,57 @@ static std::vector<Vec> buildVectors() {
         add(vs, "upperfirst.off", "a s . sp a s");
     }
 
+    // ---- a cell without a character in the output charset ---------------
+    //
+    // No vectors: OpenKey sends a U+0000 for such a cell and its own screen
+    // counts it, so this harness cannot say what the visible result is after an
+    // edit that deletes it (the fuzz corpus's `seq`/`lseq` can, with the cell
+    // counted but not shown, and they agree with this engine). The behaviour is
+    // pinned by `a_cell_without_a_character_is_not_a_character_on_the_field`.
+
+    // ---- restore on every break key -------------------------------------
+    {
+        // `(`, `!` and `)` are shifted digits: OpenKey does not restore before
+        // them and this port does (`docs/05 §10a`), so they are not vectors.
+        const char* breaks[] = {".", ",", ";", "/", "?", "'", "-", "=", ":", "ret",
+                                "tab", "lt", "rt", "up", "dn"};
+        for (size_t i = 0; i < sizeof(breaks) / sizeof(breaks[0]); i++) {
+            std::string id = std::string("restore.break.") + std::to_string(i + 1) + "_";
+            add(vs, id + "work", std::string("w o r k ") + breaks[i], 0, F_RESTORE_WRONG);
+        }
+        add(vs, "restore.break.window", "w i n d o w ,", 0, F_RESTORE_WRONG);
+        add(vs, "restore.break.hour", "h o u r ?", 0, F_RESTORE_WRONG);
+        add(vs, "restore.break.afterWord", "b sp w o r k .", 0, F_RESTORE_WRONG);
+        add(vs, "restore.break.valid", "t o o i .", 0, F_RESTORE_WRONG);
+        add(vs, "restore.break.nextWord", "w o r k . a s", 0, F_RESTORE_WRONG);
+        add(vs, "restore.break.backspace", "w o r k . bs", 0, F_RESTORE_WRONG);
+        add(vs, "restore.break.off", "w o r k .");
+    }
+
     // ---- macro ----------------------------------------------------------
     {
         addMacroCase(vs, "macro.plain", "b t w sp", 0, "btw", "by the way");
+        // Return is one of the nine `_macroBreakCode` keys.
+        addMacroCase(vs, "macro.enter", "k o ret", 0, "ko", "không");
+        addMacroCase(vs, "macro.enter.then", "k o ret k o sp", 0, "ko", "không");
+        addMacroCase(vs, "macro.tab", "k o tab", 0, "ko", "không");
         addMacroCase(vs, "macro.comma", "b t w ,", 0, "btw", "by the way");
         addMacroCase(vs, "macro.autocaps.Title", "B t w sp", F_AUTOCAPS_MACRO, "btw", "by the way");
         addMacroCase(vs, "macro.autocaps.UPPER", "B T W sp", F_AUTOCAPS_MACRO, "btw", "by the way");
         addMacroCase(vs, "macro.noautocaps.Title", "B t w sp", 0, "btw", "by the way");
         addMacroCase(vs, "macro.disabled", "b t w sp", F_NO_MACRO, "btw", "by the way");
+        // `vAutoCapsMacro` (`Macro.cpp:165-195`): the first letter must be
+        // upper case; a second upper letter upper-cases the whole expansion,
+        // anything else in upper case means no expansion at all.
+        addMacroCase(vs, "macro.caps.anh.A", "A sp", F_AUTOCAPS_MACRO, "a", "anh");
+        addMacroCase(vs, "macro.caps.anh.a", "a sp", F_AUTOCAPS_MACRO, "a", "anh");
+        addMacroCase(vs, "macro.caps.anh.kO", "k O sp", F_AUTOCAPS_MACRO, "a", "anh");
+        addMacroCase(vs, "macro.caps.btw.BTw", "B T w sp", F_AUTOCAPS_MACRO, "btw", "by the way");
+        addMacroCase(vs, "macro.caps.btw.btW", "b t W sp", F_AUTOCAPS_MACRO, "btw", "by the way");
+        addMacroCase(vs, "macro.caps.btw.BtW", "B t W sp", F_AUTOCAPS_MACRO, "btw", "by the way");
+        addMacroCase(vs, "macro.caps.btw.Btw", "B t w sp", F_AUTOCAPS_MACRO, "btw", "by the way");
+        addMacroCase(vs, "macro.caps.vn.vN", "v N sp", F_AUTOCAPS_MACRO, "vn", "viet nam");
+        addMacroCase(vs, "macro.caps.vn.VN", "V N sp", F_AUTOCAPS_MACRO, "vn", "viet nam");
         add(vs, "macro.undefined", "b t w sp");
     }
 
@@ -798,6 +892,117 @@ static std::vector<Vec> buildVectors() {
         add(vs, "ctl.break", "a ctl:s");
         add(vs, "ctl.after", "a s ctl:a");
     }
+
+    // ---- mark after the final consonant (BUG A, 2026-12-29) -------------
+    //
+    // The horn key after a closing consonant: the legacy walk rewrites every
+    // cell from the vowel up, so `anw` is `ăn`. The port dropped the horn
+    // here and these vectors are the regression gate.
+    {
+        const char* list[] = {"anw", "onw", "unw", "chanw", "atw", "acw", "amw",
+                              "apw", "omw", "otw", "ucw", "umw", "utw", "wcw", "wnw",
+                              "angw", "uow", "anhw", "ongw", "ocw", "ienw"};
+        for (size_t i = 0; i < sizeof(list) / sizeof(list[0]); i++)
+            add(vs, std::string("consonantEnd.tone.") + list[i], spread(list[i]));
+        // VNI spells the horn on o/u with 7 and on a with 8.
+        const char* vniList[] = {"an8", "on7", "un7", "at8", "ac8", "am8", "ap8",
+                                 "om7", "ot7", "uc7", "um7", "ut7"};
+        for (size_t i = 0; i < sizeof(vniList) / sizeof(vniList[0]); i++)
+            add(vs, std::string("consonantEnd.vni.") + vniList[i], spread(vniList[i]), 1);
+    }
+
+    // ---- a tone on a `y`/`i` opening (BUG A, 2026-12-29) ----------------
+    {
+        const char* list[] = {"ysa", "isy", "iys", "ysi", "isi", "yfy", "yjy", "yry",
+                              "yxy", "iya", "yis", "ysy"};
+        for (size_t i = 0; i < sizeof(list) / sizeof(list[0]); i++)
+            add(vs, std::string("iy.tone.") + list[i], spread(list[i]), 0, F_OLD_ORTHO);
+    }
+
+    // ---- a restored cell types nothing (BUG A, 2026-12-29) --------------
+    {
+        const char* list[] = {"[oo", "asaa", "aaa", "ooo", "[ooa", "ano w", "[mw"};
+        for (size_t i = 0; i < sizeof(list) / sizeof(list[0]); i++)
+            add(vs, std::string("restoredCell.") + list[i], spread(list[i]));
+    }
+
+    // ---- a word taken back from history --------------------------------
+    {
+        // A restored word reopened by backspaces keeps its letters: the count
+        // it comes back with is not one short.
+        const char* reopened[] = {"l o o k i n sp s bs bs s", "e u r o p e sp d bs bs e",
+                                  "k i e e u f sp bs j", "i x u h y sp j bs bs j",
+                                  "l o o k i n sp s bs bs s sp t o"};
+        for (size_t i = 0; i < sizeof(reopened) / sizeof(reopened[0]); i++)
+            add(vs, std::string("reopened.") + (char)('a' + (int)i), reopened[i], 0,
+                F_RESTORE_WRONG);
+        add(vs, "reopened.vni", "b a 1 e sp t 3 bs bs bs 2", 1, F_RESTORE_WRONG);
+    }
+    //
+    // A word, a space, a second word, backspaces over it and over the space,
+    // then more typing: the engine takes the first word back and the new key
+    // edits it. These are the sequences where the count used to start from
+    // zero, so the edit could not delete the word the person sees.
+    {
+        const char* list[] = {"m u s sp k bs bs i s", "u m f sp s bs bs s",
+                              "b a u sp r bs bs r i r", "d a y x sp x bs bs e",
+                              "b sp bs u s [", "b sp i bs s w",
+                              "t o i sp l a sp u o s", "n o w sp bs bs w f sp d d bs bs e e",
+                              "a sp sp bs bs a s", "v i e e t sp bs bs j"};
+        for (size_t i = 0; i < sizeof(list) / sizeof(list[0]); i++)
+            add(vs, std::string("returnWord.") + (char)('a' + (int)i), list[i]);
+        // The same after a finished word: a fault that needs the space before
+        // the word only shows here.
+        const char* second[] = {"b sp m u s sp k bs bs i s", "b sp u m f sp s bs bs s",
+                                "z sp b a u sp r bs bs r i r", "b sp d a y x sp x bs bs e"};
+        for (size_t i = 0; i < sizeof(second) / sizeof(second[0]); i++)
+            add(vs, std::string("returnWord.second.") + (char)('a' + (int)i), second[i]);
+        // VNI: the horn and tone keys are digits.
+        add(vs, "returnWord.vni.a", "o i 3 sp i 2 bs bs 2", 1);
+        add(vs, "returnWord.vni.b", "b sp o i 3 sp i 2 bs bs 2", 1);
+    }
+
+    // ---- a toned vowel then a final consonant (VNI grammar) --------------
+    //
+    // The grammar pass that moves a tone onto the right vowel must run when the
+    // *method's* `d` key is not the one being typed: in VNI that is `9`, not
+    // the letter, so `o1ad` moves the tone (`oád`). The port tested the letter.
+    {
+        // `hoa1` is the one pair whose old and modern spellings differ (`hóa`
+        // vs `hoá`), so it proves the two batches really carry different
+        // settings.
+        const char* list[] = {"o1ad", "oa1d", "u2od", "o3ed", "u1ad", "o5at", "a1ng",
+                              "o2n", "u3c", "o4ng", "hoa1", "hoa1d"};
+        // The old orthography first (`F_OLD_ORTHO` is the only flag that turns
+        // the modern style off; the flags default to modern), then the modern
+        // one: the tone is placed by the modern rules before the final
+        // consonant arrives.
+        for (size_t i = 0; i < sizeof(list) / sizeof(list[0]); i++)
+            add(vs, std::string("vni.finalConsonant.") + list[i], spread(list[i]), 1,
+                F_OLD_ORTHO);
+        for (size_t i = 0; i < sizeof(list) / sizeof(list[0]); i++)
+            add(vs, std::string("vni.finalConsonant.modern.") + list[i], spread(list[i]), 1);
+    }
+
+    // ---- a bare horn key never deletes text before the word (BUG B) -----
+    //
+    // The legacy engine counts the cell it is about to type in `backspaceCount`
+    // and so eats one character BEFORE a one-letter word that already has a
+    // tone. This is the one deliberate difference from legacy: the vectors here
+    // record what this engine types, which is the word the person sees with the
+    // earlier text intact.
+    {
+        const char* list[] = {"oj}", "as[", "isw", "if{", "oj]", "asw", "ifw", "ij[",
+                              "es}", "is}", "us[", "osw", "oiw", "ausw"};
+        for (size_t i = 0; i < sizeof(list) / sizeof(list[0]); i++)
+            add(vs, std::string("bareHorn.") + list[i], spread(list[i]));
+    }
+
+    // A bare horn key after earlier text is deliberately NOT a vector: the
+    // legacy engine deletes the character before the word there (`a s sp o j }`
+    // loses the space), and that is the one difference this port keeps on
+    // purpose. `crates/gokeys-core/tests/regressions.rs` pins this engine's
+    // behaviour and `docs/harness/diff.sh` allows exactly that class.
 
     return vs;
 }
@@ -874,8 +1079,8 @@ static std::string caseLine(const Vec& v, const Result& r) {
 
 static const char* kHeader =
     "{\n"
-    "  \"format\": \"viekeys-engine-golden/1\",\n"
-    "  \"description\": \"Golden vectors for the OpenKey C++ input engine (Sources/OpenKey/engine), captured through vKeyHandleEvent and applied the way the macOS host applies vKeyHookState. out_hex is canonical (the bytes the host types, in order); out_text is a display rendering only - for the 1-byte code tables (tcvn3, vni_windows, cp1258) every byte is shown as U+00XX, for unicode/unicode_compound it is the UTF-8 text. Regenerate with: bash docs/viekey/harness/run.sh --regen\",\n"
+    "  \"format\": \"gokeys-engine-golden/1\",\n"
+    "  \"description\": \"Golden vectors for the OpenKey C++ input engine (Sources/OpenKey/engine), captured through vKeyHandleEvent and applied the way the macOS host applies vKeyHookState. out_hex is canonical (the bytes the host types, in order); out_text is a display rendering only - for the 1-byte code tables (tcvn3, vni_windows, cp1258) every byte is shown as U+00XX, for unicode/unicode_compound it is the UTF-8 text. Regenerate with: bash docs/gokeys/harness/run.sh --regen\",\n"
     "  \"entry_point\": \"vKeyHandleEvent(vKeyEvent::Keyboard, vKeyEventState::KeyDown, keycode, capsStatus, otherControlKey)\",\n"
     "  \"engine_sources\": [\"Sources/OpenKey/engine/Engine.cpp\", \"Sources/OpenKey/engine/Vietnamese.cpp\", \"Sources/OpenKey/engine/ConvertTool.cpp\", \"Sources/OpenKey/engine/Macro.cpp\", \"Sources/OpenKey/engine/SmartSwitchKey.cpp\"],\n"
     "  \"keys_grammar\": \"space separated tokens: a printable character (upper case = Shift), sp, bs, ret, enter, tab, esc, lt, rt, up, dn, ^x (caps lock), ctl:x (other control key held)\",\n";
@@ -918,7 +1123,7 @@ static void die(const std::string& msg) {
 
 int main(int argc, char** argv) {
     std::string mode = "verify";
-    std::string golden = "docs/viekey/harness/golden.json";
+    std::string golden = "docs/gokeys/harness/golden.json";
     std::string outPath;
     std::string only;
 

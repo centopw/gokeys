@@ -1,0 +1,27 @@
+gokeys-smart embeds a word list built from data/smart/lexicon/ in this
+repository: `crates/gokeys-smart/data/lexicon.bin`, produced by
+`tools/build_lexicon.py`. The Rust code is MIT, like the rest of the workspace;
+the word data carries the terms it came with.
+
+The frequencies come from:
+
+* hermitdave/FrequencyWords — `content/2018/en/en_50k.txt` and
+  `content/2018/vi/vi_50k.txt`, derived from the OpenSubtitles 2018 corpus.
+  Licence: CC-BY-SA-4.0.
+  https://github.com/hermitdave/FrequencyWords
+
+The corpus was checked against:
+
+* dwyl/english-words — `words_alpha.txt`, used when the vocabulary was built to
+  confirm that an added word is a normal English word. Licence: Unlicense
+  (public domain). https://github.com/dwyl/english-words
+
+The Vietnamese syllable list, the teencode list and the curated English chat
+vocabulary were assembled for this project; `data/smart/README.md` records how
+each was cleaned and what was rejected. The sentences in `data/smart/eval/` were
+written for this project and contain no collected or personal data.
+
+Because the frequency lists are CC-BY-SA-4.0, the derived word data in
+`data/lexicon.bin` is distributed under the same licence. It is data, not code:
+`data/lexicon.bin` is a re-encoding (sorted forms, offset index, log-frequency)
+and can be rebuilt byte for byte with `python3 -I tools/build_lexicon.py`.

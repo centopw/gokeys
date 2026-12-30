@@ -1,0 +1,28 @@
+[package]
+name = "gokeys-daemon"
+description = "Headless goKeys process: one platform transport, the engine, the config and the IPC surface."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "gokeysd"
+path = "src/main.rs"
+
+[dependencies]
+gokeys-core = { workspace = true }
+gokeys-platform = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+postcard = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+gokeys-macos = { workspace = true }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+gokeys-windows = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gokeys-linux = { workspace = true }

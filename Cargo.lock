@@ -1024,6 +1024,83 @@ dependencies = [
 ]
 
 [[package]]
+name = "gokeys-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "gokeys-daemon"
+version = "0.1.0"
+dependencies = [
+ "gokeys-core",
+ "gokeys-linux",
+ "gokeys-macos",
+ "gokeys-platform",
+ "gokeys-windows",
+ "postcard",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "gokeys-linux"
+version = "0.1.0"
+dependencies = [
+ "gokeys-core",
+ "gokeys-platform",
+]
+
+[[package]]
+name = "gokeys-macos"
+version = "0.1.0"
+dependencies = [
+ "gokeys-core",
+ "gokeys-platform",
+]
+
+[[package]]
+name = "gokeys-platform"
+version = "0.1.0"
+dependencies = [
+ "gokeys-core",
+ "serde",
+]
+
+[[package]]
+name = "gokeys-settings"
+version = "0.1.0"
+dependencies = [
+ "gokeys-core",
+ "gokeys-daemon",
+ "gokeys-platform",
+ "libc",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+]
+
+[[package]]
+name = "gokeys-smart"
+version = "0.1.0"
+dependencies = [
+ "gokeys-core",
+]
+
+[[package]]
+name = "gokeys-windows"
+version = "0.1.0"
+dependencies = [
+ "gokeys-core",
+ "gokeys-platform",
+]
+
+[[package]]
 name = "gtk"
 version = "0.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1452,40 +1529,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "libappindicator"
-version = "0.10.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f57fd42f20edd22ee374ebcedda7bdecd1d5d1e76f11880d9ff2898ed2150d76"
-dependencies = [
- "gtk",
- "libappindicator-sys",
-]
-
-[[package]]
-name = "libappindicator-sys"
-version = "0.10.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0b76d3d67eb285f611b14654cd097f52eb7e83acc2b59913147f8ac695b61149"
-dependencies = [
- "gtk-sys",
- "libloading",
-]
-
-[[package]]
 name = "libc"
 version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
-
-[[package]]
-name = "libloading"
-version = "0.9.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a1832accd5a4ca2795ace4d05d15c4039be15b62d3b950eff99746a990e3cc10"
-dependencies = [
- "cfg-if",
- "windows-link 0.2.1",
-]
 
 [[package]]
 name = "libredox"
@@ -1691,6 +1738,7 @@ checksum = "d49e936b501e5c5bf01fda3a9452ff86dc3ea98ad5f283e1455153142d97518c"
 dependencies = [
  "bitflags",
  "block2",
+ "libc",
  "objc2",
  "objc2-core-foundation",
  "objc2-foundation",
@@ -2733,7 +2781,6 @@ dependencies = [
  "tauri-utils",
  "thiserror 2.0.27",
  "tokio",
- "tray-icon",
  "url",
  "webkit2gtk",
  "webview2-com",
@@ -3127,27 +3174,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
 
 [[package]]
-name = "tray-icon"
-version = "0.27.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "19886363e700addca09f3787a1394eda88a80c89b9305f96effb9ea5ce09146d"
-dependencies = [
- "crossbeam-channel",
- "dirs",
- "libappindicator",
- "muda",
- "objc2",
- "objc2-app-kit",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-foundation",
- "png",
- "serde",
- "thiserror 2.0.27",
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "try-lock"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3240,75 +3266,6 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
-
-[[package]]
-name = "viekeys-core"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "viekeys-daemon"
-version = "0.1.0"
-dependencies = [
- "postcard",
- "serde",
- "serde_json",
- "viekeys-core",
- "viekeys-linux",
- "viekeys-macos",
- "viekeys-platform",
- "viekeys-windows",
-]
-
-[[package]]
-name = "viekeys-linux"
-version = "0.1.0"
-dependencies = [
- "viekeys-core",
- "viekeys-platform",
-]
-
-[[package]]
-name = "viekeys-macos"
-version = "0.1.0"
-dependencies = [
- "viekeys-core",
- "viekeys-platform",
-]
-
-[[package]]
-name = "viekeys-platform"
-version = "0.1.0"
-dependencies = [
- "serde",
- "viekeys-core",
-]
-
-[[package]]
-name = "viekeys-settings"
-version = "0.1.0"
-dependencies = [
- "objc2-app-kit",
- "objc2-foundation",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "viekeys-core",
- "viekeys-daemon",
- "viekeys-platform",
-]
-
-[[package]]
-name = "viekeys-windows"
-version = "0.1.0"
-dependencies = [
- "viekeys-core",
- "viekeys-platform",
-]
 
 [[package]]
 name = "vswhom"

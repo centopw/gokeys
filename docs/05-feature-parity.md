@@ -1,6 +1,6 @@
 # 05 — Feature parity inventory
 
-What OpenKey does today, so VieKeys does not silently drop something people depend on.
+What OpenKey does today, so goKeys does not silently drop something people depend on.
 
 Evidence base: this repository at `89c2fd3`. All `file:line` references are to that commit.
 Files read in full or by section: `Sources/OpenKey/macOS/ModernKey/{AppDelegate.m,ViewController.m,OpenKeyManager.m,OpenKey.mm,MacroViewController.mm,ConvertToolViewController.mm,MyTextField.m,MJAccessibilityUtils.m,AboutViewController.m,Info.plist,Base.lproj/Main.storyboard}`, `Sources/OpenKey/macOS/OpenKeyHelper/AppDelegate.m`, `Sources/OpenKey/win32/OpenKey/OpenKey/{OpenKey.cpp,AppDelegate.cpp,MainControlDialog.cpp,SystemTrayHelper.cpp,OpenKeyHelper.cpp,OpenKey.rc}`, `Sources/OpenKey/engine/{Engine.cpp,Engine.h,Macro.cpp,ConvertTool.cpp,SmartSwitchKey.cpp,DataType.h,Vietnamese.cpp}`.
@@ -212,7 +212,7 @@ There is **no user-editable app list** anywhere: every exception is a hardcoded 
 | Single instance per user | Quits if the same bundle is already running for this uid; helper app re-launches the main app at login | `mac:AppDelegate.m:126-146`; `mac:OpenKeyHelper/AppDelegate.m:23-48` | Keep | P1 |
 | Launch at login | `SMLoginItemSetEnabled("com.tuyenmai.OpenKeyHelper")` | `mac:AppDelegate.m:323-325` | Keep (redesign as a normal launch agent) | P1 |
 | Menu-bar-only app | `LSUIElement = true`; optional dock icon | `mac:Info.plist:31`; `mac:AppDelegate.m:320-322` | Keep | P1 |
-| Update check from `version.json` on GitHub, then launch an updater bundle | Compares `CFBundleVersion`; on accept copies `OpenKeyUpdate.app` to Application Support and launches it, then quits | `mac:OpenKeyManager.m:149-235`; `version.json` | Redesign — self-updating is a signing/notarisation trap and VieKeys will ship through package channels | P2 |
+| Update check from `version.json` on GitHub, then launch an updater bundle | Compares `CFBundleVersion`; on accept copies `OpenKeyUpdate.app` to Application Support and launches it, then quits | `mac:OpenKeyManager.m:149-235`; `version.json` | Redesign — self-updating is a signing/notarisation trap and goKeys will ship through package channels | P2 |
 | Build-date display in About | `__DATE__` of compile | `mac:OpenKeyManager.m:104-106` | Drop | P2 |
 | Windows elevation and Metro | "Chạy với quyền Admin" restarts elevated; UWP support via `ApplicationFrameHost` | `win:AppDelegate.cpp:172-200`; `win:OpenKey.cpp:271-286` | Platform-specific; decide for a Windows target | P1 |
 | Windows desktop shortcut creation | Optional | `win:MainControlDialog.cpp:183-184,532-538` | Drop (installer's job) | P2 |
@@ -316,7 +316,7 @@ Rows are grouped by area; each group is an independent table so the verdict and 
 | Feature | Where | Effect | Verdict | Pri |
 |---|---|---|---|---|
 | Simple Telex 2 as a separate mode | `mac:AppDelegate.m:330-338` | Distinct mark set | Decide whether to keep two variants | P2 |
-| `vPerformLayoutCompat` (Dvorak/Colemak) | `mac:OpenKey.mm:573-613` | Telex on non-QWERTY layouts | Keep — required if VieKeys targets non-US layouts anywhere | P1 |
+| `vPerformLayoutCompat` (Dvorak/Colemak) | `mac:OpenKey.mm:573-613` | Telex on non-QWERTY layouts | Keep — required if goKeys targets non-US layouts anywhere | P1 |
 | Spotlight-style selection replacement | `mac:OpenKey.mm:196-198` | Correct behaviour in a search field that eats backspaces | Keep (generalise to "selection-based replacement") | P1 |
 | Dock icon toggle | `mac:AppDelegate.m:320-322` | Dock visibility | Keep | P2 |
 | Per-user single instance | `mac:AppDelegate.m:126-146` | Multi-user Macs | Keep | P1 |
@@ -339,6 +339,144 @@ Rows are grouped by area; each group is an independent table so the verdict and 
 10. Windows exposes the same flag as "use clipboard" while macOS exposes it as "send key by key" (`mac:ViewController.m:284-288`; `win:MainControlDialog.cpp:366`). Same setting, opposite meaning.
 11. Windows first run writes the macOS Z keycode into the toggle-chord setting (`win:OpenKey.cpp:88`), while the hook compares against Windows virtual-key codes (`win:OpenKey.cpp:517-524`). Read from code: a settings-free Windows profile appears to have no working toggle chord until the user sets one or presses "Cài đặt gốc". Worth reproducing on a real Windows box before porting the defaults.
 12. Windows "Cài đặt gốc" (reset) turns macros **off** (`win:AppDelegate.cpp:183`) although a fresh install starts with them on (`win:OpenKey.cpp:91`). A reset silently removes a feature the user had.
+
+---
+
+## 10a. Deliberate differences from OpenKey in goKeys
+
+Only one, and it is a repair: **an edit never deletes text before the word.**
+Both legacy engines count the character they are about to type in
+`backspaceCount`, so a bare horn key (`[`, `]`, `w`) after a one-letter word
+that already has a tone deletes one character of the text BEFORE the word:
+
+| typed | OpenKey field (text before the word was "XY") | goKeys field |
+|---|---|---|
+| `as[` | `Xaớ ` | `XYaớ ` |
+| `isw` | `Xiứ ` | `XYiứ ` |
+| `oj}` | `XoỰ ` | `XYoỰ ` |
+
+The words themselves are identical; only the character before the word is kept.
+`docs/harness/diff.sh` allows exactly this class and fails anything else.
+
+goKeys tracks how many characters the word being typed has on the field and
+caps every edit's `backspaceCount` at it, so the count is exact: it can neither
+eat earlier text nor leave a letter behind. The count starts again at every
+word boundary — a space, a line break, a tab, a punctuation mark — so a word is
+never affected by the one before it (`b sp i s w` keeps its space, where OpenKey
+gives `biứ`).
+
+A word takes its own count with it into the typing history: the entry the engine
+saves at the break carries the number of characters it has on the field, and a
+backspace that takes the word back — over one or several spaces, over the
+letters typed after it, over a restored word or a macro, or past the start of a
+word longer than the 32-cell buffer — puts that number back. That is how
+`mus k<<is` edits the word the person sees (`muis`), and how a space that was
+never typed at all (`b sp bs us[`) still leaves the count right.
+
+The count also starts again at the key that ended the word, whatever ended it:
+a restore, a macro or a quick end consonant rewrite, and whatever key it was —
+Return, Tab, Escape, forward Delete, an arrow, or the punctuation a restore
+replays. OpenKey keeps the finished word in `backspaceCount` there unless the
+key was a space, so with `restore_if_wrong_spelling` on, `wz` Return `isw` gives
+`wziứ` (the line break is deleted and the lines join), Tab does the same, an
+arrow deletes the letter before the cursor, and `wz` Escape `isw` deletes the
+`z`. A macro's Return deletes the break too (`ko` Return `isw` gives
+`khôngiứ`), and so does a quick end rewrite (`yh` Return `]r[` gives `ynhưở`).
+goKeys gives `wz`, the break, then `iứ`, the same after `{y`, `w2` and `as[`,
+and keeps the break after the macro and the quick end rewrite.
+
+Punctuation typed before a word is beside it, not part of it, so it does not
+raise the cap either: OpenKey deletes the comma in `,isw` (it gives `iứ`) and in
+`ba,isw` (it gives `baiứ`); goKeys gives `,iứ` and `ba,iứ`. Brackets and the VNI
+digits do count, because they type cells of the word: `[` is a horn key (`[isw`
+gives `óiw`) and `1` a mark key.
+
+`docs/harness/diff.sh` cannot see either difference: the legacy engine deletes
+the same text, so the lines agree, its fixed alphabets contain no punctuation,
+and its sequences are too short for the break chains.
+
+Four more places where this port is deliberately not OpenKey, all small and
+all listed here so a difference in a comparison is never a surprise:
+
+- **Restore before a shifted digit.** With `restore_if_wrong_spelling` on,
+  OpenKey restores a misspelt word before `. , ; / ? ' " - = :`, Return, Tab and
+  the arrows, but not before a key that gives `!` or `)`; those stay
+  `ửok!`. goKeys restores before them too (`work!` → `work!`), because they
+  type a character and end the word just like the others.
+- **No NUL for a cell the output charset cannot spell.** OpenKey sends a
+  U+0000 for such a cell (`OpenKey.mm:448`); goKeys sends nothing, and counts
+  the characters the cells really have on the field instead of the cells. The
+  visible result is OpenKey's with its NULs removed: `twofor` gives `tổ` in
+  both, where a cell-counting port would give `ổ`.
+- **A macro is not expanded from a key code.** With `autoCapsMacro` on and a
+  trigger `a`, OpenKey expands `w ` to `anh ` (it compares the key code, and
+  `w` is code 0 there); goKeys compares the typed text and types `w `.
+- **A macro replaces exactly its own keys.** The expansion deletes the
+  characters the trigger's keys put on the field — punctuation and the digit
+  that starts a line included (`/tks`, `c-t`, `2fa`) — which the word's own
+  count leaves out. The trigger is the keys still on the field: a Backspace
+  over punctuation or a digit leaves that key with it (`/<tks` types `tks`, not
+  `/tks`), a word taken back brings its own keys back (`c-y<t` finds `c-t`,
+  `mo,<ko` types `moko` where OpenKey expands `ko` inside the word), and a Tab
+  or a Return between the keys and the caret clears them in English mode. So
+  `ko`, Return, `ko-j`, three backspaces and `/` type `k/` (OpenKey keeps the
+  older `ko` keys and runs the macro over the word `k`). An expansion also
+  clears the keys it replaced, so a trigger cannot fire again from keys that
+  sat before it: `ko` then `-pp<<` and Space keeps the `-`.
+- **A shortcut ended by Return starts a new word.** OpenKey leaves its "handled"
+  flag set, so a list of shortcuts, one per line, expands on every other line;
+  goKeys expands on every line (`ko` Return `ko` Space gives `không`, a line
+  break, then `không`). The golden vector `macro.enter.then` records the legacy
+  bytes and `crates/gokeys-core/tests/golden.rs` lists this one deliberate
+  difference.
+
+The case rules for `autoCapsMacro` are OpenKey's (`Macro.cpp:165-195`): the
+first letter of the trigger must be upper case; a second upper letter compares
+the rest without case and upper-cases the whole expansion (`BTw` → `BY THE
+WAY`); otherwise the rest must match exactly and only the first letter of the
+expansion is upper-cased (`Btw` → `By the way`), so `BtW` and `btW` do not
+match `btw`. Unicode case, so `Đ` and `Ư` count.
+
+Two smaller repairs where the legacy behaviour was a defect rather than a
+feature, both pinned by `crates/gokeys-core/src/convert.rs` tests:
+
+- **Convert tool, remove marks:** the legacy code ignored the capitalisation
+  options when stripping marks, so `Toi` could come back `toi`. goKeys applies
+  the chosen case.
+- **Convert tool, TCVN3 (ABC):** a toned vowel has one byte for both cases.
+  goKeys reads it as lower case (what the legacy tool wrote), so a TCVN3 round
+  trip of `tiếng việt` no longer returns `tiẾng việt`.
+
+### Known, left open: a backspace chain across a space after a key the word did not take
+
+A key the host typed but the word did not take (a VNI digit that marks nothing,
+`a7`; a Tab in English mode) leaves the count and the word buffer one character
+apart. A space after it, then backspaces, can then take a spaces entry back from
+history while the host deletes something else, and the next edit deletes one
+character before the word:
+`w}}` Space `a7` Backspace Backspace `;` (VNI, quick start consonant) deletes
+the space, and `u` Space `owsw` Space Backspace Backspace Backspace `r` crosses
+the line break. Both were found by the reviewer's checker in about 2 of 16.4M
+random runs (the port reports 1–9 per 15M-key seed). OpenKey has the same
+index/screen split but no count cap, so it is not a regression against it. The
+coordinator left it for after the install (2026-12-30).
+
+The saved count can also be stale when a bracket ended the word: the entry holds
+the word before the bracket's rewrite, so `wxaw{<<` sends `back: 3` for a word of
+two characters and deletes the `X`; OpenKey keeps it (`XYũa`). Counting the
+deleted character instead fixed this but left a letter behind when a word came
+back over `[` or `]` — 37 odd cases in 200,000 sequences (`Xoóa` for `Xóa`)
+against the 1 this costs — so the old rule stays and the real cure is to save the
+count of the word the bracket left, not to change the decrement. Left for after
+the install by the coordinator (2026-12-30); the test is
+`a_restoring_backspace_counts_the_character_it_deletes`, `#[ignore]`d.
+
+Two shortcut defects found while fixing the trigger keys, left as they are
+(2026-12-30): with quick telex on (off by default) `kko` Space types `kkhông`
+although the field shows `kho`, because `on_key` returns before the trigger keys
+are updated — OpenKey does the same; and `;aaa` Return (the field is `;aa`) is
+taken as the trigger `;a` (rare, not compared with OpenKey). The reviewer's
+checker reports the first as `ghost`/`inside` with quick telex on.
 
 ---
 

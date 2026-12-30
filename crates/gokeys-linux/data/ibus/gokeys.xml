@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  IBus component definition for goKeys.
+
+  Installed to /usr/share/ibus/component/gokeys.xml, this is what makes the
+  engine appear in the desktop's input-source list. The executable it names is
+  the D-Bus adapter described in crates/gokeys-linux/src/ibus.rs; it does not
+  exist yet, which is why the IBus backend is documented as a skeleton and the
+  evdev backend is the one that ships.
+-->
+<component>
+    <name>org.gokeys.IBus</name>
+    <description>goKeys — Vietnamese input method</description>
+    <exec>gokeys-ibus-engine --ibus</exec>
+    <version>0.1.0</version>
+    <author>goKeys contributors</author>
+    <license>MIT</license>
+    <homepage>https://github.com/centopw/viekey</homepage>
+    <textdomain>gokeys</textdomain>
+    <engines>
+        <engine>
+            <name>gokeys</name>
+            <language>vi</language>
+            <license>MIT</license>
+            <author>goKeys contributors</author>
+            <layout>us</layout>
+            <longname>goKeys</longname>
+            <description>Vietnamese (Telex, VNI)</description>
+            <rank>50</rank>
+            <symbol>vi</symbol>
+        </engine>
+    </engines>
+</component>

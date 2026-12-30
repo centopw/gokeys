@@ -1,0 +1,600 @@
+test-0001	office_dev	Sáng nay bên em phỏng vấn hai bạn {en:backend}, {en:CV} đều ổn
+test-0002	office_dev	Chị gửi em {en:file} {en:design} mới nhất nhé, bản cũ thiếu màn {en:settings}
+test-0003	office_dev	Bên em vừa ký hợp đồng với {en:vendor} {en:cloud}, chi phí giảm ba mươi phần trăm
+test-0004	office_dev	Anh ơi bảng {en:cost} tháng này tăng vì {en:egress}, em xem giúp
+test-0005	office_dev	Em {en:schedule} một buổi {en:demo} cho khách vào chiều thứ tư nhé
+test-0006	office_dev	Khách báo {en:app} bị treo khi mở {en:camera}, em thử trên máy thật
+test-0007	office_dev	Chị muốn em {en:estimate} lại phần {en:analytics}, tuần này hơi căng
+test-0008	office_dev	Bản {en:beta} gửi cho nhóm thử nghiệm, ai phản hồi thì em ghi lại
+test-0009	office_dev	Anh thấy luồng {en:onboarding} mới dài quá, cắt bớt một bước nhé
+test-0010	office_dev	Em {en:review} giúp chị cái {en:copy} trên {en:landing} với, chỗ đó tối nghĩa
+test-0011	office_dev	Tuần sau em trực {en:release}, nhớ kiểm tra {en:checklist} trước
+test-0012	office_dev	Chị ơi {en:firewall} chặn {en:IP} của {en:partner}, em mở giúp
+test-0013	office_dev	Anh cần em {en:audit} lại quyền {en:admin} của {en:dashboard}
+test-0014	office_dev	Em {en:add} {en:tooltip} vào mấy chỗ khó hiểu giúp chị
+test-0015	office_dev	Bản {en:desktop} chưa có {en:auto} {en:update}, người dùng phải tải tay
+test-0016	office_dev	Anh vừa {en:merge} {en:PR} của em, có vẻ {en:conflict} đã xử lý xong
+test-0017	office_dev	Em đo lại {en:memory} con {en:worker} giúp anh, sáng nào cũng bị {en:OOM}
+test-0018	office_dev	Chị muốn em viết {en:release} {en:note} bằng tiếng việt cho khách đọc
+test-0019	office_dev	Em {en:ping} {en:vendor} hỏi tiến độ {en:certificate} nhé
+test-0020	office_dev	Anh thấy {en:error} {en:rate} giảm sau khi {en:cache} {en:route} tĩnh
+test-0021	office_dev	Em thử {en:load} {en:test} lại trang chủ, {en:p95} đang {en:4s}
+test-0022	office_dev	Chị muốn em {en:document} cách {en:rollback} khi {en:deploy} lỗi
+test-0023	office_dev	Anh ơi em quên {en:run} {en:formatter}, {en:CI} báo {en:diff}
+test-0024	office_dev	Em xem lại {en:queue} {en:email} nhé, có {en:message} kẹt từ sáng
+test-0025	office_dev	Chị vừa {en:tag} bản {en:v1.8}, em {en:deploy} lên {en:staging} thử
+test-0026	office_dev	Anh cần em {en:profile} lại {en:endpoint} {en:checkout}, chậm hơn trước
+test-0027	office_dev	Em {en:rotate} {en:token} của {en:bot} {en:slack} nhé
+test-0028	office_dev	Chị thấy {en:warning} {en:deprecation} ở {en:SDK} {en:mobile}
+test-0029	office_dev	Anh vừa {en:fork} {en:repo} cũ sang tài khoản của nhóm
+test-0030	office_dev	Em {en:check} chỗ {en:download} {en:invoice} bị lỗi {en:403} giúp chị
+test-0031	office_dev	Anh cần em {en:rename} {en:branch} theo quy ước mới
+test-0032	office_dev	Em thử {en:mock} {en:payment} {en:gateway} trong {en:test} {en:sandbox} nhé
+test-0033	office_dev	Chị ơi {en:index} mới làm {en:write} chậm, em đo lại {en:latency}
+test-0034	office_dev	Anh đã {en:pin} {en:image} {en:alpine} để {en:build} ổn định
+test-0035	office_dev	Em {en:verify} lại {en:backup} {en:db} trước khi nâng cấp nhé
+test-0036	office_dev	Chị muốn em {en:summarize} {en:feedback} của khách trong tuần
+test-0037	office_dev	Anh thấy luồng {en:signup} hỏi hơi nhiều trường, bỏ bớt {en:phone}
+test-0038	office_dev	Em {en:check} {en:permission} của {en:bucket}, khách báo không tải được
+test-0039	office_dev	Anh vừa {en:add} {en:healthcheck} cho {en:gateway} {en:internal}
+test-0040	office_dev	Em {en:capture} lại {en:log} của {en:cron} {en:nightly} giúp chị
+test-0041	office_dev	Chị muốn em {en:update} {en:diagram} trong {en:wiki} sau khi đổi {en:flow}
+test-0042	office_dev	Anh cần em {en:measure} {en:Cold} {en:start} của {en:app} {en:android}
+test-0043	office_dev	Em {en:test} {en:upgrade} {en:Postgres} trên {en:staging} trước nhé
+test-0044	office_dev	Anh ơi {en:schema} đổi làm {en:report} cũ lỗi, em sửa {en:query}
+test-0045	office_dev	Em {en:notify} {en:support} khi {en:incident} đóng nhé
+test-0046	office_dev	Chị cần em {en:automate} bước {en:screenshot} trong {en:test} {en:UI}
+test-0047	office_dev	Anh thấy {en:timeout} {en:payment} nên để {en:45s}, {en:user} mạng chậm
+test-0048	office_dev	Em {en:sync} lại {en:branch} {en:develop} trước khi mở {en:PR}
+test-0049	office_dev	Chị ơi em {en:deploy} nhầm {en:tag}, cần {en:redeploy} bản cũ
+test-0050	office_dev	Chị cần em xem lại {en:error} {en:budget} của {en:team} trước buổi {en:retro}
+test-0051	casual_chat	Nay tao ghé tiệm sửa đồng hồ, ông chủ bảo phải chờ tuần sau
+test-0052	casual_chat	Mày biết chỗ nào bán chổi lông gà không, mẹ tao đang cần
+test-0053	casual_chat	Con tao nay tự xúc cơm, vung vãi khắp sàn
+test-0054	casual_chat	Chiều qua tao gặp bà cô bên ngoại ở bến xe
+test-0055	casual_chat	Cái bóng đèn nhà tao chập chờn, chắc phải thay
+test-0056	casual_chat	Mày còn giữ số của chị bán hoa không
+test-0057	casual_chat	Tao mới mua một bó cúc về cắm, nhìn sáng cả phòng
+test-0058	casual_chat	Anh tao bảo cuối tháng về quê làm giỗ
+test-0059	casual_chat	Bố tao đang sửa lại cái chân bàn bị lung lay
+test-0060	casual_chat	Hôm trước tao đi hớt tóc, cắt hơi ngắn
+test-0061	casual_chat	Nhà mày có nồi áp suất không, tao muốn nấu chè
+test-0062	casual_chat	Mày thấy con mèo tam thể nhà bà hàng xóm chưa
+test-0063	casual_chat	Tao vừa dọn lại tủ quần áo, bỏ được một bao đồ cũ
+test-0064	casual_chat	Em tao thi xong rồi, cả nhà đưa đi ăn mừng
+test-0065	casual_chat	Tối hôm kia cả xóm cúp điện, tao ngồi ngoài hiên hóng gió
+test-0066	casual_chat	Chị tao mới sinh em bé, giờ bận suốt ngày
+test-0067	casual_chat	Tao đang tìm lớp học đàn cho con, mày biết chỗ nào không
+test-0068	casual_chat	Cái xe máy tao hao xăng quá, chắc phải đi kiểm tra
+test-0069	casual_chat	Chủ nhật vừa rồi tao ra bến đón bà ngoại
+test-0070	casual_chat	Mày có rảnh thứ bảy không, qua phụ tao kê lại cái tủ
+test-0071	casual_chat	Tao vừa làm cháy nồi cá kho, cả nhà cười
+test-0072	casual_chat	Bạn tao bán rau ở chợ đầu mối, giá rẻ hơn ngoài
+test-0073	casual_chat	Nay tao thử đi xe buýt đi làm, thấy cũng tiện
+test-0074	casual_chat	Con chó nhà tao ho mấy hôm, phải đưa đi thú y
+test-0075	casual_chat	Mày ăn cơm chưa, tao đang nấu canh cua
+test-0076	casual_chat	Trời đang chuyển gió, chắc tối nay mưa to
+test-0077	casual_chat	Tao phải dậy sớm mai đi đưa con đi tiêm
+test-0078	casual_chat	Anh rể tao mới chuyển về làm gần nhà
+test-0079	casual_chat	Cái quạt hơi nước nhà tao bị rò, tao đem đi bảo hành
+test-0080	casual_chat	Mày biết ai nhận trông trẻ buổi tối không
+test-0081	casual_chat	Tao vừa đọc xong cuốn truyện trinh thám, hay phết
+test-0082	casual_chat	Nay tao bị sếp nhắc vì đi họp muộn
+test-0083	casual_chat	Chị tao vừa gửi mấy cân gạo mới
+test-0084	casual_chat	Mày ghé tao lấy ít ổi không, cây sai quả lắm
+test-0085	casual_chat	Tao thấy giá xăng lại tăng, đi đâu cũng ngại
+test-0086	casual_chat	Buổi tối tao thường ra công viên đi bộ với hàng xóm
+test-0087	casual_chat	Con gái tao nay kể chuyện ở lớp, tao cười không nhịn nổi
+test-0088	casual_chat	Mày xem dự báo thời tiết chưa, cuối tuần lạnh
+test-0089	casual_chat	Tao vừa sửa lại dây phơi cho chắc
+test-0090	casual_chat	Anh tao bảo Tết này cả nhà về quê ăn Tết
+test-0091	casual_chat	Cái máy giặt nhà tao giặt xong không vắt
+test-0092	casual_chat	Tao đang học nấu mấy món chay cho mẹ
+test-0093	casual_chat	Mày có quen thợ sơn nào không, tao muốn sơn lại phòng
+test-0094	casual_chat	Nay tao đưa con đi khám mắt, bác sĩ dặn đeo kính
+test-0095	casual_chat	Tao vừa nhận được quà của đứa bạn cũ gửi
+test-0096	casual_chat	Buổi chiều tao thường pha trà ngồi trước hiên
+test-0097	casual_chat	Cái cổng nhà tao kêu, tra dầu vào là hết
+test-0098	casual_chat	Mày có biết quán cháo nào mở khuya không
+test-0099	casual_chat	Tao phải về sớm nay vì mẹ tao sang chơi
+test-0100	casual_chat	Con mèo nhà tao lại nhảy lên bàn làm đổ đồ
+test-0101	teencode_heavy	{tc:hnay} mình {tc:bùn} {tc:vcl}, chả {tc:bt} {tc:lm} {tc:j}
+test-0102	teencode_heavy	mình {tc:đag} ngồi quán quen, {tc:ny} {tc:ib} hỏi {tc:đou}
+test-0103	teencode_heavy	{tc:khum} {tc:bt} {tc:bn} {tc:ns} {tc:z}, nhưng tôi {tc:cx} {tc:uk}
+test-0104	teencode_heavy	{tc:hem} có {tc:j} đâu, đừng lo {tc:nhìu}
+test-0105	teencode_heavy	{tc:hơm} qua mình ngủ {tc:sớmmm} {tc:lun}
+test-0106	teencode_heavy	{tc:kg} cần đâu, mình tự {tc:lm} {tc:đc}
+test-0107	teencode_heavy	{tc:khg} sao đâu, để mai {tc:cx} {tc:đc}
+test-0108	teencode_heavy	{tc:hk} phải {tc:zậy} đâu, {tc:bn} nghe nhầm rồi
+test-0109	teencode_heavy	{tc:hông} thì {tc:thui}, {tc:k} ép đâu
+test-0110	teencode_heavy	{tc:chs} dạo này tôi hay quên thế
+test-0111	teencode_heavy	{tc:cg} {tc:đc} mà, đừng có trễ {tc:nhez}
+test-0112	teencode_heavy	{tc:nma} {tc:thui}, mình {tc:k} giận {tc:đou}
+test-0113	teencode_heavy	{tc:ny} cũ nhắn tin cho mình, tôi {en:seen} mà {tc:hok} {tc:rep}
+test-0114	teencode_heavy	{tc:ib} cho mình cái {en:link} {tc:vs}, mình lưu lại
+test-0115	teencode_heavy	{tc:cmt} của {tc:bn} tôi đọc {tc:rùi}, {tc:haha}
+test-0116	teencode_heavy	{tc:stt} mới của {tc:ny} bạn nhìn xinh {tc:đẹpppp}
+test-0117	teencode_heavy	{tc:gato} {tc:vcl}, {tc:ny} {tc:mn} đi chơi chẳng rủ mình
+test-0118	teencode_heavy	{tc:uk} thì mình đợi, {tc:bn} đến sớm nha
+test-0119	teencode_heavy	{tc:uhm} {tc:okela}, {tc:chốt} {tc:lun} {tc:nhen}
+test-0120	teencode_heavy	{tc:oke} {tc:nhó}, tôi ghi lại {tc:rùi}
+test-0121	teencode_heavy	{tc:hoy} {tc:thoy}, có {tc:j} đâu mà căng
+test-0122	teencode_heavy	{tc:thoy} mình {tc:lm} cho, {tc:bn} nghỉ đi
+test-0123	teencode_heavy	{tc:thoi} mai {tc:cx} {tc:đc}, {tc:k} gấp
+test-0124	teencode_heavy	{tc:thui} {tc:mik} về {tc:trc} đây, mai gặp lại
+test-0125	teencode_heavy	{tc:zui} ghê, {tc:bn} {tc:cx} đi hả
+test-0126	teencode_heavy	{tc:zô} {tc:lun}, tôi đặt bàn rồi
+test-0127	teencode_heavy	{tc:iu} {tc:mn} {tc:nhìu}, cảm ơn {tc:mn} đã giúp
+test-0128	teencode_heavy	{tc:bít} rồi, để {tc:mik} lo cho
+test-0129	teencode_heavy	{tc:thik} quá, tôi {tc:cx} muốn thử
+test-0130	teencode_heavy	{tc:hihi} {tc:bn} nói chuyện có duyên ghê
+test-0131	teencode_heavy	{tc:haha} cười đau bụng {tc:vcl}
+test-0132	teencode_heavy	{tc:kkk} con mèo nhà mình lại làm đổ nước
+test-0133	teencode_heavy	{tc:hehe} {tc:mik} biết ngay mà
+test-0134	teencode_heavy	{tc:hjhj} {tc:bn} {tc:ns} thế tôi chịu {tc:lun}
+test-0135	teencode_heavy	{tc:nhữg} hôm nay mình bận {tc:vcl} lắm
+test-0136	teencode_heavy	{tc:đag} đợi xe, {tc:bn} đến đâu {tc:rùi}
+test-0137	teencode_heavy	{tc:khôg} ngờ {tc:lun}, {tc:bn} giỏi thật
+test-0138	teencode_heavy	{tc:nhữg} cái này {tc:mik} {tc:k} cần đâu
+test-0139	teencode_heavy	rồi {tc:r}, đợi tôi xíu
+test-0140	teencode_heavy	{tc:ròi} mình xem đã
+test-0141	teencode_heavy	{tc:ròy}, {tc:bn} cứ yên tâm
+test-0142	teencode_heavy	{tc:gòi} sao rồi, ổn hết {tc:chx}
+test-0143	teencode_heavy	{tc:gồi}, {tc:mik} hiểu rồi
+test-0144	teencode_heavy	{tc:đượt}, {tc:k} sao hết
+test-0145	teencode_heavy	{tc:zậy} à, tôi tưởng {tc:bn} {tc:bít} rồi
+test-0146	teencode_heavy	{tc:vại} thì {tc:thui}, {tc:k} {tc:ns} nữa
+test-0147	teencode_heavy	{tc:zị} á, mình {tc:k} tin nổi
+test-0148	teencode_heavy	{tc:dzậy} hả, để {tc:mik} hỏi lại
+test-0149	teencode_heavy	{tc:dzui} ghê, đi ăn mừng đi
+test-0150	teencode_heavy	{tc:wá} đáng, {tc:bn} giỏi thật
+test-0151	gaming	Tối qua {tc:cày} {en:rank} tới hai giờ sáng, sáng nay dậy không nổi
+test-0152	gaming	{en:Team} mình thiếu người {en:rotate}, cứ bị {en:flank} bên hông
+test-0153	gaming	Con {en:laptop} của tao chạy {en:game} này chỉ được {en:30} {en:fps}
+test-0154	gaming	Mày biết cách {en:fix} lỗi {en:login} {en:steam} không
+test-0155	gaming	{en:Boss} {en:world} này phải có {en:party} {en:5} người mới đánh được
+test-0156	gaming	{en:Guild} tao mới {en:merge} với {en:clan} khác, giờ đông hơn
+test-0157	gaming	{en:Event} {en:summer} thưởng {en:skin} giới hạn, tao {tc:cày} từ tuần trước
+test-0158	gaming	{en:Match} hôm qua có pha {en:clutch} {en:1} {en:vs} {en:3} đỉnh thật
+test-0159	gaming	Tao chơi {en:support} mà {en:team} không {en:follow}, chán
+test-0160	gaming	{en:Build} {en:full} {en:damage} thì mạnh nhưng dễ chết
+test-0161	gaming	{en:Jungle} bên kia {en:gank} {en:bot} liên tục, mình {en:ward} không kịp
+test-0162	gaming	{en:Tournament} {en:local} cuối tuần này có {en:prize} {en:5} triệu
+test-0163	gaming	{en:Rank} tao vừa tụt xuống {en:silver}, {tc:tạ} thật
+test-0164	gaming	{en:Ability} {en:ultimate} {en:reset} khi {en:kill}, {en:combo} liên hoàn
+test-0165	gaming	{en:Server} {en:asia} {en:ping} thấp hơn {en:server} {en:global}
+test-0166	gaming	Tao mới mua {en:skin} {en:limited}, nhìn {en:effect} đẹp
+test-0167	gaming	{en:Meta} {en:patch} này {en:assassin} yếu, {en:mage} lên ngôi
+test-0168	gaming	{en:Replay} của mày {en:save} lại chưa, tao muốn xem pha cuối
+test-0169	gaming	{en:Lobby} đang {en:maintenance}, chờ {en:30} phút nữa
+test-0170	gaming	{en:Team} tao {tc:gánh} ba {en:lane}, mệt nghỉ luôn
+test-0171	gaming	{en:Quest} {en:main} dài, {en:side} {en:quest} thưởng ít
+test-0172	gaming	{en:Item} {en:shop} đổi vị trí, tao mua nhầm hai lần
+test-0173	gaming	{en:Cooldown} {en:skill} {en:2} ngắn, {en:poke} rất khó chịu
+test-0174	gaming	{en:Matchmaking} {en:rank} này {en:wait} lâu quá
+test-0175	gaming	{en:Season} mới {en:reset} {en:rank}, mình leo lại từ đầu
+test-0176	gaming	{en:Guild} {en:raid} tối nay cần thêm {en:healer}
+test-0177	gaming	{en:Boss} {en:world} {en:spawn} lúc {en:8} giờ tối
+test-0178	gaming	Tao {en:main} {en:archer} nên {en:position} phải chuẩn
+test-0179	gaming	{en:Enemy} {en:tank} quá dày, {en:damage} mình không xuyên nổi
+test-0180	gaming	{en:Skin} {en:event} này {en:price} hơi cao
+test-0181	gaming	{en:Team} giao tiếp bằng {en:ping}, không ai nói gì
+test-0182	gaming	{en:Ability} {en:passive} cộng {en:shield} khi {en:low} {en:hp}
+test-0183	gaming	Tao thử {en:speedrun} {en:game} cũ, {en:record} kém xa {en:world}
+test-0184	gaming	{en:Controller} tao bị {en:drift}, {en:aim} lệch hẳn
+test-0185	gaming	{en:Server} {en:test} mở cho {en:beta} {en:tester}
+test-0186	gaming	{en:Patch} {en:note} ghi {en:buff} {en:mage}, đáng chơi lại
+test-0187	gaming	{en:Guild} {en:chat} im quá, chắc ai cũng nghỉ
+test-0188	gaming	{en:Match} {en:custom} tối nay {en:8} người, ai vào không
+test-0189	gaming	{en:Tournament} {en:bracket} công bố rồi, mình gặp đội mạnh
+test-0190	gaming	{en:Rank} {en:decay} sau {en:7} ngày không chơi
+test-0191	gaming	{en:Quest} {en:daily} làm nhanh, {en:reward} cũng ổn
+test-0192	gaming	{en:Loot} {en:chest} mở ra {en:rare} {en:item}
+test-0193	gaming	{en:Team} {en:fight} thua vì {en:healer} chết trước
+test-0194	gaming	{en:Skill} {en:shot} cần {en:lead} {en:target}, tao toàn bắn thẳng
+test-0195	gaming	{en:Clan} {en:war} {en:schedule} dời sang chủ nhật
+test-0196	gaming	{en:Game} {en:pass} mua được {en:skin} với {en:exp}
+test-0197	gaming	{en:Ping} {en:spike} khi {en:boss} {en:cast} {en:skill} lớn
+test-0198	gaming	{en:Strategy} {en:split} {en:push} hiệu quả hơn {en:teamfight}
+test-0199	gaming	{en:Item} {en:build} này cần {en:gold} nhiều, {en:farm} trước đã
+test-0200	gaming	{en:Match} {en:rank} tối nay {en:queue} lâu, tao bỏ
+test-0201	shopping	Em đã nhận hàng nhưng thiếu một món so với lúc đặt
+test-0202	shopping	{en:Shop} xem giúp em sao đơn lại tách làm hai lần giao
+test-0203	shopping	Mẫu này em mặc chật, đổi lên một cỡ có tốn phí không ạ
+test-0204	shopping	Em cần mua mười cái để tặng, {en:shop} có {tc:sll} không ạ
+test-0205	shopping	{en:Invoice} của em ghi sai mã số thuế, {en:shop} sửa lại giúp
+test-0206	shopping	Em chuyển khoản lúc chín giờ, {en:shop} xem đã nhận chưa ạ
+test-0207	shopping	Mẫu {tc:sp} này {en:ship} từ kho nào ạ
+test-0208	shopping	Cái áo em nhận lỗi đường may, giờ tính sao ạ
+test-0209	shopping	{en:Shop} cho em xin ảnh thật của mẫu này với
+test-0210	shopping	Em đặt hôm trước, giờ muốn thêm một món nữa
+test-0211	shopping	Bên mình có bán lẻ không hay chỉ bán {tc:sl} ạ
+test-0212	shopping	{en:Voucher} này dùng được cho hàng giảm giá không ạ
+test-0213	shopping	Em cần giao gấp trước thứ bảy, {en:shop} lo được không
+test-0214	shopping	Mẫu này hết màu trắng phải không ạ
+test-0215	shopping	{en:Shop} gửi em hóa đơn qua {en:email} nhé
+test-0216	shopping	Em muốn hủy đơn vừa đặt vì đổi ý
+test-0217	shopping	{en:Warranty} của mẫu này là bao lâu ạ
+test-0218	shopping	Em quên ghi {en:note}, {en:shop} thêm giúp em chữ dễ vỡ
+test-0219	shopping	Cái hộp bị bẹp, may hàng bên trong không sao
+test-0220	shopping	{en:Shop} tính giúp em tiền {en:ship} về Đà Nẵng ạ
+test-0221	shopping	Em cần mua thêm {tc:sz} cho cả nhà, {en:shop} báo giá giúp
+test-0222	shopping	Mẫu này {en:form} rộng hay ôm ạ
+test-0223	shopping	Em thấy giá trên {en:web} khác trong {en:chat}
+test-0224	shopping	{en:Shop} còn đủ màu không ạ, em muốn lấy hai màu
+test-0225	shopping	Em đổi địa chỉ nhận được không ạ
+test-0226	shopping	{en:Tracking} báo đang giao mà tài xế chưa gọi
+test-0227	shopping	{en:Coupon} của em báo không hợp lệ, {en:shop} xem giúp
+test-0228	shopping	Em đặt nhầm cỡ, {en:shop} đổi trước khi gửi nhé
+test-0229	shopping	Bên mình có {en:cod} không, em muốn trả tiền lúc nhận
+test-0230	shopping	Mẫu này giặt máy có bị phai không ạ
+test-0231	shopping	{en:Shop} tư vấn cho em chọn cỡ cho bé bảy tuổi
+test-0232	shopping	Em cần xuất hóa đơn cho công ty, gửi qua {en:email} nhé
+test-0233	shopping	{en:Stock} còn bao nhiêu cái ạ
+test-0234	shopping	Em muốn thêm phụ kiện, gộp chung một đơn được không
+test-0235	shopping	{en:Shop} gói hàng kỹ giúp em, hàng mong manh
+test-0236	shopping	Em nhận tiền hoàn lại rồi, cảm ơn {en:shop}
+test-0237	shopping	Mẫu này mua hai cái có {tc:km} không ạ
+test-0238	shopping	Em hỏi {en:material} có thấm nước không ạ
+test-0239	shopping	{en:Shop} gửi bảng {en:size} cho em với
+test-0240	shopping	Em muốn đổi qua màu xanh đậm
+test-0241	shopping	Đơn của em bị {en:cancel} mà em không yêu cầu
+test-0242	shopping	{en:Shop} xem hộ em mã vận đơn với
+test-0243	shopping	Em cần mua số lượng lớn cho sự kiện, có báo giá riêng không
+test-0244	shopping	Mẫu này nhập về lâu chưa ạ
+test-0245	shopping	{en:Shop} có giao vào chủ nhật không ạ
+test-0246	shopping	Em đặt hai đơn, {en:shop} gộp lại giúp em
+test-0247	shopping	{en:Discount} đơn đầu tiên còn hiệu lực không ạ
+test-0248	shopping	Em thấy mẫu này bên {en:shop} khác rẻ hơn
+test-0249	shopping	{en:Shop} đổi màu khác giúp em, em bù tiền
+test-0250	shopping	Em muốn đặt trước mẫu sắp về
+test-0251	social_media	Bài của chị lên {en:explore} rồi, {en:view} tăng vọt
+test-0252	social_media	Em vừa bị {en:mute} tiếng vì {en:story} có nhạc bản quyền
+test-0253	social_media	{tc:cmt} hỏi mua hàng mà em trả lời trễ, khách bỏ đi
+test-0254	social_media	{tc:stt} của em hôm qua nhiều người {en:react}, vui ghê
+test-0255	social_media	{tc:fl} nhiều quá giờ {en:feed} toàn bài bán hàng
+test-0256	social_media	Em để {tc:acc} chế độ riêng tư rồi
+test-0257	social_media	{tc:gr} của em có quy định riêng, ai vi phạm là bị {en:kick}
+test-0258	social_media	{tc:ig} dạo này hay gợi ý người lạ
+test-0259	social_media	{tc:fb} em bị khóa quyền đăng bài ba ngày
+test-0260	social_media	{tc:nick} mới em đặt theo tên con mèo
+test-0261	social_media	Em vừa đổi {tc:pass} nên phải đăng nhập lại
+test-0262	social_media	{en:Reels} này {en:retention} cao vì đoạn mở đầu hấp dẫn
+test-0263	social_media	{en:Caption} em viết ngắn mà nhiều {en:share}
+test-0264	social_media	{en:Page} của chị bị {en:flag} vì dùng nhạc chưa mua
+test-0265	social_media	{en:Comment} em ghim để chỉ cách mua hàng
+test-0266	social_media	{en:Post} này {en:reach} thấp dù {en:engagement} cao
+test-0267	social_media	{en:Story} em có {en:poll} hỏi màu sắc mới
+test-0268	social_media	{en:Bio} em để {en:link} đặt hàng
+test-0269	social_media	{en:Analytics} cho thấy người xem chủ yếu buổi tối
+test-0270	social_media	{en:Hashtag} này đang bị {en:spam} nên em tránh
+test-0271	social_media	{en:Video} của em bị {en:copyright} {en:claim}
+test-0272	social_media	{en:Admin} trả lời {en:comment} bằng {en:voice}
+test-0273	social_media	{en:Group} của em cần thêm {en:moderator}
+test-0274	social_media	{en:Reels} của em được {en:remix} bởi người khác
+test-0275	social_media	{en:Live} em bán được hơn chục đơn
+test-0276	social_media	{en:Page} em vừa đổi tên, {en:follower} giảm nhẹ
+test-0277	social_media	{en:Story} em đăng lúc nửa đêm vẫn có người xem
+test-0278	social_media	{en:Post} em bị ẩn khỏi {en:feed}
+test-0279	social_media	{en:Comment} tiêu cực em ẩn thay vì xóa
+test-0280	social_media	{en:Account} phụ em dùng để theo dõi đối thủ
+test-0281	social_media	{en:Content} của em xoay quanh món ăn đơn giản
+test-0282	social_media	{en:Creator} lớn chuyển sang {en:platform} khác
+test-0283	social_media	{en:Algorithm} ưu tiên {en:watch} {en:time} hơn {en:like}
+test-0284	social_media	{en:Caption} có câu hỏi thì {en:comment} nhiều hơn
+test-0285	social_media	{en:Notification} bật cả ngày làm em mệt
+test-0286	social_media	{en:Meme} này đang lan nhanh trong {en:group}
+test-0287	social_media	{en:Story} của em hết hạn mà chưa ai trả lời
+test-0288	social_media	{en:Post} em đăng lại bị đánh dấu trùng lặp
+test-0289	social_media	{en:Page} em mới {en:boost} thử một bài
+test-0290	social_media	{en:Analytics} báo {en:follower} mới đến từ {en:reels}
+test-0291	social_media	{en:Comment} em bị {en:spam} bởi {en:bot}
+test-0292	social_media	{en:Group} kín em phải duyệt câu hỏi tham gia
+test-0293	social_media	{en:Video} dọc hiệu quả hơn {en:video} ngang
+test-0294	social_media	{en:Audio} này đang {en:trend}, em dùng thử
+test-0295	social_media	{en:Story} em đăng lại bài của {en:brand}
+test-0296	social_media	{en:Page} em bị {en:limit} vì đăng quá nhiều
+test-0297	social_media	{en:Link} trong {en:bio} em vừa cập nhật
+test-0298	social_media	{en:Post} em hẹn đăng vào tám giờ tối
+test-0299	social_media	{en:Comment} em trả lời bằng {en:sticker}
+test-0300	social_media	{en:Reach} của em tăng sau khi đổi {en:cover}
+test-0301	study	Mai lớp mình nộp bài nhóm môn {en:economics}, phần của em còn thiếu
+test-0302	study	Thầy đổi lịch {en:office} {en:hour} sang chiều thứ năm
+test-0303	study	Em mượn sách ở thư viện được ba tuần, nhớ gia hạn
+test-0304	study	Buổi {en:tutorial} tuần này chuyển sang {en:online}
+test-0305	study	Em đã đọc xong {en:chapter} {en:3}, còn chương bốn khó
+test-0306	study	Bài {en:essay} cần thêm ví dụ thực tế
+test-0307	study	Nhóm mình họp lúc bảy giờ tối ở căng tin
+test-0308	study	Em nộp {en:draft} cho thầy qua {en:portal} chưa
+test-0309	study	Điểm {en:participation} tính theo số buổi phát biểu
+test-0310	study	Em phải xin chữ ký của giảng viên hướng dẫn
+test-0311	study	Hạn nộp {en:proposal} dời sang tuần sau
+test-0312	study	Em chọn đề tài về du lịch bền vững
+test-0313	study	Buổi {en:lab} tuần này đo độ đậm dung dịch
+test-0314	study	Em chưa rõ phần {en:regression}, nhờ bạn giảng
+test-0315	study	Thư viện có phòng học nhóm đặt trước được không
+test-0316	study	Em cần in bài {en:report} trước buổi {en:seminar}
+test-0317	study	Thầy nhắc nộp {en:assignment} đúng hạn, không nhận muộn
+test-0318	study	Em ghi chú lại các ý chính trong buổi {en:lecture}
+test-0319	study	Bảng điểm {en:midterm} đã công bố trên {en:LMS}
+test-0320	study	Em đăng ký môn tự chọn vào tuần sau
+test-0321	study	Buổi {en:workshop} về viết {en:CV} có ích thật
+test-0322	study	Em cần gia hạn thẻ thư viện
+test-0323	study	Nhóm mình chia lại phần thuyết trình đi
+test-0324	study	Em chuẩn bị {en:slide} cho buổi bảo vệ
+test-0325	study	Thầy yêu cầu trích dẫn theo chuẩn {en:IEEE}
+test-0326	study	Em làm {en:quiz} luyện tập được tám trên mười
+test-0327	study	Học kỳ này em đăng ký sáu môn, khá nặng
+test-0328	study	Em đăng ký ký túc xá cho năm sau
+test-0329	study	Cô giáo gửi tài liệu qua {en:email} lớp
+test-0330	study	Em phải làm lại phần {en:literature} {en:review}
+test-0331	study	Buổi {en:defense} của em lùi sang tháng sau
+test-0332	study	Em cần thêm {en:data} cho phần kết luận
+test-0333	study	Phần {en:reading} tuần này có ba bài báo
+test-0334	study	Em vay sách của bạn cùng lớp
+test-0335	study	Thầy cho làm bài tập nhóm thay vì thi giữa kỳ
+test-0336	study	Em phải đăng ký {en:graduation} trước cuối tháng
+test-0337	study	Điểm chuyên cần của em đang thấp
+test-0338	study	Em nhờ anh họ dạy kèm {en:statistics}
+test-0339	study	Buổi {en:orientation} cho sinh viên mới vào thứ hai
+test-0340	study	Em đổi lịch học sang buổi sáng
+test-0341	study	Thầy trả bài và nhận xét khá kỹ
+test-0342	study	Em tham gia câu lạc bộ tiếng anh của trường
+test-0343	study	Em cần xác nhận của phòng đào tạo
+test-0344	study	Bài {en:project} cuối kỳ làm theo nhóm ba người
+test-0345	study	Em in bài giảng ra để dễ ghi chú
+test-0346	study	Buổi {en:review} trước thi thầy giải đề cũ
+test-0347	study	Em được miễn học phần thể dục vì có chứng chỉ
+test-0348	study	Em chuyển sang học buổi tối cho kịp
+test-0349	study	Em cần hoàn thành {en:internship} trước khi tốt nghiệp
+test-0350	study	Em đăng ký thi lại môn {en:calculus}
+test-0351	pure_vi	Thành phố đang thí điểm xe buýt điện trên ba tuyến trung tâm
+test-0352	pure_vi	Giá thuê văn phòng ở khu này cao gấp đôi ngoại thành
+test-0353	pure_vi	Công ty tôi chuyển sang làm việc linh hoạt từ năm ngoái
+test-0354	pure_vi	Buổi tập huấn về an toàn lao động kéo dài hai ngày
+test-0355	pure_vi	Bệnh viện mới đi vào hoạt động từ đầu tháng
+test-0356	pure_vi	Học sinh nghỉ hè sớm hơn dự kiến một tuần
+test-0357	pure_vi	Cao tốc mới giúp đi từ đây xuống biển nhanh hơn
+test-0358	pure_vi	Chợ truyền thống dần vắng khách vì mua sắm trực tuyến
+test-0359	pure_vi	Người dân phản ánh tình trạng ngập cục bộ mỗi khi mưa lớn
+test-0360	pure_vi	Trạm thu phí không dừng giúp xe qua nhanh hơn
+test-0361	pure_vi	Tôi phải gia hạn hợp đồng thuê nhà trước cuối quý
+test-0362	pure_vi	Chuyến bay bị hoãn vì thời tiết xấu
+test-0363	pure_vi	Khách sạn nằm ngay trung tâm, đi lại rất thuận tiện
+test-0364	pure_vi	Tôi đặt vé tàu sớm để có chỗ ngồi cạnh cửa sổ
+test-0365	pure_vi	Đoàn du khách dừng lại chụp ảnh ở đèo
+test-0366	pure_vi	Mùa này biển lặng, tàu ra khơi từ sáng sớm
+test-0367	pure_vi	Tôi thuê xe máy để tự đi tham quan quanh đảo
+test-0368	pure_vi	Đặc sản ở đây là bánh canh cá lóc
+test-0369	pure_vi	Người bán hàng rong đi qua các ngõ suốt buổi sáng
+test-0370	pure_vi	Tôi dành một ngày đi bộ khám phá phố cổ
+test-0371	pure_vi	Đêm đến, chợ đêm mở cửa rất đông
+test-0372	pure_vi	Tôi mua vé tham quan bảo tàng trực tuyến để khỏi xếp hàng
+test-0373	pure_vi	Hướng dẫn viên kể chuyện lịch sử rất cuốn hút
+test-0374	pure_vi	Tôi quên mang theo kem chống nắng nên cháy nắng
+test-0375	pure_vi	Mưa đến đột ngột khiến cả đoàn phải trú dưới mái hiên
+test-0376	pure_vi	Tôi học được vài câu tiếng địa phương trong chuyến đi
+test-0377	pure_vi	Bữa tối ở nhà hàng ven sông khá đắt nhưng ngon
+test-0378	pure_vi	Tôi gửi bưu thiếp về cho gia đình từ bưu điện trung tâm
+test-0379	pure_vi	Chuyến đi kéo dài năm ngày, chi phí vừa phải
+test-0380	pure_vi	Cô ấy làm việc ở bộ phận chăm sóc khách hàng
+test-0381	pure_vi	Buổi đào tạo nội bộ tập trung vào kỹ năng giao tiếp
+test-0382	pure_vi	Nhân viên mới được kèm cặp trong hai tuần đầu
+test-0383	pure_vi	Công ty áp dụng chấm công bằng vân tay
+test-0384	pure_vi	Tôi xin nghỉ phép để về quê dự đám cưới
+test-0385	pure_vi	Sếp giao cho tôi phụ trách một dự án nhỏ
+test-0386	pure_vi	Cuộc họp kéo dài hơn dự kiến vì còn nhiều ý kiến
+test-0387	pure_vi	Tôi phải chuẩn bị báo cáo số liệu cho buổi họp tuần sau
+test-0388	pure_vi	Đồng nghiệp mới chuyển từ chi nhánh khác đến
+test-0389	pure_vi	Cơ quan tôi tổ chức khám sức khỏe định kỳ mỗi năm
+test-0390	pure_vi	Tôi phải học thêm phần mềm mới để làm việc
+test-0391	pure_vi	Khách hàng phàn nàn về thời gian phản hồi
+test-0392	pure_vi	Bộ phận kỹ thuật đang xử lý sự cố mất điện
+test-0393	pure_vi	Tôi ghi lại các bước để lần sau khỏi quên
+test-0394	pure_vi	Một buổi làm việc thường bắt đầu từ tám giờ
+test-0395	pure_vi	Tôi thích làm việc buổi sáng vì tập trung hơn
+test-0396	pure_vi	Cuối tuần tôi thường đi siêu thị mua đồ cho cả tuần
+test-0397	pure_vi	Tôi nấu ăn đơn giản, chủ yếu là rau và trứng
+test-0398	pure_vi	Con tôi thích ăn cơm với canh rong biển
+test-0399	pure_vi	Mỗi tối tôi dành ba mươi phút đọc sách
+test-0400	pure_vi	Tôi tập thở sâu để giảm căng thẳng
+test-0401	pure_vi	Bác sĩ khuyên tôi ngủ đủ bảy tiếng mỗi đêm
+test-0402	pure_vi	Tôi bắt đầu đi bộ buổi sáng từ tháng trước
+test-0403	pure_vi	Cân nặng của tôi giảm được hai ký
+test-0404	pure_vi	Tôi hạn chế nước ngọt và đồ chiên
+test-0405	pure_vi	Buổi khám tổng quát phát hiện thiếu chất
+test-0406	pure_vi	Tôi phải uống thuốc đúng giờ theo đơn
+test-0407	pure_vi	Phòng khám mở cửa cả thứ bảy
+test-0408	pure_vi	Tôi đặt lịch qua điện thoại cho tiện
+test-0409	pure_vi	Y tá hướng dẫn tôi cách đo huyết áp tại nhà
+test-0410	pure_vi	Tôi thấy đỡ mệt sau vài ngày nghỉ ngơi
+test-0411	pure_vi	Trẻ con nên được khám mắt định kỳ
+test-0412	pure_vi	Tôi thay kính vì độ cận tăng
+test-0413	pure_vi	Bố tôi phải kiểm tra đường huyết mỗi tuần
+test-0414	pure_vi	Gia đình tôi ăn tối cùng nhau hầu như mỗi ngày
+test-0415	pure_vi	Tôi dạy con tự dọn đồ chơi sau khi chơi
+test-0416	pure_vi	Vợ chồng tôi chia nhau việc nhà
+test-0417	pure_vi	Tôi hay gọi điện cho bố mẹ vào cuối tuần
+test-0418	pure_vi	Nhà tôi nuôi một con mèo và hai con cá
+test-0419	pure_vi	Tôi thích trồng rau thơm trong chậu nhỏ
+test-0420	pure_vi	Ban công nhà tôi đủ nắng cho mấy chậu hoa
+test-0421	pure_vi	Hàng xóm nhà tôi rất thân thiện
+test-0422	pure_vi	Tôi giúp hàng xóm trông nhà khi họ đi vắng
+test-0423	pure_vi	Khu phố tổ chức dọn vệ sinh chung mỗi tháng
+test-0424	pure_vi	Tôi đăng ký tham gia tổ tự quản
+test-0425	pure_vi	Đêm khuya, tiếng xe cộ vẫn chưa dứt
+test-0426	pure_vi	Tôi thích đi bộ ở công viên cạnh hồ
+test-0427	pure_vi	Cây cối trong công viên được chăm sóc tốt
+test-0428	pure_vi	Ghế đá ven hồ thường có người ngồi đọc sách
+test-0429	pure_vi	Tôi thấy không khí ở đây dễ chịu hơn trung tâm
+test-0430	pure_vi	Cuối tuần công viên đông trẻ con chạy nhảy
+test-0431	pure_vi	Tôi mang theo bình nước khi ra ngoài
+test-0432	pure_vi	Nắng gắt nên tôi đội mũ rộng vành
+test-0433	pure_vi	Tôi bôi kem chống nắng trước khi ra đường
+test-0434	pure_vi	Da tôi dễ bắt nắng nên phải che kỹ
+test-0435	pure_vi	Mùa này hoa bằng lăng nở tím cả góc phố
+test-0436	pure_vi	Tôi chụp vài tấm ảnh gửi cho bạn
+test-0437	pure_vi	Chiều muộn, ánh nắng chiếu qua hàng cây
+test-0438	pure_vi	Tôi ngồi ở quán quen uống ly trà đá
+test-0439	pure_vi	Chủ quán nhớ tôi thích ít đường
+test-0440	pure_vi	Tôi đọc tin tức trên điện thoại mỗi sáng
+test-0441	pure_vi	Bản tin hôm nay nói về giá điện tăng
+test-0442	pure_vi	Tôi thấy lo vì chi phí sinh hoạt tăng nhanh
+test-0443	pure_vi	Tôi lập bảng chi tiêu để kiểm soát tiền
+test-0444	pure_vi	Mỗi tháng tôi để dành một khoản nhỏ
+test-0445	pure_vi	Tôi trả tiền nhà trước hạn để khỏi quên
+test-0446	pure_vi	Hóa đơn nước tháng này cao hơn tháng trước
+test-0447	pure_vi	Tôi đổi sang gói cước rẻ hơn
+test-0448	pure_vi	Ngân hàng thông báo lãi suất thay đổi
+test-0449	pure_vi	Tôi cần tư vấn về khoản vay mua nhà
+test-0450	pure_vi	Tôi chưa quen với việc họp trực tuyến vào sáng sớm
+test-0451	pure_en	{en:The} {en:team} {en:split} {en:the} {en:work} {en:into} {en:three} {en:smaller} {en:tasks}.
+test-0452	pure_en	{en:We} {en:pushed} {en:the} {en:release} {en:back} {en:by} {en:one} {en:day} {en:to} {en:fix} {en:the} {en:login} {en:issue}.
+test-0453	pure_en	{en:My} {en:manager} {en:asked} {en:for} {en:a} {en:short} {en:summary} {en:before} {en:Friday}.
+test-0454	pure_en	{en:The} {en:new} {en:dashboard} {en:shows} {en:the} {en:numbers} {en:we} {en:used} {en:to} {en:check} {en:by} {en:hand}.
+test-0455	pure_en	{en:I} {en:joined} {en:the} {en:call} {en:late} {en:and} {en:missed} {en:the} {en:first} {en:slides}.
+test-0456	pure_en	{en:The} {en:office} {en:moved} {en:to} {en:a} {en:building} {en:near} {en:the} {en:station}.
+test-0457	pure_en	{en:Our} {en:supplier} {en:changed} {en:the} {en:delivery} {en:schedule} {en:without} {en:notice}.
+test-0458	pure_en	{en:I} {en:spent} {en:the} {en:morning} {en:answering} {en:messages} {en:from} {en:customers}.
+test-0459	pure_en	{en:The} {en:budget} {en:for} {en:next} {en:quarter} {en:looks} {en:tight} {en:but} {en:workable}.
+test-0460	pure_en	{en:He} {en:wrote} {en:the} {en:minutes} {en:while} {en:we} {en:talked}.
+test-0461	pure_en	{en:The} {en:training} {en:session} {en:covered} {en:basic} {en:safety} {en:rules}.
+test-0462	pure_en	{en:I} {en:asked} {en:for} {en:two} {en:more} {en:days} {en:to} {en:finish} {en:the} {en:report}.
+test-0463	pure_en	{en:The} {en:printer} {en:ran} {en:out} {en:of} {en:paper} {en:during} {en:the} {en:meeting}.
+test-0464	pure_en	{en:She} {en:keeps} {en:the} {en:project} {en:files} {en:in} {en:a} {en:shared} {en:folder}.
+test-0465	pure_en	{en:We} {en:tested} {en:the} {en:new} {en:form} {en:with} {en:a} {en:small} {en:group} {en:first}.
+test-0466	pure_en	{en:The} {en:survey} {en:had} {en:more} {en:responses} {en:than} {en:expected}.
+test-0467	pure_en	{en:I} {en:updated} {en:the} {en:schedule} {en:after} {en:the} {en:call}.
+test-0468	pure_en	{en:The} {en:client} {en:wants} {en:the} {en:colours} {en:changed} {en:on} {en:the} {en:first} {en:page}.
+test-0469	pure_en	{en:We} {en:reviewed} {en:last} {en:month} {en:numbers} {en:together}.
+test-0470	pure_en	{en:He} {en:sent} {en:the} {en:invoice} {en:to} {en:the} {en:wrong} {en:address}.
+test-0471	pure_en	{en:The} {en:shop} {en:opens} {en:earlier} {en:during} {en:the} {en:holiday} {en:season}.
+test-0472	pure_en	{en:I} {en:took} {en:the} {en:morning} {en:train} {en:and} {en:worked} {en:on} {en:the} {en:way}.
+test-0473	pure_en	{en:My} {en:colleague} {en:is} {en:on} {en:leave} {en:until} {en:Thursday}.
+test-0474	pure_en	{en:We} {en:met} {en:at} {en:a} {en:cafe} {en:near} {en:the} {en:office} {en:to} {en:plan} {en:the} {en:week}.
+test-0475	pure_en	{en:The} {en:laptop} {en:needs} {en:a} {en:new} {en:battery} {en:before} {en:the} {en:trip}.
+test-0476	pure_en	{en:I} {en:saved} {en:the} {en:notes} {en:in} {en:two} {en:places} {en:to} {en:be} {en:safe}.
+test-0477	pure_en	{en:The} {en:workshop} {en:was} {en:full} {en:so} {en:I} {en:joined} {en:the} {en:next} {en:one}.
+test-0478	pure_en	{en:She} {en:asked} {en:me} {en:to} {en:check} {en:the} {en:figures} {en:twice}.
+test-0479	pure_en	{en:The} {en:report} {en:needs} {en:a} {en:clearer} {en:summary} {en:at} {en:the} {en:top}.
+test-0480	pure_en	{en:We} {en:agreed} {en:to} {en:test} {en:the} {en:idea} {en:for} {en:one} {en:month}.
+test-0481	pure_en	{en:The} {en:meeting} {en:room} {en:was} {en:booked} {en:by} {en:another} {en:team}.
+test-0482	pure_en	{en:I} {en:forgot} {en:the} {en:password} {en:and} {en:had} {en:to} {en:reset} {en:it}.
+test-0483	pure_en	{en:The} {en:delivery} {en:arrived} {en:a} {en:day} {en:earlier} {en:than} {en:promised}.
+test-0484	pure_en	{en:We} {en:walked} {en:to} {en:the} {en:station} {en:rather} {en:than} {en:calling} {en:a} {en:taxi}.
+test-0485	pure_en	{en:The} {en:hotel} {en:gave} {en:us} {en:a} {en:room} {en:with} {en:a} {en:view} {en:of} {en:the} {en:river}.
+test-0486	pure_en	{en:I} {en:booked} {en:the} {en:tickets} {en:two} {en:weeks} {en:in} {en:advance}.
+test-0487	pure_en	{en:The} {en:flight} {en:was} {en:delayed} {en:because} {en:of} {en:fog}.
+test-0488	pure_en	{en:We} {en:ate} {en:at} {en:a} {en:small} {en:place} {en:near} {en:the} {en:harbour}.
+test-0489	pure_en	{en:The} {en:guide} {en:spoke} {en:slowly} {en:so} {en:everyone} {en:could} {en:follow}.
+test-0490	pure_en	{en:I} {en:bought} {en:a} {en:map} {en:at} {en:the} {en:bookshop} {en:on} {en:the} {en:corner}.
+test-0491	pure_en	{en:The} {en:beach} {en:was} {en:quiet} {en:in} {en:the} {en:early} {en:morning}.
+test-0492	pure_en	{en:We} {en:rented} {en:bikes} {en:and} {en:rode} {en:along} {en:the} {en:coast}.
+test-0493	pure_en	{en:The} {en:museum} {en:was} {en:smaller} {en:than} {en:I} {en:expected}.
+test-0494	pure_en	{en:I} {en:took} {en:photos} {en:of} {en:the} {en:old} {en:streets}.
+test-0495	pure_en	{en:The} {en:cafe} {en:upstairs} {en:had} {en:a} {en:good} {en:view} {en:of} {en:the} {en:square}.
+test-0496	pure_en	{en:We} {en:stayed} {en:two} {en:nights} {en:and} {en:left} {en:on} {en:Sunday}.
+test-0497	pure_en	{en:The} {en:train} {en:ride} {en:took} {en:almost} {en:four} {en:hours}.
+test-0498	pure_en	{en:I} {en:packed} {en:light} {en:and} {en:brought} {en:only} {en:one} {en:bag}.
+test-0499	pure_en	{en:The} {en:weather} {en:changed} {en:quickly} {en:in} {en:the} {en:mountains}.
+test-0500	pure_en	{en:We} {en:stopped} {en:at} {en:a} {en:village} {en:to} {en:buy} {en:fruit}.
+test-0501	pure_en	{en:The} {en:path} {en:was} {en:steep} {en:but} {en:the} {en:view} {en:was} {en:worth} {en:it}.
+test-0502	pure_en	{en:I} {en:forgot} {en:my} {en:charger} {en:at} {en:the} {en:hotel}.
+test-0503	pure_en	{en:The} {en:local} {en:market} {en:opens} {en:before} {en:sunrise}.
+test-0504	pure_en	{en:We} {en:tried} {en:the} {en:noodle} {en:soup} {en:everyone} {en:recommended}.
+test-0505	pure_en	{en:I} {en:learned} {en:a} {en:few} {en:words} {en:of} {en:the} {en:local} {en:language}.
+test-0506	pure_en	{en:The} {en:streets} {en:were} {en:busy} {en:after} {en:the} {en:rain}.
+test-0507	pure_en	{en:We} {en:took} {en:the} {en:ferry} {en:across} {en:the} {en:river}.
+test-0508	pure_en	{en:The} {en:park} {en:is} {en:a} {en:good} {en:place} {en:to} {en:sit} {en:and} {en:read}.
+test-0509	pure_en	{en:The} {en:city} {en:feels} {en:quieter} {en:on} {en:Sunday} {en:mornings}.
+test-0510	pure_en	{en:I} {en:walk} {en:to} {en:the} {en:market} {en:instead} {en:of} {en:driving}.
+test-0511	pure_en	{en:The} {en:bus} {en:is} {en:cheaper} {en:than} {en:a} {en:taxi} {en:at} {en:this} {en:hour}.
+test-0512	pure_en	{en:The} {en:library} {en:keeps} {en:a} {en:quiet} {en:room} {en:upstairs}.
+test-0513	pure_en	{en:I} {en:borrowed} {en:two} {en:books} {en:about} {en:gardening}.
+test-0514	pure_en	{en:The} {en:garden} {en:needs} {en:water} {en:after} {en:this} {en:hot} {en:week}.
+test-0515	pure_en	{en:My} {en:sister} {en:grows} {en:herbs} {en:in} {en:small} {en:pots}.
+test-0516	pure_en	{en:We} {en:share} {en:vegetables} {en:with} {en:the} {en:neighbours}.
+test-0517	pure_en	{en:The} {en:cat} {en:sleeps} {en:in} {en:the} {en:shade} {en:all} {en:afternoon}.
+test-0518	pure_en	{en:I} {en:fixed} {en:the} {en:shelf} {en:with} {en:a} {en:screwdriver} {en:and} {en:two} {en:screws}.
+test-0519	pure_en	{en:The} {en:kitchen} {en:tap} {en:still} {en:drips} {en:a} {en:little}.
+test-0520	pure_en	{en:We} {en:painted} {en:the} {en:hallway} {en:a} {en:lighter} {en:colour}.
+test-0521	pure_en	{en:The} {en:old} {en:chair} {en:needs} {en:new} {en:covers}.
+test-0522	pure_en	{en:I} {en:cleaned} {en:the} {en:windows} {en:before} {en:the} {en:guests} {en:arrived}.
+test-0523	pure_en	{en:The} {en:soup} {en:tasted} {en:better} {en:the} {en:next} {en:day}.
+test-0524	pure_en	{en:We} {en:baked} {en:bread} {en:on} {en:Sunday} {en:morning}.
+test-0525	pure_en	{en:I} {en:burned} {en:the} {en:first} {en:batch} {en:and} {en:started} {en:again}.
+test-0526	pure_en	{en:The} {en:recipe} {en:needs} {en:less} {en:sugar} {en:than} {en:it} {en:says}.
+test-0527	pure_en	{en:We} {en:ate} {en:outside} {en:because} {en:the} {en:evening} {en:was} {en:warm}.
+test-0528	pure_en	{en:The} {en:children} {en:played} {en:until} {en:it} {en:got} {en:dark}.
+test-0529	pure_en	{en:I} {en:read} {en:for} {en:an} {en:hour} {en:before} {en:sleeping}.
+test-0530	pure_en	{en:The} {en:alarm} {en:went} {en:off} {en:early} {en:again}.
+test-0531	pure_en	{en:I} {en:forgot} {en:to} {en:charge} {en:my} {en:phone} {en:overnight}.
+test-0532	pure_en	{en:The} {en:meeting} {en:starts} {en:at} {en:nine} {en:sharp}.
+test-0533	pure_en	{en:I} {en:need} {en:to} {en:send} {en:the} {en:file} {en:before} {en:noon}.
+test-0534	pure_en	{en:She} {en:called} {en:to} {en:confirm} {en:the} {en:time}.
+test-0535	pure_en	{en:The} {en:train} {en:leaves} {en:from} {en:platform} {en:two}.
+test-0536	pure_en	{en:I} {en:will} {en:meet} {en:you} {en:at} {en:the} {en:entrance}.
+test-0537	pure_en	{en:The} {en:shop} {en:closes} {en:early} {en:on} {en:weekends}.
+test-0538	pure_en	{en:I} {en:left} {en:the} {en:file} {en:on} {en:the} {en:desk} {en:by} {en:the} {en:window}.
+test-0539	pure_en	{en:We} {en:talked} {en:for} {en:an} {en:hour} {en:about} {en:the} {en:new} {en:plan}.
+test-0540	pure_en	{en:The} {en:kettle} {en:is} {en:on} {en:and} {en:the} {en:cups} {en:are} {en:ready}.
+test-0541	ambiguous	Bé cười hí hửng khi thấy mẹ về
+test-0542	ambiguous	{en:Her} {en:brother} {en:works} {en:in} {en:the} {en:same} {en:building}
+test-0543	ambiguous	Kỳ thi tuyển chọn thí sinh diễn ra vào tháng sau
+test-0544	ambiguous	{en:This} {en:year} {en:was} {en:warmer} {en:than} {en:the} {en:last} {en:one}
+test-0545	ambiguous	Á, trời mưa to quá rồi
+test-0546	ambiguous	{en:She} {en:works} {en:as} {en:a} {en:nurse} {en:in} {en:the} {en:city}
+test-0547	ambiguous	Tiếng í ới ngoài chợ làm tôi tỉnh ngủ
+test-0548	ambiguous	{en:He} {en:is} {en:waiting} {en:at} {en:the} {en:gate}
+test-0549	ambiguous	Cả bản làng cùng dựng lại cây cầu
+test-0550	ambiguous	{en:The} {en:car} {en:needs} {en:new} {en:tyres} {en:before} {en:the} {en:trip}
+test-0551	ambiguous	Bả ngồi bán nước ở đầu hẻm
+test-0552	ambiguous	{en:We} {en:sat} {en:at} {en:the} {en:bar} {en:until} {en:ten}
+test-0553	ambiguous	Mã bưu chính ghi trên bì thư
+test-0554	ambiguous	{en:The} {en:max} {en:speed} {en:here} {en:is} {en:fifty}
+test-0555	ambiguous	Bõ công tôi xếp hàng từ sáu giờ
+test-0556	ambiguous	{en:Open} {en:the} {en:box} {en:carefully} {en:please}
+test-0557	ambiguous	Bên trái là cửa hàng, bên phải là hiệu thuốc
+test-0558	ambiguous	{en:We} {en:have} {en:been} {en:friends} {en:for} {en:years}
+test-0559	ambiguous	Môn hóa học có buổi thí nghiệm vào thứ ba
+test-0560	ambiguous	{en:The} {en:moon} {en:rose} {en:over} {en:the} {en:hills}
+test-0561	ambiguous	Ngoài sân có tiếng sôn sôn khiến bà khó ngủ
+test-0562	ambiguous	{en:The} {en:doctor} {en:will} {en:see} {en:you} {en:soon}
+test-0563	ambiguous	Quán ăn đêm rôm rả tiếng nói cười
+test-0564	ambiguous	{en:My} {en:room} {en:is} {en:next} {en:to} {en:the} {en:stairs}
+test-0565	ambiguous	Chị sê chiếc bàn ra cho rộng chỗ
+test-0566	ambiguous	{en:I} {en:see} {en:a} {en:light} {en:in} {en:the} {en:garden}
+test-0567	ambiguous	Mẹ nấu một tô canh to cho cả nhà
+test-0568	ambiguous	{en:The} {en:tea} {en:is} {en:too} {en:weak} {en:for} {en:me}
+test-0569	ambiguous	Bà hơ ấm đôi bàn tay bên bếp
+test-0570	ambiguous	{en:How} {en:often} {en:do} {en:you} {en:visit} {en:your} {en:parents}
+test-0571	ambiguous	Chiếc áo bị tét ở đường may
+test-0572	ambiguous	{en:This} {en:test} {en:checks} {en:the} {en:new} {en:login} {en:flow}
+test-0573	ambiguous	Anh gá tạm chiếc xe vào cột
+test-0574	ambiguous	{en:We} {en:pay} {en:for} {en:gas} {en:by} {en:card}
+test-0575	ambiguous	Bò mẹ đang cho bê bú
+test-0576	ambiguous	{en:The} {en:bus} {en:stops} {en:here} {en:every} {en:hour}
+test-0577	ambiguous	Tập thể dục buổi sáng giúp tôi tỉnh táo
+test-0578	ambiguous	{en:There} {en:is} {en:a} {en:cat} {en:on} {en:the} {en:roof}
+test-0579	ambiguous	Thế là cả nhóm quyết định đi bộ
+test-0580	ambiguous	{en:These} {en:photos} {en:were} {en:taken} {en:last} {en:spring}
+test-0581	ambiguous	Tôi xin cảm ơn cô giáo cũ
+test-0582	ambiguous	{en:She} {en:built} {en:her} {en:own} {en:studio}
+test-0583	ambiguous	Tên trong hộ chiếu viết bằng chữ in
+test-0584	ambiguous	{en:The} {en:teen} {en:club} {en:meets} {en:on} {en:Fridays}
+test-0585	ambiguous	Ít người biết đến con đường này
+test-0586	ambiguous	{en:The} {en:dog} {en:wagged} {en:its} {en:tail}
+test-0587	ambiguous	Ông cụ từng là sĩ quan không quân
+test-0588	ambiguous	{en:The} {en:company} {en:invited} {en:the} {en:queen}
+test-0589	ambiguous	Bản dịch này cần chỉnh lại câu đầu
+test-0590	ambiguous	{en:Check} {en:the} {en:version} {en:before} {en:you} {en:update}
+test-0591	ambiguous	Vẻ mặt cô ấy có vẻ mệt
+test-0592	ambiguous	{en:He} {en:thus} {en:learned} {en:to} {en:swim}
+test-0593	ambiguous	Cám gà được rải đều trong sân
+test-0594	ambiguous	{en:Read} {en:the} {en:char} {en:from} {en:the} {en:file}
+test-0595	ambiguous	Mũ và áo khoác treo ở cửa
+test-0596	ambiguous	{en:Bring} {en:your} {en:hats} {en:and} {en:coats}
+test-0597	ambiguous	Dòng sông có nhiều đập chắn nước
+test-0598	ambiguous	{en:Six} {en:teams} {en:joined} {en:the} {en:league}
+test-0599	ambiguous	Con bò đi chậm qua con đường đất
+test-0600	ambiguous	{en:The} {en:barn} {en:door} {en:was} {en:open}

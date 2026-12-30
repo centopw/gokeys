@@ -1,0 +1,349 @@
+//! The decision, as a caller sees it: the named words in both senses, the three
+//! kinds of teencode, flips, capitals, and input that should never panic.
+
+use gokeys_smart::{Choice, Context, Decision, Smart, Typed};
+
+fn word(keys: &str, composed: &str) -> Typed {
+    Typed {
+        keys: keys.to_string(),
+        composed: composed.to_string(),
+    }
+}
+
+/// Three decided words of an English sentence.
+fn english_context() -> Context {
+    let mut context = Context::new();
+    for keys in ["the", "team", "will"] {
+        context.record(
+            keys,
+            Decision {
+                choice: Choice::AsTyped,
+                sure: 1.0,
+            },
+        );
+    }
+    context
+}
+
+/// Three decided words of a Vietnamese sentence.
+fn vietnamese_context() -> Context {
+    let mut context = Context::new();
+    for keys in ["anh", "em", "noi"] {
+        context.record(
+            keys,
+            Decision {
+                choice: Choice::Vietnamese,
+                sure: 1.0,
+            },
+        );
+    }
+    context
+}
+
+fn chosen(smart: &Smart, keys: &str, composed: &str, context: &Context) -> String {
+    let decision = smart.decide(&word(keys, composed), context);
+    match decision.choice {
+        Choice::Vietnamese => composed.to_string(),
+        Choice::AsTyped => keys.to_string(),
+    }
+}
+
+#[test]
+fn a_words_telex_keys_come_back_as_the_word() {
+    let smart = Smart::new();
+    for (keys, composed) in [
+        ("tieengs", "tiếng"),
+        ("nguwowif", "người"),
+        ("khoong", "không"),
+        ("rooif", "rồi"),
+        ("ddi", "đi"),
+        ("Em", "Em"),
+        ("chuyeenj", "chuyện"),
+        ("moojt", "một"),
+    ] {
+        assert_eq!(
+            smart.decide(&word(keys, composed), &Context::new()).choice,
+            Choice::Vietnamese,
+            "{keys} should stay {composed}"
+        );
+    }
+}
+
+#[test]
+fn the_named_pairs_take_the_sentence_they_are_in() {
+    let smart = Smart::new();
+    let english = english_context();
+    let vietnamese = vietnamese_context();
+    for (keys, composed) in [
+        ("test", "tét"),
+        ("car", "cả"),
+        ("of", "ò"),
+        ("is", "í"),
+        ("his", "hí"),
+        ("was", "ứa"),
+        ("bus", "bú"),
+        ("box", "bõ"),
+        ("her", "hẻ"),
+        ("room", "rôm"),
+        ("has", "há"),
+        ("keeps", "kếp"),
+    ] {
+        assert_eq!(
+            smart.decide(&word(keys, composed), &english).choice,
+            Choice::AsTyped,
+            "{keys} in an English sentence"
+        );
+        assert_eq!(
+            smart.decide(&word(keys, composed), &vietnamese).choice,
+            Choice::Vietnamese,
+            "{keys} in a Vietnamese sentence"
+        );
+    }
+}
+
+#[test]
+fn a_double_letter_that_no_syllable_has_never_turns() {
+    let smart = Smart::new();
+    // The brief's `error`: `rr` is not Vietnamese, so no reading of the keys is
+    // Vietnamese and the word stays as typed in every sentence.
+    for context in [Context::new(), english_context(), vietnamese_context()] {
+        assert_eq!(
+            smart.decide(&word("error", "ẻor"), &context).choice,
+            Choice::AsTyped
+        );
+    }
+}
+
+#[test]
+fn english_that_no_syllable_can_spell_stays() {
+    let smart = Smart::new();
+    for (keys, composed) in [
+        ("check", "check"),
+        ("PR", "PR"),
+        ("lint", "lint"),
+        ("graphql", "graphql"),
+        ("fix", "fix"),
+    ] {
+        assert_eq!(
+            smart.decide(&word(keys, composed), &Context::new()).choice,
+            Choice::AsTyped,
+            "{keys}"
+        );
+    }
+}
+
+#[test]
+fn teencode_keeps_the_shape_it_was_typed_in() {
+    let smart = Smart::new();
+    // Literal teencode: no marks, nothing to convert, in any sentence.
+    for (keys, composed) in [("ko", "ko"), ("dc", "dc"), ("ntn", "ntn"), ("vcl", "vcl")] {
+        for context in [Context::new(), english_context(), vietnamese_context()] {
+            assert_eq!(chosen(&smart, keys, composed, &context), keys);
+        }
+    }
+    // Accented and stretched teencode: the marks and the repetition are the
+    // point, so the reading they form has to survive in a Vietnamese sentence.
+    for (keys, composed) in [
+        ("bits", "bít"),
+        ("zaajy", "zậy"),
+        ("khoog", "khôg"),
+        ("royf", "ròy"),
+        ("ddejpppp", "đẹpppp"),
+        ("quaaaas", "quáaaa"),
+    ] {
+        for context in [Context::new(), vietnamese_context()] {
+            assert_eq!(
+                chosen(&smart, keys, composed, &context),
+                composed,
+                "{keys} -> {composed}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_sentence_of_english_can_still_claim_an_english_word() {
+    let smart = Smart::new();
+    // `bits` is an English word and the sentence is English, so it is taken as
+    // typed; the teencode pull only weighs in when the sentence does not say
+    // English. This is the trade the brief asks for: chat spelling wins inside
+    // Vietnamese, not against a word the sentence makes plain.
+    assert_eq!(
+        smart
+            .decide(&word("bits", "bít"), &english_context())
+            .choice,
+        Choice::AsTyped
+    );
+    assert_eq!(
+        smart
+            .decide(&word("bits", "bít"), &vietnamese_context())
+            .choice,
+        Choice::Vietnamese
+    );
+}
+
+#[test]
+fn a_flip_is_remembered_and_forgotten() {
+    let smart = &mut Smart::new();
+    let word = word("test", "tét");
+    assert_eq!(smart.decide(&word, &Context::new()).choice, Choice::AsTyped);
+
+    smart.learn("test", Choice::Vietnamese);
+    assert_eq!(
+        smart.decide(&word, &Context::new()).choice,
+        Choice::Vietnamese
+    );
+    // The flip outranks the sentence, or it could not fix a wrong guess.
+    assert_eq!(
+        smart.decide(&word, &english_context()).choice,
+        Choice::Vietnamese
+    );
+
+    smart.forget("test");
+    assert_eq!(smart.decide(&word, &Context::new()).choice, Choice::AsTyped);
+    assert_eq!(smart.flips().count(), 0);
+}
+
+#[test]
+fn a_flip_is_case_insensitive() {
+    let smart = &mut Smart::new();
+    smart.learn("Test", Choice::AsTyped);
+    assert_eq!(
+        smart
+            .decide(&word("test", "tét"), &vietnamese_context())
+            .choice,
+        Choice::AsTyped
+    );
+    assert_eq!(smart.flips().count(), 1);
+}
+
+#[test]
+fn capitals_do_not_change_the_reading() {
+    let smart = Smart::new();
+    assert_eq!(
+        smart.decide(&word("Car", "Cả"), &Context::new()).choice,
+        Choice::Vietnamese
+    );
+    assert_eq!(
+        smart.decide(&word("CAR", "CẢ"), &Context::new()).choice,
+        Choice::Vietnamese
+    );
+    assert_eq!(
+        smart
+            .decide(&word("Test", "Tét"), &english_context())
+            .choice,
+        Choice::AsTyped
+    );
+    assert_eq!(
+        smart
+            .decide(&word("Tiếng", "Tiếng"), &Context::new())
+            .choice,
+        Choice::Vietnamese
+    );
+}
+
+#[test]
+fn the_empty_word_and_very_long_words_are_handled() {
+    let smart = Smart::new();
+    assert_eq!(
+        smart.decide(&word("", ""), &Context::new()).choice,
+        Choice::AsTyped
+    );
+    let long_ascii = "a".repeat(4096);
+    let long_marks = "tieengs".repeat(512);
+    let long_mixed = "đẹp".repeat(1024);
+    for keys in [&long_ascii, &long_marks, &long_mixed] {
+        let decision = smart.decide(&word(keys, keys), &Context::new());
+        assert!(matches!(
+            decision.choice,
+            Choice::Vietnamese | Choice::AsTyped
+        ));
+        assert!((0.0..=1.0).contains(&decision.sure));
+    }
+}
+
+#[test]
+fn random_input_never_panics() {
+    let smart = Smart::new();
+    // A tiny deterministic generator, so a failure is reproducible.
+    let alphabet: Vec<char> = "abcdeghiklmnopqrstuvxyzáàảãạăâđêôơưýỳỷỹỵfjwzs'0123456789-_"
+        .chars()
+        .collect();
+    let mut state: u64 = 0x5eed_1234_abcd_0001;
+    let mut next = || {
+        state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (state >> 33) as usize
+    };
+    let mut context = Context::new();
+    for _ in 0..20_000 {
+        let chars = next() % 12;
+        let keys: String = (0..chars)
+            .map(|_| alphabet[next() % alphabet.len()])
+            .collect();
+        let composed: String = (0..chars)
+            .map(|_| alphabet[next() % alphabet.len()])
+            .collect();
+        let decision = smart.decide(&word(&keys, &composed), &context);
+        assert!(
+            (0.0..=1.0).contains(&decision.sure),
+            "{keys:?} {composed:?}"
+        );
+        context.record(&keys, decision);
+    }
+}
+
+#[test]
+fn the_context_forgets_and_reports() {
+    let mut context = Context::new();
+    assert_eq!(context.lean(), 0.0);
+    assert_eq!(context.last(), None);
+
+    for keys in ["anh", "em"] {
+        context.record(
+            keys,
+            Decision {
+                choice: Choice::Vietnamese,
+                sure: 1.0,
+            },
+        );
+    }
+    assert_eq!(context.last(), Some("em"));
+    assert!(context.lean() < 0.0);
+
+    context.record(
+        "the",
+        Decision {
+            choice: Choice::AsTyped,
+            sure: 1.0,
+        },
+    );
+    assert_eq!(context.last(), Some("the"));
+
+    context.clear();
+    assert_eq!(context.lean(), 0.0);
+    assert_eq!(context.last(), None);
+}
+
+#[test]
+fn the_tables_are_the_published_ones() {
+    let smart = Smart::new();
+    assert!(smart.english_forms() > 48_000);
+    assert!(smart.vietnamese_forms() > 7_000);
+    assert!(smart.teencode_forms() > 400);
+    assert!(smart.english_freq("test").is_some());
+    assert!(smart.english_freq("Test").is_some());
+    assert!(smart.vietnamese_freq("cả").is_some());
+    assert!(smart.is_teencode("ko"));
+    assert!(smart.is_teencode("zậy"));
+    assert!(!smart.is_teencode("tieengs"));
+}
+
+#[test]
+fn the_same_word_gives_the_same_answer_twice() {
+    let smart = Smart::new();
+    let first = smart.decide(&word("car", "cả"), &Context::new());
+    let second = smart.decide(&word("car", "cả"), &Context::new());
+    assert_eq!(first, second);
+}

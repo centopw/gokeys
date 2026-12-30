@@ -1,4 +1,4 @@
-# VieKeys research and design record
+# goKeys research and design record
 
 Everything a contributor needs to know about *why* the code looks the way it
 does. These files are the pre-implementation research on the OpenKey 2.0.5
@@ -18,7 +18,7 @@ that tree, not to this repository.
 
 | file | what it is |
 |---|---|
-| [`harness/golden.json`](harness/golden.json) | 503 golden vectors: key sequence + config in, output bytes out. The single source of truth for engine behaviour, replayed by `crates/viekeys-core/tests/golden.rs` |
+| [`harness/golden.json`](harness/golden.json) | 503 golden vectors: key sequence + config in, output bytes out. The single source of truth for engine behaviour, replayed by `crates/gokeys-core/tests/golden.rs` |
 | [`harness/run.sh`](harness/run.sh) | builds the legacy C++ engine headless and verifies or regenerates the vectors |
 | [`harness/shim.cpp`](harness/shim.cpp) | the three app-layer globals the engine needs (`vAllowConsonantZFWJ`, `vAutoCapsMacro`, `vCheckSpelling`) |
 | [`harness/driver.cpp`](harness/driver.cpp) | the driver: key-token grammar, the host mirror of `vKeyHandleEvent`, hex output |
@@ -28,18 +28,18 @@ and is **not** part of this repository: the script is the recorded recipe for
 producing the oracle, and `golden.json` is the oracle. Do not hand-edit
 `golden.json`; regenerate it from the C++ source or leave it alone.
 
-## `viekey/ui/` — the settings window design
+## `gokeys/ui/` — the settings window design
 
-The UI artefacts keep their source paths (`docs/viekey/ui/…` in the legacy tree
+The UI artefacts keep their source paths (`docs/gokeys/ui/…` in the legacy tree
 this project came from), which is why they sit one level down from the research
 files rather than beside them.
 
 | file | what it is |
 |---|---|
-| [`viekey/ui/design.html`](viekey/ui/design.html) | **the shipped shell**: window chrome plus the Tổng quan leaf and the Gõ group. Byte-identical to `apps/settings/ui/index.html`; `apps/settings` has a test that fails if the two ever diverge |
-| [`viekey/ui/option-b.html`](viekey/ui/option-b.html) | the first direction-B render; `04-ui-options.md` names it, and it is kept for the reasoning behind the tokens |
-| [`viekey/ui/pages/`](viekey/ui/pages/) | the finished page mocks: `tong-quan`, `ung-dung`, `go-tat`, `phim-tat`, `chuyen-ma`, `quyen-truy-cap`, with `NOTES.md` on how they were built |
-| [`viekey/ui/shots/`](viekey/ui/shots/) | shell renders at 1440×900 and 1280×800, plus `shots/pages/` with both sizes of every page mock |
+| [`gokeys/ui/design.html`](gokeys/ui/design.html) | **the shipped shell**: window chrome plus the Tổng quan leaf and the Gõ group. Byte-identical to `apps/settings/ui/index.html`; `apps/settings` has a test that fails if the two ever diverge |
+| [`gokeys/ui/option-b.html`](gokeys/ui/option-b.html) | the first direction-B render; `04-ui-options.md` names it, and it is kept for the reasoning behind the tokens |
+| [`gokeys/ui/pages/`](gokeys/ui/pages/) | the finished page mocks: `tong-quan`, `ung-dung`, `go-tat`, `phim-tat`, `chuyen-ma`, `quyen-truy-cap`, with `NOTES.md` on how they were built |
+| [`gokeys/ui/shots/`](gokeys/ui/shots/) | shell renders at 1440×900 and 1280×800, plus `shots/pages/` with both sizes of every page mock |
 
 `design.html` and the shell shots are the shipped artefacts and a test keeps them
 honest. The page mocks and their shots are a **snapshot**: they are produced on

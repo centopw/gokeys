@@ -1,0 +1,12 @@
+[package]
+name = "gokeys-platform"
+description = "Platform traits: transport, permission state and the events the daemon sends to the UI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+gokeys-core = { workspace = true }
+serde = { workspace = true }

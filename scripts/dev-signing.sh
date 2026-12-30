@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Create (once) a self-signed code-signing identity for VieKeys builds.
+# Create (once) a self-signed code-signing identity for goKeys builds.
 #
 # Why: macOS binds a TCC grant (Accessibility, Input Monitoring) to the code
 # signature. An ad-hoc signature is the hash of the binary, so every rebuild is
@@ -31,7 +31,7 @@ fi
 
 openssl req -x509 -newkey rsa:2048 -nodes \
   -keyout "$WORK/key.pem" -out "$WORK/cert.pem" -days 3650 \
-  -subj "/CN=${IDENTITY}/O=VieKeys/C=VN" \
+  -subj "/CN=${IDENTITY}/O=goKeys/C=VN" \
   -addext "keyUsage=critical,digitalSignature" \
   -addext "extendedKeyUsage=critical,codeSigning" >/dev/null 2>&1
 
@@ -39,12 +39,12 @@ openssl req -x509 -newkey rsa:2048 -nodes \
 # SHA-256 MAC): the import fails with "MAC verification failed". The legacy
 # ciphers are the ones Keychain accepts.
 openssl pkcs12 -export -legacy -inkey "$WORK/key.pem" -in "$WORK/cert.pem" \
-  -out "$WORK/identity.p12" -passout pass:viekeys -name "$IDENTITY" >/dev/null 2>&1 \
+  -out "$WORK/identity.p12" -passout pass:gokeys -name "$IDENTITY" >/dev/null 2>&1 \
   || openssl pkcs12 -export -inkey "$WORK/key.pem" -in "$WORK/cert.pem" \
      -certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -macalg sha1 \
-     -out "$WORK/identity.p12" -passout pass:viekeys -name "$IDENTITY" >/dev/null 2>&1
+     -out "$WORK/identity.p12" -passout pass:gokeys -name "$IDENTITY" >/dev/null 2>&1
 
-security import "$WORK/identity.p12" -k "$KEYCHAIN" -P viekeys \
+security import "$WORK/identity.p12" -k "$KEYCHAIN" -P gokeys \
   -T /usr/bin/codesign -T /usr/bin/security >/dev/null
 
 # The trust setting is deliberately skipped: it needs an administrator prompt
@@ -58,7 +58,7 @@ security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "" "$KEYCH
 
 if security find-certificate -c "$IDENTITY" >/dev/null 2>&1; then
   echo "identity ready: $IDENTITY"
-  echo "rebuilds now keep their permissions (scripts/install-ui-macos.sh picks it up)"
+  echo "rebuilds now keep their permissions (scripts/install-macos.sh picks it up)"
 else
   echo "identity missing after import" >&2
   exit 1

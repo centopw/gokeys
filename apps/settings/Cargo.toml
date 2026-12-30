@@ -1,6 +1,6 @@
 [package]
-name = "viekeys-settings"
-description = "VieKeys settings and conversion window (Tauri v2 shell)."
+name = "gokeys-settings"
+description = "goKeys settings and conversion window (Tauri v2 shell)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -16,35 +16,45 @@ default = []
 tauri-app = [
     "dep:tauri",
     "dep:tauri-build",
-    "dep:objc2-app-kit",
-    "dep:objc2-foundation",
 ]
 
 [dependencies]
-viekeys-core = { workspace = true }
-viekeys-daemon = { workspace = true }
-viekeys-platform = { workspace = true }
+gokeys-core = { workspace = true }
+gokeys-daemon = { workspace = true }
+gokeys-platform = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-# `wry` is the platform webview; `tray-icon` is the menu-bar item, which is where
-# the product lives (`README.md`, "Requirement: menu bar, not dock").
+# `wry` is the platform webview, and only that: the status item belongs to the
+# daemon, so this crate does not enable `tray-icon` (`src/app/mod.rs`).
 tauri = { version = "2", optional = true, default-features = false, features = [
     "wry",
-    "tray-icon",
 ] }
 
-# Activating the app is the one thing Tauri does not do for a menu-bar app:
+# Activating the app is the one thing Tauri does not do for an accessory app:
 # `AppHandle::show` only unhides, so a window opened by a process that was never
 # activated (a terminal launch, a helper script) stays behind whatever is in
 # front. These two crates are already in the tree through `wry`/`tao`.
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = [
+# Not behind `tauri-app`: an app's name comes from LaunchServices, and the
+# window, the panel and their tests all need it whether or not the webview is
+# built.
+objc2-app-kit = { version = "0.3", default-features = false, features = [
     "std",
     "NSApplication",
+    "NSScreen",
+    "NSWorkspace",
+    "NSRunningApplication",
+    "libc",
 ] }
-objc2-foundation = { version = "0.3", optional = true, default-features = false, features = [
+objc2-foundation = { version = "0.3", default-features = false, features = [
     "std",
+    "NSGeometry",
+    "NSString",
+    "NSURL",
 ] }
+# The panel's connection check asks the kernel, through the same libc that
+# `objc2-app-kit` already pulls in for `pid_t`.
+libc = "0.2"
 
 [build-dependencies]
 # `codegen` generates the app context in the build script, which is the only way

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "VieKeys",
+  "productName": "goKeys",
   "version": "0.1.0",
-  "identifier": "com.centopw.viekeys.settings",
+  "identifier": "com.centopw.gokeys",
   "build": {
     "frontendDist": "ui"
   },
@@ -10,16 +10,22 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "label": "settings",
+        "label": "panel",
+        "url": "panel.html",
         "title": "",
-        "width": 980,
-        "height": 720,
-        "minWidth": 760,
-        "minHeight": 560,
-        "resizable": true,
-        "visible": true,
-        "titleBarStyle": "Overlay",
-        "hiddenTitle": true
+        "width": 348,
+        "height": 360,
+        "minWidth": 348,
+        "maxWidth": 348,
+        "visible": false,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "acceptFirstMouse": true,
+        "focus": true
       }
     ],
     "security": {
@@ -31,9 +37,10 @@
     "targets": "all",
     "category": "Utility",
     "icon": [
-      "icons/icon.png"
+      "icons/icon.png",
+      "icons/icon.icns"
     ],
     "shortDescription": "Vietnamese input method settings",
-    "longDescription": "VieKeys settings: input method, encoding, macros, per-app exclusions and the live conversion trace."
+    "longDescription": "goKeys settings: input method, encoding, macros, per-app exclusions and the live conversion trace."
   }
 }

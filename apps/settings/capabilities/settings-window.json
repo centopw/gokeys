@@ -1,0 +1,20 @@
+{
+  "identifier": "settings-window",
+  "description": "The two windows: the setup window and the menu-bar panel. Their own commands need no permission, but the core calls the front ends make (live updates, show, hide, size) do.",
+  "windows": ["settings", "panel"],
+  "permissions": [
+    "core:default",
+    "core:event:default",
+    "core:event:allow-listen",
+    "core:window:allow-hide",
+    "core:window:allow-show",
+    "core:window:allow-unminimize",
+    "core:window:allow-set-focus",
+    "core:window:allow-set-size",
+    "core:window:allow-set-position",
+    "core:window:allow-is-visible",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize"
+  ]
+}

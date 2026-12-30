@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="vi"><meta charset="utf-8"><title>goKeys controls</title>
+<script>const theme = new URLSearchParams(location.search).get("t"); if (theme) document.documentElement.dataset.t = theme;</script>
+<link rel="stylesheet" href="reset.css"><link rel="stylesheet" href="look.css"><link rel="stylesheet" href="controls.css">
+<style>
+body{font:400 var(--f)/30px BVP,system-ui;background:var(--bg);color:var(--ink)}
+main{padding:24px 32px;max-width:760px}
+h1{font-size:var(--f-lead);line-height:46px;font-weight:500;letter-spacing:-.02em;padding-bottom:14px}
+.pick{position:relative;color:var(--on);font-weight:500;white-space:nowrap;border-bottom:1px solid var(--on);transition:background-color var(--fast) var(--ease)}h1 .pick{font-weight:600;border-width:2px}
+.pick::after{content:"";display:inline-block;width:.3em;height:.3em;margin:0 .1em .16em .28em;border:solid;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}h1 .pick::after{border-width:0 2px 2px 0}
+.pick:hover,.pick[aria-expanded=true]{background:var(--soft)}button.pick{line-height:24px}
+.row{display:grid;grid-template-columns:var(--col) minmax(0,1fr);gap:0 24px;padding:10px 0;border-top:1px solid var(--rule);align-items:center}
+.row>span:first-child{color:var(--ink)}
+.row .opts{display:flex;gap:14px;flex-wrap:wrap}
+.row label.o{display:flex;align-items:center;gap:7px}
+.link{height:26px;line-height:26px;padding:0 8px;border-radius:var(--r);color:var(--on);font-weight:500}.link:hover{background:var(--soft)}
+.scroller{height:96px;overflow:auto;border:1px solid var(--rule);border-radius:var(--r);padding:8px 10px}
+.scroller p{height:150px}
+.grow{min-height:60px}
+@media(max-width:420px){main{padding:16px}h1{font-size:20px;line-height:32px}h1 .pick{font-weight:500}.row{grid-template-columns:1fr;padding:8px 0}.row>span:first-child{display:none}}
+body.panel{width:348px}
+body.panel main{padding:16px;max-width:none}
+body.panel h1{font-size:20px;line-height:32px}h1 .pick{font-weight:500}
+body.panel .row{grid-template-columns:1fr;padding:8px 0;min-width:0}
+body.panel .row>span:first-child{display:none}
+body.panel .scroller{width:100%}
+</style>
+<main id="b">
+  <h1>Gõ <button class="pick" id="lang" aria-label="Ngôn ngữ">tiếng Việt</button> bằng
+    <button class="pick" id="method" aria-label="Kiểu gõ">Telex</button>,<br>
+    xuất ra <button class="pick" id="enc" aria-label="Bảng mã">Unicode</button>.</h1>
+
+  <div class="row"><span>Thêm ứng dụng</span>
+    <div><button class="gk-box" id="apps" aria-label="Thêm ứng dụng">Chọn ứng dụng</button></div></div>
+
+  <div class="row"><span>Giao diện</span>
+    <div class="opts"><label class="o"><input type="radio" name="theme" checked>Sáng</label>
+      <label class="o"><input type="radio" name="theme">Tối</label></div></div>
+
+  <div class="row"><span>Gợi ý</span>
+    <div><button class="link" id="tip-a" data-tip="Đặt cách gõ riêng cho một ứng dụng">riêng</button>
+      <button class="link" id="tip-b" data-tip="Bật hoặc tắt gõ tiếng Việt" data-tip-key="⌥Z">tắt/chạy</button>
+      <button class="link" id="tip-none">không gợi ý</button></div></div>
+
+  <div class="row"><span>Tìm nhanh</span>
+    <div><button class="pick" id="ta" aria-label="Chọn tên">Vienna</button></div></div>
+
+  <div class="row"><span>Cần chỗ</span>
+    <div class="grow"><button class="gk-box" id="short" aria-label="Danh sách dài">Danh sách dài</button></div></div>
+
+  <div class="row"><span>Cuộn</span>
+    <div class="scroller" id="scroll-box"><button class="pick" id="scenc" aria-label="Bảng mã cuộn">Unicode</button>
+      <p>Một trang dài, để chứng minh cuộn trang thì đóng danh sách.</p></div></div>
+</main>
+
+<script src="controls.js"></script>
+<script>
+((ns) => {
+  const encodings = [["unicode", "Unicode"], ["tcvn3", "TCVN3 (ABC)"], ["vni_windows", "VNI Windows"], ["unicode_compound", "Unicode tổ hợp"], ["cp1258", "CP1258"]];
+  const langs = [["vietnamese", "Tiếng Việt"], ["english", "Tiếng Anh"]];
+  const methods = [["telex", "Telex"], ["vni", "VNI"], ["simple_telex_1", "Simple Telex 1"], ["simple_telex_2", "Simple Telex 2"]];
+  const pairs = (rows) => rows.map(([value, label]) => ({ value, label }));
+  const icon = (n) => "data:image/svg+xml," + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" rx="4" fill="#1a46d2"/><text x="8" y="11.5" font-size="9" font-family="sans-serif" fill="#fff" text-anchor="middle">' + n + "</text></svg>");
+  const names = ["Safari", "Thư", "Lịch", "Ghi chú", "Nhạc", "Ảnh", "Bản đồ", "Tệp", "Cửa hàng", "Trình duyệt"];
+  const appOptions = Array.from({ length: 120 }, (_, i) => ({
+    value: "app-" + i,
+    label: names[i % names.length] + (i > 9 ? " " + (i + 1) : ""),
+    detail: "Ứng dụng đã cài",
+    icon: icon(i % 10),
+  }));
+  const demo = ns.demo = {
+    changes: [], rooms: [], room: 0, appOptions,
+    reset() { demo.changes.length = 0; demo.rooms.length = 0; demo.room = 0; },
+    // The panel grows downward: the room asked for is room below the trigger,
+    // so the demo stands in for that by lifting the trigger by the same amount.
+    below: 0,
+    needRoom: (px) => {
+      demo.rooms.push(px);
+      demo.room += px;
+      const b = document.getElementById("short");
+      const top = parseFloat(b.style.top ?? "0");
+      b.style.top = top - px + "px";
+    },
+  };
+  const $ = (id) => document.getElementById(id);
+  const change = (what) => (value) => demo.changes.push([what, value]);
+
+  Menu.attach($("lang"), {
+    label: "Ngôn ngữ", options: langs, value: "vietnamese",
+    text: (option) => (option.value === "english" ? "tiếng Anh" : "tiếng Việt"),
+    onChange: change("lang"),
+  });
+  Menu.attach($("method"), {
+    label: "Kiểu gõ", options: pairs(methods), value: "telex", onChange: change("method"),
+  });
+  Menu.attach($("enc"), {
+    label: "Bảng mã", options: pairs(encodings), value: "unicode", onChange: change("enc"),
+  });
+  Menu.attach($("scenc"), {
+    label: "Bảng mã cuộn", options: pairs(encodings), value: "unicode", onChange: change("scenc"),
+  });
+  Menu.attach($("ta"), {
+    label: "Chọn tên", value: "vienna", onChange: change("ta"),
+    options: [{ value: "viet", label: "Việt Nam" }, { value: "vienna", label: "Vienna" }],
+  });
+  // A command list: it picks and goes back to its placeholder, ready for the
+  // same app again.
+  Menu.attach($("apps"), {
+    label: "Thêm ứng dụng", options: appOptions, search: true,
+    placeholder: "Chọn ứng dụng", value: null,
+    // The reset sends value: undefined, the way a command list does: the key
+    // being there is the statement, whatever it carries.
+    onChange: (value) => {
+      change("apps")(value);
+      Menu.set($("apps"), { value: undefined });
+    },
+  });
+  Menu.attach($("short"), {
+    label: "Danh sách dài", needRoom: demo.needRoom,
+    options: Array.from({ length: 60 }, (_, i) => ({ value: "m" + i, label: "Mục " + (i + 1) })),
+    onChange: change("short"),
+  });
+
+  // Screenshot mode: the parts on show, without a pointer.
+  const query = new URLSearchParams(location.search);
+  if (query.get("panel") === "1") {
+    // The panel is 348 wide; Chrome refuses a window narrower than 500, so the
+    // page is the panel, centred, and the screenshot is cropped back to it.
+    document.documentElement.style.width = "348px";
+    document.documentElement.style.margin = "0 auto";
+    document.body.classList.add("panel");
+  }
+  if (query.get("shot") === "menu") {
+    setTimeout(() => {
+      const button = $("enc");
+      const rect = button.getBoundingClientRect();
+      button.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, clientX: rect.left + 8, clientY: rect.top + 8 }));
+    }, 300);
+  }
+  if (query.get("shot") === "tip") {
+    // A screenshot resizes the window, and a resize hides a tip. Showing it
+    // again on a beat keeps it in the picture; the probe tests the hover path.
+    setTimeout(() => {
+      // Chrome resizes the window just before it paints a screenshot, and a
+      // resize hides a tip; this listener runs after that one and shows it again.
+      addEventListener("resize", () => Tip.show($("tip-b")));
+      Tip.show($("tip-b"));
+    }, 400);
+  }
+})(window);
+</script>
+</html>

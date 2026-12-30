@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# VieKeys input-engine harness.
+# goKeys input-engine harness.
 #
 #   bash docs/harness/run.sh            # rebuild + verify golden.json
 #   bash docs/harness/run.sh --regen    # rebuild + rewrite golden.json
@@ -16,11 +16,13 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$HERE/../../.." && pwd)"
-ENGINE="$ROOT/Sources/OpenKey/engine"
+# The legacy source lives beside this repository (OpenKey is a sibling of
+# gokeys); OVERRIDE with OPENKEY=/path/to/OpenKey when it does not.
+OPENKEY="${OPENKEY:-$(cd "$HERE/../../../OpenKey" && pwd)}"
+ENGINE="$OPENKEY/Sources/OpenKey/engine"
 GOLDEN="$HERE/golden.json"
 
-BUILD="$(mktemp -d "${TMPDIR:-/tmp}/viekeys-harness.XXXXXX")"
+BUILD="$(mktemp -d "${TMPDIR:-/tmp}/gokeys-harness.XXXXXX")"
 trap 'rm -rf "$BUILD"' EXIT
 
 CXX="${CXX:-clang++}"
@@ -37,7 +39,7 @@ SRC=(
 )
 
 echo "== build ($CXX) from $ENGINE" >&2
-"$CXX" "${FLAGS[@]}" "${SRC[@]}" -o "$BUILD/viekeys-harness"
+"$CXX" "${FLAGS[@]}" "${SRC[@]}" -o "$BUILD/gokeys-harness"
 
 # pass-through arguments, with the golden path always pinned to this directory
 ARGS=("$@")
@@ -49,4 +51,4 @@ if [[ " ${ARGS[*]} " != *" --golden "* ]]; then
 fi
 
 echo "== run: ${ARGS[*]}" >&2
-"$BUILD/viekeys-harness" "${ARGS[@]}"
+"$BUILD/gokeys-harness" "${ARGS[@]}"

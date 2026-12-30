@@ -1,0 +1,278 @@
+/* goKeys' own menu, tip and the small native edges they replace: radio dots,
+ * thin scrollbars, a text-field focus and a selection colour. Tokens come from
+ * look.css (light and dark); motion is transform/opacity only, and instant for
+ * a person who asked for less. */
+
+/* ---- the list ----------------------------------------------------------- */
+
+.gk-menu {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 6px;
+  border-radius: var(--r-l);
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  transform-origin: top center;
+  animation: gk-menu-in var(--fast) var(--ease);
+}
+/* The list opens from its edge, by scale alone: a browser that never draws a
+ * frame still shows it whole, and nothing needs a class added after a frame. */
+.gk-menu[data-up="1"] {
+  transform-origin: bottom center;
+}
+@keyframes gk-menu-in {
+  from {
+    transform: scale(0.98);
+  }
+}
+
+.gk-list {
+  position: relative;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 0 -6px;
+  padding: 0 6px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+
+.gk-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 5px 8px;
+  border-radius: var(--r);
+  line-height: 22px;
+  cursor: default;
+  scroll-margin: 4px;
+}
+.gk-opt:hover,
+.gk-opt[data-active] {
+  background: var(--soft);
+}
+.gk-opt[aria-selected="true"] .gk-lbl {
+  font-weight: 500;
+}
+.gk-lbl {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gk-lbl small {
+  display: block;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--f-s);
+  line-height: 16px;
+  color: var(--mut);
+}
+.gk-ico {
+  flex: none;
+  border-radius: 4px;
+  object-fit: contain;
+}
+.gk-tick {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  visibility: hidden;
+}
+.gk-opt[aria-selected="true"] .gk-tick {
+  visibility: visible;
+  background: var(--tick) center / 12px no-repeat, var(--on);
+}
+.gk-grp {
+  padding: 8px 8px 4px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--mut);
+}
+.gk-none {
+  padding: 10px 8px;
+  color: var(--mut);
+}
+
+.gk-search {
+  padding: 0 0 6px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--rule);
+}
+.gk-search input {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r);
+  background: var(--soft);
+  color: var(--ink);
+  font-size: 14px;
+}
+.gk-search input:focus,
+.gk-search input:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--on);
+}
+
+/* The panel's box: a trigger the Menu upgrades. */
+.gk-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 150px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--r);
+  background: var(--soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color var(--fast) var(--ease);
+}
+.gk-box:hover,
+.gk-box[aria-expanded="true"] {
+  background: var(--rule);
+}
+.gk-box [data-menu-text] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gk-box::after {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 1px 2px 2px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+/* ---- the tip ------------------------------------------------------------ */
+
+.gk-tip {
+  position: fixed;
+  z-index: 1001;
+  max-width: 260px;
+  padding: 6px 8px;
+  border-radius: var(--r);
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 13px;
+  line-height: 18px;
+  /* It never takes a click or the focus; the pointer's crossing onto it is
+   * read from its position, so it can stay up without eating anything. */
+  pointer-events: none;
+  animation: gk-tip-in 120ms var(--ease);
+}
+@keyframes gk-tip-in {
+  from {
+    transform: scale(0.97);
+  }
+}
+.gk-tip[hidden] {
+  display: none;
+}
+.gk-tip kbd {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.2);
+  background: color-mix(in srgb, var(--bg) 20%, transparent);
+  font: inherit;
+  font-size: 12px;
+}
+
+/* ---- the native edges --------------------------------------------------- */
+
+/* radio dots: ours, not the system's */
+input[type="radio"] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1.5px var(--mut);
+  vertical-align: -3px;
+  transition: background-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+}
+input[type="radio"]:checked {
+  box-shadow: inset 0 0 0 1.5px var(--on);
+  background: radial-gradient(circle at 50% 50%, var(--on) 0 4px, transparent 4.5px);
+}
+input[type="radio"]:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* text fields draw their own focus line */
+input[type="text"],
+input[type="search"],
+textarea {
+  appearance: none;
+  -webkit-appearance: none;
+}
+input[type="text"]:focus,
+input[type="search"]:focus,
+textarea:focus {
+  outline: none;
+}
+input[type="text"]:focus-visible,
+input[type="search"]:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  box-shadow: inset 0 -1.5px 0 var(--on);
+}
+
+::selection {
+  background: var(--soft);
+  color: var(--ink);
+}
+
+/* thin scrollbars, both engines */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: var(--rule) content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--mut);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gk-menu,
+  .gk-tip {
+    animation: none !important;
+    transition: none !important;
+  }
+  .gk-box,
+  input[type="radio"] {
+    transition: none !important;
+  }
+}

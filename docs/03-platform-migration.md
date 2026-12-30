@@ -1,4 +1,4 @@
-# 03 — Platform migration: OpenKey (Objective-C) → VieKeys (Rust)
+# 03 — Platform migration: OpenKey (Objective-C) → goKeys (Rust)
 
 **Date:** 2026-12-29
 **Host:** macOS 26.6.2 (25G83), Apple Silicon; Xcode 27.0 (27A266a); SDK 27.0 (`MacOSX27.0.sdk`).
@@ -216,7 +216,7 @@ Also note for the updater: for apps linked on/after macOS 26, `URLSession`'s def
 | Permission | None (macOS/Windows); engine registration | macOS: Accessibility; Windows: none for the hook, but injection is UIPI-limited; Linux: none on X11 |
 | Failure mode | IME not selected | Silent death (secure input, hook timeout, permission) |
 
-VieKeys needs both behaviours but only one can be the default per OS. The engine must not care which one is in use.
+goKeys needs both behaviours but only one can be the default per OS. The engine must not care which one is in use.
 
 ### 5.1 macOS
 
@@ -233,13 +233,13 @@ APIs: `CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOp
 APIs: `IMKServer`, `IMKInputController` (`handleEvent:client:`, `insertText:replacementRange:`, `setMarkedText:…`), installed under `~/Library/Input Methods/` or `/Library/Input Methods/`, registered with `TISRegisterInputSource` (header explicitly documents those two directories, EV-13). Present and **not deprecated** in SDK 27 (no `API_DEPRECATED` in `IMKInputController.h`, `IMKServer.h`).
 
 * Gives real marked text, so no Backspace hacks, and works in sandboxed/Electron/Chromium clients.
-* User must switch to the "VieKeys" input source; cannot be always-on; no global hotkey/macro interception outside text clients.
+* User must switch to the "goKeys" input source; cannot be always-on; no global hotkey/macro interception outside text clients.
 * No Accessibility grant is required **INFERENCE**; secure input still suppresses it by design.
 * One place where a tiny Objective-C shim may be justified (or `objc2`'s `declare_class!` subclassing `IMKInputController`).
 
 **Verdict:** ship both behind one trait. Default: **IMK** for typing; **tap** as an opt-in "Global mode" for users who want type-anywhere + macros, gated on Accessibility and with a health indicator.
 
-This is a UX change worth naming: IMK asks the user to select "VieKeys" once (exactly like the built-in Vietnamese input source), whereas today OpenKey types without switching. In exchange it removes the Accessibility dependency for the main path, gives real marked text, and survives the 27.3 permission split. Tap mode preserves the old habit for users who explicitly grant it. If both are active, the daemon must check `TISCopyCurrentKeyboardInputSource` and disable the tap while the VieKeys input source is selected, otherwise every keystroke is processed twice.
+This is a UX change worth naming: IMK asks the user to select "goKeys" once (exactly like the built-in Vietnamese input source), whereas today OpenKey types without switching. In exchange it removes the Accessibility dependency for the main path, gives real marked text, and survives the 27.3 permission split. Tap mode preserves the old habit for users who explicitly grant it. If both are active, the daemon must check `TISCopyCurrentKeyboardInputSource` and disable the tap while the goKeys input source is selected, otherwise every keystroke is processed twice.
 
 ### 5.2 Windows
 
@@ -305,26 +305,26 @@ Feature consequences on Wayland:
 ### 6.1 Workspace layout
 
 ```
-viekey/
+gokeys/
 ├── Cargo.toml                    # [workspace], resolver = "2"
 ├── crates/
-│   ├── viekey-engine/            # pure Rust; no OS types; Key/Modifiers in, Edit out
-│   ├── viekey-config/            # serde schema, versioning, migrations, legacy import
-│   ├── viekey-ipc/               # versioned length-prefixed messages (postcard) over UDS/named pipe
-│   ├── viekey-platform/          # traits only: InputSource, TextSink, AppIdentity, Hotkey, Autostart, Permission
-│   ├── viekey-macos/             # objc2: CGEventTap + IMK + TCC + SMAppService + NSWorkspace
-│   ├── viekey-windows/           # windows-rs: WH_KEYBOARD_LL, SendInput, registry, (later TSF cdylib)
-│   ├── viekey-linux/             # x11rb (record/xtest), zbus (IBus), wayland-client (input-method-v2)
-│   ├── viekey-daemon/            # headless product: transport + engine + config + IPC server
-│   ├── viekey-cli/               # viekeyctl status|mode|convert|config
-│   └── viekey-ui/                # settings/about/convert window (shell below)
+│   ├── gokeys-engine/            # pure Rust; no OS types; Key/Modifiers in, Edit out
+│   ├── gokeys-config/            # serde schema, versioning, migrations, legacy import
+│   ├── gokeys-ipc/               # versioned length-prefixed messages (postcard) over UDS/named pipe
+│   ├── gokeys-platform/          # traits only: InputSource, TextSink, AppIdentity, Hotkey, Autostart, Permission
+│   ├── gokeys-macos/             # objc2: CGEventTap + IMK + TCC + SMAppService + NSWorkspace
+│   ├── gokeys-windows/           # windows-rs: WH_KEYBOARD_LL, SendInput, registry, (later TSF cdylib)
+│   ├── gokeys-linux/             # x11rb (record/xtest), zbus (IBus), wayland-client (input-method-v2)
+│   ├── gokeys-daemon/            # headless product: transport + engine + config + IPC server
+│   ├── gokeys-cli/               # gokeysctl status|mode|convert|config
+│   └── gokeys-ui/                # settings/about/convert window (shell below)
 ├── ui/                           # front-end assets for the UI shell
 └── xtask/                        # bundle, sign, notarize, staple, package
 ```
 
 Rules that matter more than the exact names:
 
-* `viekey-engine` must not depend on `objc2`, `windows`, `x11rb`, or `tokio`; it is testable on any host and fuzzable offline.
+* `gokeys-engine` must not depend on `objc2`, `windows`, `x11rb`, or `tokio`; it is testable on any host and fuzzable offline.
 * The platform crates are the only place that knows keycodes. Today the engine embeds macOS virtual keycodes (`engine/platforms/mac.h: KEY_A 0`, `KEY_ESC 53`, …) and `#ifdef`s a per-OS header (`DataType.h:83-88`). In Rust: `enum Key { A, B, …, Backspace, Space, Modifier(Mod), Unknown(u32) }`, mapped by the transport.
 * The engine returns **edits**, not keystrokes: `Commit(String)`, `Backspace(n)`, `Replace { back: n, text: String }`, `Consume`, `Pass`, `Beep`. The transport decides whether that becomes `CGEventTapPostEvent`, `SendInput`, `insertText:`, `CommitText` on IBus, or nothing. This is the seam that makes the macOS "fake IME" vs. IMK decision, and the Windows hook vs. TSF decision, local to one crate.
 * App identity for smart switching is a normalized `AppId` (`bundle id` / `exe name` / `app_id|WM_CLASS|IBus client name`), stored as an opaque string. The legacy blob format is easy to import: `u16 LE count`, then `[u8 len][utf8 bundle id][u8 value]` (`SmartSwitchKey.cpp`).
@@ -333,7 +333,7 @@ Rules that matter more than the exact names:
 
 * **Daemon** owns the transport, the engine, and the config. It is the only process that needs input permissions.
 * **UI is optional and out-of-band.** The hot path must never cross IPC: a keystroke goes hook → engine → transport inside the daemon. UI talks to the daemon only for status/config/convert.
-* One daemon per user session. Sockets: `~/Library/Application Support/viekey/daemon.sock` (macOS), `\\.\pipe\viekey-<sid-hash>` with `PIPE_REJECT_REMOTE_CLIENTS` (Windows), `$XDG_RUNTIME_DIR/viekey/daemon.sock` (Linux, `0700` dir). Verify peer credentials (`getpeereid`/`LOCAL_PEERCRED`, pipe client SID) — the config API can change what every keystroke does.
+* One daemon per user session. Sockets: `~/Library/Application Support/gokeys/daemon.sock` (macOS), `\\.\pipe\gokeys-<sid-hash>` with `PIPE_REJECT_REMOTE_CLIENTS` (Windows), `$XDG_RUNTIME_DIR/gokeys/daemon.sock` (Linux, `0700` dir). Verify peer credentials (`getpeereid`/`LOCAL_PEERCRED`, pipe client SID) — the config API can change what every keystroke does.
 * Lifecycle: macOS `+[SMAppService mainAppService]` or `+[SMAppService agentServiceWithPlistName:]` with a plist in `Contents/Library/LaunchAgents`; Windows `HKCU\…\Run` + named-mutex single instance; Linux systemd user unit/XDG autostart, and for IBus let `ibus-daemon` start the engine from the component XML.
 * IPC messages: `GetStatus`, `Subscribe`, `SetConfig(patch)`, `ConvertClipboard`, `Reload`, `Diagnostics`. Version the protocol; the UI and daemon ship together but must not crash on a mismatch.
 
@@ -390,7 +390,7 @@ Reordering note: if the team decides "macOS tap only, forever", risk #1 moves fr
 
 **Phase 3 — Linux v1.** IBus engine (GNOME + KDE) with focus/app identity and content-type handling; `input-method-v2` for wlroots/COSMIC; X11 XRecord/XTEST fallback; Flatpak + deb/rpm. Exit criteria: typing in GNOME Text Editor, Firefox, VS Code (X11 and Wayland sessions); no root, no evdev.
 
-**Phase 4 — convergence.** Shared UI polish, `viekeyctl`, diagnostics bundle (`ioreg` secure-input PID, permission state, hook/tap health, engine trace ring buffer), release automation. Keep per-transport capability flags in the UI instead of pretending all OSes are equal.
+**Phase 4 — convergence.** Shared UI polish, `gokeysctl`, diagnostics bundle (`ioreg` secure-input PID, permission state, hook/tap health, engine trace ring buffer), release automation. Keep per-transport capability flags in the UI instead of pretending all OSes are equal.
 
 ---
 

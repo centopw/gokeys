@@ -1,8 +1,8 @@
 fn main() {
     println!("cargo:rerun-if-changed=tauri.conf.json");
-    // The whole front end, not just index.html: a page added under `ui/pages/`
-    // has to reach the embedded asset map, and `generate_context!` only rebuilds
-    // it when the crate itself is recompiled.
+    // The whole front end, not just the two HTML files: a font, a stylesheet or
+    // a script has to reach the embedded asset map, and `generate_context!`
+    // only rebuilds it when the crate itself is recompiled.
     println!("cargo:rerun-if-changed=ui");
     println!("cargo:rerun-if-changed=icons");
 
