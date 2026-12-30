@@ -9,7 +9,9 @@
 
 use std::path::{Path, PathBuf};
 
-use gokeys_core::{Code, Config, Edit, Encoding, Key, Language, Method, Modifiers, Platform};
+use gokeys_core::{
+    AppId, Code, Config, Edit, Encoding, Key, Language, Method, Modifiers, Platform,
+};
 use gokeys_daemon::hotkey::{BEEP, NONE};
 use gokeys_daemon::ipc::{Request, Response};
 use gokeys_daemon::{lock_processor, Daemon};
@@ -251,5 +253,117 @@ fn a_save_that_really_changes_the_mode_still_changes_it() {
         daemon.with_engine(|engine| engine.config().method),
         Method::SimpleTelex1
     );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Two apps with different charsets, and per-app memory on.
+fn apps_with_encodings(name: &str) -> (Daemon<FakeTransport>, PathBuf, AppId, AppId) {
+    let dir = std::env::temp_dir().join(format!("gokeys-enc-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("dir");
+    let mut config = Config::legacy_defaults(Platform::MacOs);
+    config.use_smart_switch_key = true;
+    config.remember_encoding = true;
+    let mut daemon = Daemon::with_injector(FakeTransport::new(), config, Box::new(Recording))
+        .with_launch_agents(None)
+        .with_host_dir(dir.clone())
+        .with_config_path(dir.join("config.json"));
+    daemon.start().expect("capture starts");
+    let (a, b) = (AppId::new("com.enc.a"), AppId::new("com.enc.b"));
+    let entry = |encoding| gokeys_daemon::apps::AppEntry {
+        language: Some(Language::Vietnamese),
+        encoding: Some(encoding),
+        excluded: false,
+    };
+    daemon.set_app(&a, entry(Encoding::Unicode)).expect("a");
+    daemon.set_app(&b, entry(Encoding::Tcvn3)).expect("b");
+    note(&daemon, &a);
+    daemon.poll();
+    (daemon, dir, a, b)
+}
+
+fn note(daemon: &Daemon<FakeTransport>, app: &AppId) {
+    lock_processor(&daemon.processor_handle()).note_app(app);
+}
+
+#[test]
+fn a_toggle_does_not_give_the_next_app_the_previous_charset() {
+    // Verifier #342 q1: A is Unicode, B is TCVN3; press the toggle in A and let
+    // B come forward before the queue drains. The write carried A's charset and
+    // pushed it into the engine serving B: B typed Unicode while the menu showed
+    // TCVN3. The charset now follows the same rule as the mode.
+    let (mut daemon, dir, _a, b) = apps_with_encodings("q1");
+    assert_eq!(
+        daemon.with_engine(|engine| engine.config().encoding),
+        Encoding::Unicode,
+        "A types Unicode"
+    );
+    press(&daemon);
+    note(&daemon, &b);
+    let before_drain = daemon.with_engine(|engine| engine.config().encoding);
+    daemon.poll();
+    daemon.poll();
+    let after_drain = daemon.with_engine(|engine| engine.config().encoding);
+    assert_eq!(
+        after_drain,
+        Encoding::Tcvn3,
+        "B keeps its charset across A's queued write (was {before_drain:?} before the drain)"
+    );
+    assert_eq!(
+        daemon.config().encoding,
+        Encoding::Tcvn3,
+        "and the document says what the engine does"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_app_switch_during_a_save_keeps_the_charset() {
+    // Verifier #342 q2: `SetMethod` copies the config before it writes the file;
+    // an app switch inside that window used to be undone by the push, in 87 of
+    // 200 rounds. The charset rule closes it.
+    let (mut daemon, dir, a, b) = apps_with_encodings("q2");
+    let mut lost = 0;
+    for round in 0..200u64 {
+        note(&daemon, &a);
+        daemon.poll();
+        let handle = daemon.processor_handle();
+        let other = b.clone();
+        let switcher = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_micros(round * 3));
+            lock_processor(&handle).note_app(&other);
+        });
+        daemon.handle(Request::SetMethod(if round % 2 == 0 {
+            Method::Vni
+        } else {
+            Method::Telex
+        }));
+        switcher.join().expect("switcher");
+        daemon.poll();
+        if daemon.with_engine(|engine| engine.config().encoding) != Encoding::Tcvn3 {
+            lost += 1;
+        }
+    }
+    assert_eq!(lost, 0, "an app switch during a save keeps its charset");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_charset_change_on_disk_still_reaches_the_engine() {
+    // The other half of the rule: a merge that brings a charset from disk is a
+    // decision the daemon had not read, and it must reach the engine, or the
+    // "keep the engine's charset" rule would freeze it against every writer.
+    let (mut daemon, dir) = daemon("disk-encoding");
+    press(&daemon);
+    daemon.poll();
+    on_disk(&dir, |config| config.encoding = Encoding::Tcvn3);
+    press(&daemon);
+    daemon.poll();
+    assert_eq!(
+        daemon.with_engine(|engine| engine.config().encoding),
+        Encoding::Tcvn3,
+        "the charset another writer chose reaches the engine"
+    );
+    assert_eq!(daemon.config().encoding, Encoding::Tcvn3);
     let _ = std::fs::remove_dir_all(&dir);
 }

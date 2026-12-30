@@ -76,8 +76,14 @@ impl Request {
 
 /// The outcome of asking to be the window.
 pub enum Claim {
-    /// This process is the window; the listener is polled by the link thread.
-    First(Listen),
+    /// This process is the window. It holds the kernel lock until it exits;
+    /// the listener is polled by the link thread.
+    First {
+        listener: Listen,
+        /// Dropped with the process, which releases the lock.
+        #[allow(dead_code)]
+        lock: gokeys_daemon::server::DaemonLock,
+    },
     /// A window is already up and has been asked to do what was wanted.
     HandedOver,
 }
@@ -89,80 +95,48 @@ pub type Listen = ();
 
 /// Take the window's socket, or hand the request to the window that has it.
 ///
-/// The claim is a lock file created with `O_EXCL`, not the socket: two launches
-/// in the same moment could not both bind a socket, but the *recovery* for a
-/// stale one — unlink, bind — let the second launch unlink the first one's live
-/// socket and take the name, leaving two window processes (`person's report`,
-/// 13:09 build). A file that can only be created once has no such window.
+/// The claim is the kernel's `flock` on the lock file, not a pid in it: the
+/// lock is released when this process ends, however it ends, and two launches
+/// cannot both hold it. A pid in a file cannot do that — it is written after
+/// the file is created (a second launch reading in between saw an empty file
+/// and took the lock) and after a crash the number can belong to a stranger
+/// (which then kept the window from ever opening again) — `verifier #344` 1.
+///
+/// The file itself is never deleted: the lock lives on it, and a leftover file
+/// is just a file until someone holds the lock.
 #[cfg(unix)]
 pub fn claim(path: &Path, request: Option<&Request>) -> Claim {
-    use std::io::Write;
-
     let lock = path.with_extension("lock");
-    // A few attempts: a stale lock is removed and taken again.
-    for _ in 0..3 {
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&lock)
-        {
-            Ok(mut file) => {
-                let _ = write!(file, "{}", std::process::id());
-                // Only the owner may clear a socket file: anyone else could be
-                // unlinking a live listener.
-                let _ = std::fs::remove_file(path);
-                return match bind(path) {
-                    Some(listener) => Claim::First(listener),
-                    None => {
-                        let _ = std::fs::remove_file(&lock);
-                        Claim::HandedOver
-                    }
-                };
+    match gokeys_daemon::server::acquire_lock(&lock) {
+        Ok(Some(held)) => {
+            // Only the owner may unlink a socket file: anyone else could be
+            // unlinking a listener that belongs to another process.
+            let _ = std::fs::remove_file(path);
+            match bind(path) {
+                Some(listener) => Claim::First {
+                    listener,
+                    lock: held,
+                },
+                None => Claim::HandedOver,
             }
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                if owner_alive(&lock) {
-                    return hand_over(path, request);
-                }
-                // The owner is gone: its lock (and socket file) are leftovers.
-                let _ = std::fs::remove_file(&lock);
-            }
-            Err(_) => return Claim::HandedOver,
+        }
+        // The lock is held: a window is up (or starting). Ask it.
+        Ok(None) => hand_over(path, request),
+        Err(error) => {
+            eprintln!("gokeys: cannot take {}: {error}", lock.display());
+            Claim::HandedOver
         }
     }
-    Claim::HandedOver
-}
-
-/// Whether the process that wrote this lock is still running.
-#[cfg(unix)]
-fn owner_alive(lock: &Path) -> bool {
-    use std::io::Read;
-
-    let Ok(mut file) = std::fs::File::open(lock) else {
-        return false;
-    };
-    let mut text = String::new();
-    if file.read_to_string(&mut text).is_err() {
-        return false;
-    }
-    let Ok(pid) = text.trim().parse::<i32>() else {
-        return false;
-    };
-    extern "C" {
-        fn kill(pid: i32, signal: i32) -> i32;
-    }
-    /// Signal 0 asks the kernel whether the pid exists.
-    const NO_SIGNAL: i32 = 0;
-    // SAFETY: `kill` with signal 0 sends nothing; it only reports.
-    unsafe { kill(pid, NO_SIGNAL) == 0 }
 }
 
 /// Ask the running window to do what this launch wanted.
+///
+/// The owner may hold the lock a moment before it has the socket: a launch in
+/// that window waits rather than losing its request.
 #[cfg(unix)]
 fn hand_over(path: &Path, request: Option<&Request>) -> Claim {
     use std::io::Write;
 
-    // The owner has the lock a moment before it has the socket: a launch in
-    // that window waits rather than losing its request.
     for _ in 0..20 {
         if let Ok(mut stream) = std::os::unix::net::UnixStream::connect(path) {
             if let Some(request) = request {
@@ -182,7 +156,7 @@ fn bind(path: &Path) -> Option<Listen> {
 
 #[cfg(not(unix))]
 pub fn claim(_path: &Path, _request: Option<&Request>) -> Claim {
-    Claim::First(())
+    Claim::HandedOver
 }
 
 /// How long one connection may take to speak, and to be answered.
@@ -392,44 +366,90 @@ mod tests {
         path
     }
 
-    /// Two launches in the same moment: exactly one becomes the window. The
-    /// loser used to unlink the winner's socket and bind in its place, leaving
-    /// two window processes (person's report, 13:09 build).
+    /// Two launches in the same moment: exactly one becomes the window, and it
+    /// keeps the claim while the others ask. The claim is the kernel's lock, so
+    /// a launch that reads the lock file between another's create and its first
+    /// write cannot take it (`verifier #344` 1: two windows under load).
+    ///
+    /// 200 rounds: the fault was a race, and a single round passed.
     #[cfg(unix)]
     #[test]
     fn two_launches_at_once_leave_one_window() {
-        let path = socket("one-window");
-        let mut firsts = 0;
-        std::thread::scope(|scope| {
-            let path = path.clone();
-            let claims: Vec<_> = (0..8)
-                .map(|_| {
-                    let path = path.clone();
-                    scope.spawn(move || matches!(super::claim(&path, None), Claim::First(_)))
-                })
-                .collect();
-            for claim in claims {
-                if claim.join().expect("a launch finished") {
-                    firsts += 1;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        for round in 0..200 {
+            let path = socket(&format!("one-window-{round}"));
+            let lock = path.with_extension("lock");
+            let firsts = AtomicUsize::new(0);
+            let handed = AtomicUsize::new(0);
+            std::thread::scope(|scope| {
+                let claims: Vec<_> = (0..8)
+                    .map(|_| {
+                        let path = path.clone();
+                        let (firsts, handed) = (&firsts, &handed);
+                        scope.spawn(move || match super::claim(&path, None) {
+                            Claim::First { listener, lock } => {
+                                firsts.fetch_add(1, Ordering::SeqCst);
+                                // Hold the window's claim until everyone else has
+                                // asked, as the real window holds it.
+                                let until =
+                                    std::time::Instant::now() + std::time::Duration::from_secs(5);
+                                while handed.load(Ordering::SeqCst) < 7
+                                    && std::time::Instant::now() < until
+                                {
+                                    std::thread::sleep(std::time::Duration::from_millis(2));
+                                }
+                                drop((listener, lock));
+                            }
+                            Claim::HandedOver => {
+                                handed.fetch_add(1, Ordering::SeqCst);
+                            }
+                        })
+                    })
+                    .collect();
+                for claim in claims {
+                    claim.join().expect("a launch finished");
                 }
-            }
-        });
-        assert_eq!(firsts, 1, "one launch is the window, the rest hand over");
-        let _ = std::fs::remove_file(&path);
-        let _ = std::fs::remove_file(path.with_extension("lock"));
+            });
+            assert_eq!(
+                firsts.load(Ordering::SeqCst),
+                1,
+                "round {round}: exactly one launch is the window, the rest hand over"
+            );
+            let _ = std::fs::remove_file(&path);
+            let _ = std::fs::remove_file(&lock);
+        }
     }
 
-    /// A lock whose process is gone does not block the next launch: a crashed
-    /// window must not mean a window that never opens again.
+    /// A lock file a crashed window left behind, whose number now belongs to a
+    /// live stranger (here: pid 1), must not keep the window from opening: the
+    /// lock is the kernel's, and nothing holds this file.
     #[cfg(unix)]
     #[test]
-    fn a_dead_owners_lock_is_taken() {
-        let path = socket("dead-lock");
+    fn a_leftover_pid_of_a_live_stranger_does_not_block_the_window() {
+        let path = socket("stranger-lock");
         let lock = path.with_extension("lock");
-        // A pid that cannot exist (above the kernel's limit).
-        std::fs::write(&lock, "2147483646").expect("a stale lock");
-        let claimed = matches!(super::claim(&path, None), Claim::First(_));
-        assert!(claimed, "a stale lock must not keep the window closed");
+        std::fs::write(&lock, "1\n").expect("a leftover lock");
+        match super::claim(&path, None) {
+            Claim::First { listener, lock } => drop((listener, lock)),
+            Claim::HandedOver => panic!("a file naming pid 1 stopped the window from opening"),
+        }
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(&lock);
+    }
+
+    /// The same for a lock file caught empty: nobody can be reading a pid out
+    /// of it, and the kernel says whether it is held.
+    #[cfg(unix)]
+    #[test]
+    fn an_empty_lock_file_does_not_block_the_window() {
+        let path = socket("empty-lock");
+        let lock = path.with_extension("lock");
+        std::fs::write(&lock, "").expect("an empty lock");
+        match super::claim(&path, None) {
+            Claim::First { listener, lock } => drop((listener, lock)),
+            Claim::HandedOver => panic!("an empty lock file stopped the window from opening"),
+        }
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(&lock);
     }

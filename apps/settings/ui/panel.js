@@ -28,7 +28,9 @@ const recorder = createRecorder({
     if (page !== "phim") open("phim");
   },
   onClear: (field) => {
-    if (field) persistField(field, UNSET_CHORD);
+    // ⌫ clears the keys, not the sound: the beep is the person's other choice
+    // and lives in the same value (`withBeep` keeps it for a recording).
+    if (field) persistField(field, withBeep(view?.config?.[field], UNSET_CHORD));
   },
 });
 let recMessage = "";
@@ -102,14 +104,15 @@ function targetApp() {
 /* ---- markup -------------------------------------------------------------- */
 const go = `<svg viewBox="0 0 12 12" width="12" height="12"><path d="M4.500 2.500L8 6l-3.500 3.500" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
+/* A row of choices as our own buttons: no native radio is left on either page,
+ * and the chosen one is painted from the config (`paintChoices`). */
 function opts(name, options, value, big) {
-  const text = (key) => options.find(([pair]) => pair === key)?.[1] ?? key;
   return `<div class="opts${big ? " big" : ""}" role="radiogroup" aria-label="${esc(name)}">${options
     .map(
-      ([key]) =>
-        `<label><input type="radio" name="${esc(name)}" data-field="${esc(name)}" value="${esc(key)}"${
-          key === value ? " checked" : ""
-        }>${esc(text(key))}</label>`,
+      ([key, text, detail]) =>
+        `<button type="button" role="radio" class="opt" data-choice="${esc(name)}" data-value="${esc(key)}" data-tip="${esc(
+          detail || text,
+        )}" aria-checked="${key === value}">${esc(text)}</button>`,
     )
     .join("")}</div>`;
 }
@@ -117,68 +120,49 @@ function opts(name, options, value, big) {
 function ticks(rows) {
   return `<div class="ticks">${rows
     .map(
-      ([field, text, hint]) =>
-        `<label class="ph" title="${esc(hint ?? "")}" data-d="${esc(hint ?? "")}"><input type="checkbox" data-field="${field}"${
+      ([field, label, tip]) =>
+        `<label class="ph" data-tip="${esc(tip || label)}"><input type="checkbox" data-field="${field}"${
           readField(view.config, field) ? " checked" : ""
-        }>${esc(text)}</label>`,
+        }>${esc(label)}</label>`,
     )
     .join("")}</div>`;
 }
 
-/* The panel's own words for an app's mode: the design's three short ones, where
- * the window has the full sentences. */
-const PANEL_MODES = [
-  ["vietnamese", "Việt"],
-  ["english", "Anh"],
-  ["excluded", "Tắt"],
-];
+/* The rows a page lists, from the one copy table (`copy.js`). */
+const GROUPS = {
+  khi: () => T.khi,
+  nhanh: () => T.nhanh,
+  app: () => T.app,
+  sua: () => T.sua,
+  mac: () => T.macroToggles,
+  hold: () => T.hold,
+  sys: () => T.system,
+};
+
+/* An app's mode in the panel's short words, the same three the sheet names. */
+const PANEL_MODES = T.appModes.map(([value, label]) => [value, label]);
 
 function nav(id, text, value) {
   return `<button class="rw" data-p="${id}"><span>${esc(text)}</span><span class="quiet">${esc(value)}</span>${go}</button>`;
 }
 
-const SWITCH_GROUPS = {
-  khi: [
-    ["spell_checking", "Kiểm tra chính tả", "Không bỏ dấu cho từ sai vần"],
-    ["restore_if_wrong_spelling", "Khôi phục từ sai", "Gõ windows vẫn ra windows, không thành ưindows"],
-    ["free_mark", "Bỏ dấu tự do", "Dấu đứng yên khi gõ tiếp: hoafn ra hòan, không phải hoàn"],
-    ["upper_case_first_char", "Viết hoa đầu câu", "Sau dấu chấm và khi xuống dòng"],
-    ["quick_telex", "Gõ nhanh Telex", "cc ra ch, gg ra gi, nn ra ng"],
-    ["quick_start_consonant", "Phụ âm đầu nhanh", "f ra ph, j ra gi. Với VNI, w ra qu"],
-    ["quick_end_consonant", "Phụ âm cuối nhanh", "g ra ng, h ra nh, k ra ch"],
-    ["allow_consonant_zfwj", "Phụ âm z, w, j, f", "Cho phép từ bắt đầu bằng z, w, j, f"],
-  ],
-  mac: [
-    ["use_macro", "Dùng gõ tắt", "Thay từ viết tắt khi gõ"],
-    ["auto_caps_macro", "Viết hoa theo cách gõ", "VN ra VIỆT NAM"],
-    ["use_macro_in_english_mode", "Dùng cả khi gõ tiếng Anh", "Từ viết tắt vẫn được thay ở chế độ Anh"],
-  ],
-  app: [
-    ["use_smart_switch_key", "Nhớ Việt / Anh từng ứng dụng", "Đổi ứng dụng là đổi chế độ"],
-    ["remember_encoding", "Nhớ bảng mã từng ứng dụng", "Mỗi ứng dụng một bảng mã"],
-  ],
-  hold: [
-    ["temp_off_spelling", "Giữ ⌃ để tạm tắt chính tả", "Chỉ cho từ đang gõ"],
-    ["temp_off_open_key", "Giữ ⌘ để tạm tắt bộ gõ", "Từ đang gõ giữ nguyên như phím bấm"],
-  ],
-  sys: [
-    ["launch_at_login", "Khởi động cùng máy", "Chạy sẵn trên thanh menu"],
-    ["show_icon_on_dock", "Hiện trên Dock", "Luôn thấy biểu tượng goKeys"],
-    ["gray_icon", "Biểu tượng xám", "Hợp với thanh menu một màu"],
-  ],
+const NAME = {
+  khi: T.h_khi,
+  tat: T.h_tat,
+  app: T.h_app,
+  phim: T.h_phim,
+  may: T.h_may,
 };
-
-const enabled = (rows) => rows.filter(([field]) => readField(view.config, field)).length;
-
-const NAME = { khi: "Khi gõ", tat: "Gõ tắt", app: "Ứng dụng", phim: "Phím tắt", may: "Hệ thống" };
 
 function chordCap(field, slot) {
   const active = recorder.active && recorder.field === field;
   const label = active ? recorder.label : storedChordLabel(view.config?.[field]);
-  const shown = label === "chưa đặt" && !active ? "Đặt phím" : label;
+  const shown = label === "chưa đặt" && !active ? T.record.unset : label;
   return `<button class="hk${active ? " rec" : ""}" data-hk="${slot}" aria-label="${esc(
-    HOTKEYS[field],
-  )}: ${esc(label)}">${esc(shown)}</button>`;
+    T.hotkey[field],
+  )}: ${esc(label)}" data-tip="${esc(
+    field === "switch_key_status" ? T.phim[0][1] : T.phim[1][1],
+  )}">${esc(shown)}</button>`;
 }
 
 /* The line while a chord is recorded, or the refusal. It lives outside the
@@ -186,15 +170,17 @@ function chordCap(field, slot) {
 function paintRecHint() {
   const hint = document.getElementById("rec-hint");
   if (!hint) return;
-  const said = recMessage || (recorder.active ? recorder.note : "");
+  const said = recMessage || (recorder.active ? `${T.record.recording} ${T.record.hint}` : "");
   hint.hidden = !said;
   hint.textContent = said;
 }
 
 function macroRow(entry) {
-  return `<li class="m${entry.enabled ? "" : " off"}" data-macro="${esc(entry.key)}"><input data-m="0" value="${esc(entry.key)}" aria-label="Viết tắt" spellcheck="false"><input data-m="1" value="${esc(
+  return `<li class="m${entry.enabled ? "" : " off"}" data-macro="${esc(entry.key)}"><input data-m="0" value="${esc(
+    entry.key,
+  )}" aria-label="${esc(T.macro.keyField)}" spellcheck="false"><input data-m="1" value="${esc(
     entry.value,
-  )}" aria-label="Thay bằng ${esc(entry.key)}" spellcheck="false"><button class="x" data-del="1" aria-label="Xoá ${esc(
+  )}" aria-label="${esc(T.macro.valueField)}" spellcheck="false"><button class="x" data-del="1" aria-label="Xóa ${esc(
     entry.key,
   )}"><svg viewBox="0 0 12 12" width="12" height="12"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></li>`;
 }
@@ -210,44 +196,64 @@ const PAGES = {
   home() {
     const granted = view.daemon.connected && view.daemon.permission === "granted";
     const old = view.daemon.paused_by_engine;
-    const note = old ? `<div class="note" role="status"><span>${esc(old)} vẫn đang chạy nên goKeys tạm dừng gõ.</span><button class="go" data-go="predecessor">Thoát ${esc(
-      old,
-    )}</button></div>` : !view.daemon.connected
-      ? `<div class="note" role="status"><span>Bộ gõ chưa chạy</span><button class="go" data-go="start">Bật goKeys</button></div>`
-      : granted
-        ? ""
-        : `<div class="note" role="status"><span>Chưa có quyền Trợ năng</span><button class="go" data-go="pane">Mở Cài đặt</button></div>`;
-    return `${note}${view.notice ? `<div class="note" role="status"><span>${esc(view.notice)}</span></div>` : ""}<div class="top"><h1>${esc(targetApp())}</h1><span class="quiet">đổi nhanh</span>${
-      ""
-    }<button class="hk" data-hk="0" aria-label="Đổi Việt / Anh: ${esc(storedChordLabel(view.config.switch_key_status))}">${esc(
+    const notices = [];
+    if (old) {
+      const n = T.notice.engine(old);
+      notices.push(
+        `<div class="note" role="status"><span>${esc(n.title)}. ${esc(n.detail)}</span><button class="go" data-go="predecessor">${esc(
+          n.go,
+        )}</button></div>`,
+      );
+    } else if (!view.daemon.connected) {
+      notices.push(
+        `<div class="note" role="status"><span>${esc(T.notice.offline.title)}</span><button class="go" data-go="start">${esc(
+          T.notice.offline.go,
+        )}</button></div>`,
+      );
+    } else if (!granted) {
+      notices.push(
+        `<div class="note" role="status"><span>${esc(T.notice.permission.title)}</span><button class="go" data-go="pane">${esc(
+          T.notice.permission.go,
+        )}</button></div>`,
+      );
+    }
+    if (view.notice) notices.push(`<div class="note" role="status"><span>${esc(view.notice)}</span></div>`);
+    // Never "Mọi ứng dụng": with per-app memory off, or the app unknown, the
+    // title is the panel's own name for what it sets.
+    const title = targetApp();
+    return `${notices.join("")}<div class="top"><h1>${esc(title)}</h1><span class="quiet">${esc(
+      T.panel.switchLabel,
+    )}</span><button class="hk" data-hk="0" data-tip="${esc(T.phim[0][1])}" aria-label="${esc(T.hotkey.switch_key_status)}">${esc(
       storedChordLabel(view.config.switch_key_status),
-    )}</button></div>${opts("language", LANGS, view.config.language, true)}<h2>Kiểu gõ</h2>${opts(
-      "method",
-      METHODS,
-      view.config.method,
-    )}<div style="padding-top:8px"><div class="rw nb"><span>Bảng mã</span><select id="f-encoding" data-field="encoding" aria-label="Bảng mã">${ENCODINGS.map(
-      ([key, text]) => `<option value="${esc(key)}"${view.config.encoding === key ? " selected" : ""}>${esc(text)}</option>`,
-    ).join("")}</select></div>${nav("khi", "Khi gõ", `${enabled(SWITCH_GROUPS.khi)} đang bật`)}${nav(
-      "tat",
-      "Gõ tắt",
-      `${macros.length} mục`,
-    )}${nav("app", "Ứng dụng", `${apps.length} ứng dụng`)}${nav(
+    )}</button></div>${opts("language", T.language, view.config.language, true)}<h2>${esc(
+      T.panel.methodHeading,
+    )}</h2>${opts("method", T.method, view.config.method)}<div style="padding-top:8px"><div class="rw nb"><span>${esc(
+      T.panel.encodingLabel,
+    )}</span><button class="gk-box" id="f-encoding" type="button"></button></div>${nav(
+      "khi",
+      T.h_khi,
+      "",
+    )}${nav("tat", T.h_tat, T.panel.rows.tat(macros.length))}${nav("app", T.h_app, T.panel.rows.app(apps.filter((entry) => entry.name).length))}${nav(
       "phim",
-      "Phím tắt",
-      storedChordLabel(view.config.switch_key_status),
-    )}${nav("may", "Hệ thống", `${enabled(SWITCH_GROUPS.sys)} đang bật`)}<button class="rw" data-win><span>Mọi cài đặt</span><span class="hk">⌘,</span></button></div>`;
+      T.h_phim,
+      "",
+    )}${nav("may", T.h_may, "")}<button class="rw" data-win><span>${esc(T.panel.allSettings)}</span><span class="hk">⌘,</span></button></div>`;
   },
   khi() {
-    return `<h2 style="padding-top:0">Đặt dấu</h2>${opts(
+    return `<h2 style="padding-top:0">${esc(T.toneHeading || "Đặt dấu")}</h2>${opts(
       "tone",
-      TONES,
+      T.tone,
       view.config.modern_orthography ? "modern" : "old",
-    )}<h2>Khi gõ</h2>${ticks(SWITCH_GROUPS.khi.slice(0, 4))}<h2>Gõ nhanh</h2>${ticks(SWITCH_GROUPS.khi.slice(4))}`;
+    )}<h2>${esc(T.h_khi)}</h2>${ticks(T.khi)}<h2>${esc(T.h_nhanh)}</h2>${ticks(T.nhanh)}`;
   },
   tat() {
-    return `<form data-add><input id="m-key" aria-label="Viết tắt" placeholder="hn" autocomplete="off" spellcheck="false"><input id="m-value" aria-label="Thay bằng" placeholder="Hà Nội" autocomplete="off" spellcheck="false"><button class="go">Thêm</button></form><ul id="macros">${macros
-      .map(macroRow)
-      .join("")}</ul><div class="end">${ticks(SWITCH_GROUPS.mac)}</div>`;
+    return `<form data-add><input id="m-key" autocomplete="off" spellcheck="false" placeholder="hn" data-tip="${esc(
+      T.macro.keyField,
+    )}" aria-label="${esc(T.macro.keyField)}"><input id="m-value" autocomplete="off" spellcheck="false" placeholder="Hà Nội" data-tip="${esc(
+      T.macro.valueField,
+    )}" aria-label="${esc(T.macro.valueField)}"><button class="go" type="submit">${esc(
+      T.macro.add,
+    )}</button></form><ul id="macros">${macros.map(macroRow).join("")}</ul><div class="end">${ticks(T.macroToggles)}</div>`;
   },
   app() {
     const named = apps.filter((entry) => entry.name);
@@ -255,32 +261,82 @@ const PAGES = {
       ? named
           .map(
             (entry) =>
-              `<div class="rw"><span>${esc(entry.name)}</span><select data-app="${esc(entry.id)}" aria-label="Cách gõ cho ${esc(
-                entry.name,
-              )}">${PANEL_MODES.map(
-                ([key, text]) =>
-                  `<option value="${esc(key)}"${
-                    (entry.excluded ? "excluded" : entry.language || "vietnamese") === key ? " selected" : ""
-                  }>${esc(text)}</option>`,
-              ).join("")}</select></div>`,
+              `<div class="rw"><span>${esc(entry.name)}</span><button class="gk-box" type="button" data-app="${esc(
+                entry.id,
+              )}" aria-label="${esc(entry.name)}"></button></div>`,
           )
           .join("")
-      : `<p class="quiet">Chưa có ứng dụng nào. Thêm trong cửa sổ Mọi cài đặt.</p>`;
-    return `${rows}<div class="end">${ticks(SWITCH_GROUPS.app)}</div>`;
+      : `<p class="quiet">${esc(T.panel.appsEmpty)}</p>`;
+    return `${rows}<div class="end">${ticks(T.app)}</div>`;
   },
   phim() {
-    return `<div class="rw"><span>Đổi Việt / Anh</span>${chordCap("switch_key_status", 0)}</div><label class="ph" data-d="Một tiếng ngắn khi đổi Việt / Anh"><input type="checkbox" id="beep"${(view.config?.switch_key_status ?? 0) & 0x8000 ? " checked" : ""}>Âm thanh khi đổi V/E</label><div class="rw"><span>Chuyển mã nhanh</span>${chordCap(
+    return `<div class="rw"><span>${esc(T.hotkey.switch_key_status)}</span>${chordCap(
+      "switch_key_status",
+      0,
+    )}</div><div class="rw"><span>${esc(T.hotkey.convert_hotkey)}</span>${chordCap(
       "convert_hotkey",
       1,
-    )}</div><div class="end">${ticks(SWITCH_GROUPS.hold)}</div><div class="end"><button class="rw nb" data-clip><span>Chuyển mã clipboard ngay</span></button></div>`;
+    )}</div><label class="ph" data-tip="${esc(T.beep[2])}"><input type="checkbox" id="beep"${
+      (view.config?.switch_key_status ?? 0) & 0x8000 ? " checked" : ""
+    }>${esc(T.beep[1])}</label><div class="end">${ticks(T.hold)}</div><div class="end"><button class="rw nb" data-clip data-tip="${esc(
+      T.convert.tip,
+    )}"><span>${esc(T.convert.run)}</span></button></div>`;
   },
   may() {
     const granted = view.daemon.connected && view.daemon.permission === "granted";
-    return `${ticks(SWITCH_GROUPS.sys)}<div class="end"><div class="rw nb"><span>Quyền Trợ năng</span><span class="quiet">${
-      !view.daemon.connected ? "chưa kiểm tra" : granted ? "Đã cấp" : "Chưa cấp"
-    }</span></div><button class="rw" data-quit><span>Thoát goKeys</span></button></div>`;
+    const words = T.permissionWord;
+    return `${ticks(T.system)}<div class="end"><div class="rw nb"><span>${esc(
+      platWords().accessibility,
+    )}</span><span class="quiet">${esc(
+      !view.daemon.connected ? words.unknown : granted ? words.granted : words.missing,
+    )}</span></div><button class="rw" data-quit data-tip="Tắt goKeys và bộ gõ"><span>${esc(
+      T.panel.quit,
+    )}</span></button></div>`;
   },
 };
+
+/* The chosen words of a row of choices, from the config. */
+function paintChoices() {
+  for (const [field, value] of [
+    ["language", view.config.language],
+    ["method", view.config.method],
+    [
+      "tone",
+      view.config.modern_orthography ? "modern" : "old",
+    ],
+  ]) {
+    for (const button of $$(`[data-choice="${field}"]`)) {
+      button.setAttribute("aria-checked", button.dataset.value === value ? "true" : "false");
+    }
+  }
+}
+
+/* The encoding box and the per-app mode boxes are our own listboxes. */
+function paintMenus() {
+  Menu.set($("#f-encoding"), {
+    label: T.panel.encodingLabel,
+    options: T.encoding.map(([value, label, detail]) => ({ value, label, detail })),
+    value: view.config.encoding,
+    onChange: (value) => persistField("encoding", value),
+  });
+  for (const box of $$("[data-app]")) {
+    const id = box.dataset.app;
+    const entry = apps.find((row) => row.id === id);
+    if (!entry) continue;
+    Menu.set(box, {
+      label: T.panel.rows.app(0).replace("0 ", ""),
+      options: T.appModes.map(([value, label]) => ({ value, label })),
+      value: entry.excluded ? "excluded" : entry.language || "vietnamese",
+      onChange: (mode) =>
+        saveApp({ ...entry, excluded: mode === "excluded", language: mode === "excluded" ? "" : mode })
+          .then((rows) => {
+            apps = rows;
+            open(page);
+          })
+          .catch((error) => fail("Lưu ứng dụng", error)),
+    });
+  }
+}
 
 /* ---- painting ------------------------------------------------------------ */
 function focusSnapshot() {
@@ -323,6 +379,8 @@ function open(next) {
   } else {
     restoreFocus(focus);
   }
+  paintChoices();
+  paintMenus();
   painted = signature();
   fit();
 }
@@ -391,6 +449,18 @@ document.addEventListener("click", (event) => {
     invoke("open_settings").catch((error) => report(`open_settings: ${error}`));
     return;
   }
+  const choice = target.closest("[data-choice]");
+  if (choice) {
+    const field = choice.dataset.choice;
+    const value = choice.dataset.value;
+    // The chosen word is painted at once; a refused save brings the stored one
+    // back with the next view (`persistField`).
+    for (const each of $$(`[data-choice="${field}"]`)) {
+      each.setAttribute("aria-checked", each === choice ? "true" : "false");
+    }
+    persistField(field === "tone" ? "modern_orthography" : field, field === "tone" ? value === "modern" : value);
+    return;
+  }
   const hk = target.closest("[data-hk]");
   if (hk) {
     const field = Number(hk.dataset.hk) === 0 ? "switch_key_status" : "convert_hotkey";
@@ -446,32 +516,8 @@ document.addEventListener("click", (event) => {
 
 document.addEventListener("change", (event) => {
   const target = event.target;
-  if (target.matches("input[type=radio][data-field]")) {
-    const field = target.dataset.field;
-    const value = field === "tone" ? target.value === "modern" : target.value;
-    const name = field === "tone" ? "modern_orthography" : field;
-    persistField(name, value);
-    return;
-  }
   if (target.matches("input[type=checkbox][data-field]")) {
     persistField(target.dataset.field, target.checked);
-    return;
-  }
-  if (target.matches("select[data-field]")) {
-    persistField(target.dataset.field, target.value);
-    return;
-  }
-  if (target.matches("select[data-app]")) {
-    const id = target.dataset.app;
-    const row = apps.find((entry) => entry.id === id);
-    if (!row) return;
-    const mode = target.value;
-    saveApp({ ...row, excluded: mode === "excluded", language: mode === "excluded" ? "" : mode })
-      .then((rows) => {
-        apps = rows;
-        open(page);
-      })
-      .catch((error) => fail("Không lưu được ứng dụng", error));
     return;
   }
   if (target.dataset.m !== undefined) {

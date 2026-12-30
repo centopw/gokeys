@@ -171,7 +171,13 @@ pub struct InputSnapshot {
     /// `LMGetKbdType()` at snapshot time: part of the layout, and the same
     /// non-thread-safe Carbon family.
     pub kbd_type: u8,
-    /// Whether the input source's first language tag is English.
+    /// Whether Vietnamese may compose here.
+    ///
+    /// A Latin keyboard layout says yes: German, French and US International
+    /// type the letters Vietnamese is spelled with, and OpenKey composed only
+    /// on an `en` language tag (XK#16). An input method says no. When the
+    /// interface type cannot be read, the source's first language tag decides,
+    /// as it always did.
     pub english: bool,
 }
 
@@ -180,6 +186,10 @@ impl InputSnapshot {
     /// a missing source or a missing languages array is **not English** — the
     /// `vOtherLanguage` setting then lets keys through instead of composing
     /// another language's text with Vietnamese rules.
+    ///
+    /// This is the language-tag answer, the one that decides when the input
+    /// source's type cannot be read: [`read_input`] replaces it with
+    /// `frontmost::input_source_may_compose` when it can.
     pub fn from_parts(layout: Option<&[u8]>, kbd_type: u8, language: Option<&str>) -> Self {
         Self {
             layout: layout.map(<[u8]>::to_vec).unwrap_or_default(),
@@ -418,11 +428,17 @@ pub fn read_input() -> InputSnapshot {
 fn read_input_inner() -> InputSnapshot {
     let language = crate::frontmost::input_source_language();
     let layout = crate::frontmost::keyboard_layout_data();
-    InputSnapshot::from_parts(
+    let mut snapshot = InputSnapshot::from_parts(
         layout.as_deref(),
         unsafe { ffi::LMGetKbdType() },
         language.as_deref(),
-    )
+    );
+    // Every Latin layout may compose, not only the `en` ones; an input method
+    // and a layout that cannot type ASCII pause Vietnamese.
+    if let Some(may) = crate::frontmost::input_source_may_compose() {
+        snapshot.english = may;
+    }
+    snapshot
 }
 
 /// Install the main-thread observers. Idempotent: the first call wins and the

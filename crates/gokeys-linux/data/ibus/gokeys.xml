@@ -15,7 +15,7 @@
     <version>0.1.0</version>
     <author>goKeys contributors</author>
     <license>MIT</license>
-    <homepage>https://github.com/centopw/viekey</homepage>
+    <homepage>https://github.com/centopw/gokeys</homepage>
     <textdomain>gokeys</textdomain>
     <engines>
         <engine>

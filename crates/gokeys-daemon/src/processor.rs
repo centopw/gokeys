@@ -93,16 +93,35 @@ pub struct InputCounters {
 }
 
 impl InputCounters {
-    /// Any of the four moved: something happened that was not this gesture.
+    /// Did anything happen besides this gesture?
     ///
     /// This is the ONLY thing that cancels a shortcut. "A key arrived here" is
     /// not enough: ⌘Tab and Raycast consume their keys before this tap can see
     /// them, and a click inside another app is swallowed the same way.
-    pub fn moved_since(self, earlier: Self) -> bool {
-        self.key_down != earlier.key_down
-            || self.flags_changed != earlier.flags_changed
+    ///
+    /// `flags_delivered` is how many `flagsChanged` events THIS tap handled
+    /// since `earlier` was taken, the gesture's own included. That makes the
+    /// modifier count readable: the window server already counted the release
+    /// (and, when our sample landed before it, the press too), so a clean
+    /// gesture's `flags_changed` grows by one more than the events we delivered.
+    ///
+    /// Two more means a modifier event this tap never saw. One more is left
+    /// alone: it is indistinguishable from the sample landing before the system
+    /// counted that same press, and the must-fix is that a clean `⌃⇧` fires
+    /// (`verifier #342`, measured on macOS). A foreign modifier press on its own
+    /// is also what typing in a secure field looks like, and the key that always
+    /// goes with a real shortcut is counted strictly.
+    pub fn moved_since(self, earlier: Self, flags_delivered: u32) -> bool {
+        // Keys, clicks and scrolls are strict: no gesture of ours produces one.
+        if self.key_down != earlier.key_down
             || self.mouse_down != earlier.mouse_down
             || self.scroll != earlier.scroll
+        {
+            return true;
+        }
+        // Wrapping: the counter is a `u32` the window server keeps, not ours.
+        let grown = self.flags_changed.wrapping_sub(earlier.flags_changed);
+        grown > flags_delivered.saturating_add(1)
     }
 }
 
@@ -121,9 +140,10 @@ fn system_input_counters() -> InputCounters {
         InputCounters {
             key_down: count(gokeys_macos::ffi::K_CG_EVENT_KEY_DOWN),
             flags_changed: count(gokeys_macos::ffi::K_CG_EVENT_FLAGS_CHANGED),
-            mouse_down: count(1) // kCGEventLeftMouseDown
-                .saturating_add(count(2)) // kCGEventLeftMouseUp: paired with a drag
-                .saturating_add(count(3)), // kCGEventRightMouseDown
+            // Every button's DOWN: 1 left, 3 right, 25 other (middle). The
+            // paired ups and the drags are left out on purpose — a mouse that
+            // merely moves must not cancel a gesture, a click must.
+            mouse_down: count(1).saturating_add(count(3)).saturating_add(count(25)),
             scroll: count(22), // kCGEventScrollWheel
         }
     }
@@ -194,6 +214,10 @@ pub struct Processor {
     /// never reaches this tap, so "no key arrived here" is not proof the person
     /// did nothing: the counter says so. `None` while no gesture is in flight.
     gesture_counters: Option<InputCounters>,
+    /// How many `flagsChanged` events this tap handled since that sample: the
+    /// ones the counter may legitimately show, the gesture's own release among
+    /// them.
+    gesture_flags: u32,
     /// Where the counters come from. A field so a test can inject them.
     counters_probe: fn() -> InputCounters,
     /// The per-app table, as a snapshot: deciding for one key must not read a
@@ -236,6 +260,7 @@ impl Processor {
             hold_until: None,
             modifier_press: false,
             gesture_counters: None,
+            gesture_flags: 0,
             counters_probe: system_input_counters,
             apps: AppTable::new(),
             excluded: false,
@@ -438,6 +463,8 @@ impl KeyProcessor for Processor {
         // chords stay off, and no gesture survives the hold.
         if self.holding() {
             self.modifier_press = false;
+            self.gesture_counters = None;
+            self.gesture_flags = 0;
             return Disposition::PassThrough;
         }
 
@@ -564,6 +591,7 @@ impl KeyProcessor for Processor {
         // counter, and a drag inside another app only shows up there).
         self.modifier_press = false;
         self.gesture_counters = None;
+        self.gesture_flags = 0;
     }
 
     fn modifiers_changed(&mut self, before: Modifiers, after: Modifiers) -> Disposition {
@@ -571,6 +599,8 @@ impl KeyProcessor for Processor {
         // this branch too: the gesture is the window's.
         if self.holding() {
             self.modifier_press = false;
+            self.gesture_counters = None;
+            self.gesture_flags = 0;
             return Disposition::PassThrough;
         }
         let before_held = held(before);
@@ -580,9 +610,15 @@ impl KeyProcessor for Processor {
             // What the whole system's input looked like the moment the gesture
             // started; anything that moved before the release cancels it.
             self.gesture_counters = Some((self.counters_probe)());
+            self.gesture_flags = 0;
             return Disposition::PassThrough;
         }
         if after_held == before_held {
+            // A modifier event that changed nothing we can name: still one this
+            // tap saw, so the counter's growth is accounted for.
+            if self.gesture_counters.is_some() {
+                self.gesture_flags = self.gesture_flags.saturating_add(1);
+            }
             return Disposition::PassThrough;
         }
 
@@ -590,6 +626,7 @@ impl KeyProcessor for Processor {
         // gesture: a modifier held while a key was typed is that key's modifier.
         if !self.modifier_press {
             self.gesture_counters = None;
+            self.gesture_flags = 0;
             return Disposition::PassThrough;
         }
         self.modifier_press = false;
@@ -599,7 +636,10 @@ impl KeyProcessor for Processor {
         // shortcut the person was really using elsewhere must not switch the
         // typing mode on its way up.
         let started = self.gesture_counters.take();
-        let moved = started.is_some_and(|earlier| (self.counters_probe)().moved_since(earlier));
+        self.gesture_flags = self.gesture_flags.saturating_add(1); // the release
+        let delivered = self.gesture_flags;
+        let moved =
+            started.is_some_and(|earlier| (self.counters_probe)().moved_since(earlier, delivered));
         if moved {
             return Disposition::PassThrough;
         }
@@ -1236,8 +1276,12 @@ mod tests {
         );
     }
 
-    /// Counters a test moves by hand: `COUNTERS` is what the probe reads.
+    /// Counters a test moves by hand: `COUNTERS` is what the probe reads. One
+    /// process, one static, so the tests that use it take turns.
     static COUNTERS: AtomicU64 = AtomicU64::new(0);
+
+    /// Held for the whole of a test that drives [`COUNTERS`].
+    static COUNTERS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     /// Pack a `InputCounters` into the one word the static holds.
     fn packed(counters: InputCounters) -> u64 {
@@ -1265,6 +1309,60 @@ mod tests {
     }
 
     #[test]
+    fn a_clean_bare_modifier_chord_fires_with_the_system_counts() {
+        // Verifier #342 q3, the case that broke the first version: the window
+        // server counts the modifier RELEASE itself, so the count ALWAYS moves
+        // between the press and the release — and when the sample landed before
+        // the system counted the press, it moves by two. A clean `⌃⇧` must fire.
+        let ctrl = Modifiers {
+            ctrl: true,
+            ..Modifiers::NONE
+        };
+        let both = Modifiers {
+            ctrl: true,
+            shift: true,
+            ..Modifiers::NONE
+        };
+        let _serial = COUNTERS_LOCK
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let (injector, _records) = RecordingInjector::new();
+        let mut processor = Processor::new(
+            Config {
+                switch_key_status: 0x0000_09FE, // Ctrl+Shift, modifiers only
+                language: Language::Vietnamese,
+                ..telex_config()
+            },
+            Box::new(injector),
+        )
+        .with_counter_probe(injected_counters);
+        set_counters(InputCounters {
+            flags_changed: 100,
+            ..InputCounters::default()
+        });
+        for (from, to) in [
+            (Modifiers::NONE, ctrl),
+            (ctrl, both),
+            (both, ctrl),
+            (ctrl, Modifiers::NONE),
+        ] {
+            // +1 per change, before the call — what the probe measured on this
+            // Mac: the press and the release each move the counter by one.
+            let now = unpacked(COUNTERS.load(Ordering::SeqCst));
+            set_counters(InputCounters {
+                flags_changed: now.flags_changed + 1,
+                ..now
+            });
+            processor.modifiers_changed(from, to);
+        }
+        assert_eq!(
+            processor.engine().config().language,
+            Language::English,
+            "a clean Ctrl+Shift fires the chord it is bound to"
+        );
+    }
+
+    #[test]
     fn a_bare_modifier_chord_cancels_on_anything_the_tap_never_saw() {
         // `⌃⇧` is a shortcut some Mac users press all day inside OTHER apps:
         // Raycast, ⌘Tab, a click, a scroll. None of those reach this tap, so
@@ -1276,36 +1374,49 @@ mod tests {
             shift: true,
             ..Modifiers::NONE
         };
-        // A chord bound to exactly Ctrl+Shift, modifiers only (`0x900` + `0xFE`).
-        let config = Config {
-            switch_key_status: 0x0000_09FE,
-            ..telex_config()
-        };
         let baseline = InputCounters {
             key_down: 1_000,
             flags_changed: 5_000,
             mouse_down: 10,
             scroll: 3,
         };
+        let _serial = COUNTERS_LOCK
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         let run = |before: InputCounters, after: InputCounters| {
             let (injector, _records) = RecordingInjector::new();
-            let mut processor = Processor::new(config.clone(), Box::new(injector))
-                .with_counter_probe(injected_counters);
+            let mut processor = Processor::new(
+                Config {
+                    switch_key_status: 0x0000_09FE,
+                    ..telex_config()
+                },
+                Box::new(injector),
+            )
+            .with_counter_probe(injected_counters);
             set_counters(before);
             processor.modifiers_changed(Modifiers::NONE, ctrl_shift);
             set_counters(after);
             let disposition = processor.modifiers_changed(ctrl_shift, Modifiers::NONE);
             (disposition, processor.engine().config().language)
         };
+        // macOS counts the release, and the press too when the sample landed
+        // before it: a clean gesture is +1 or +2 on the modifier count.
+        for growth in [1u32, 2] {
+            assert_eq!(
+                run(
+                    baseline,
+                    InputCounters {
+                        flags_changed: baseline.flags_changed + growth,
+                        ..baseline
+                    }
+                ),
+                (Disposition::Consumed, Language::English),
+                "a clean ⌃⇧ (+{growth} on the system's modifier count) fires"
+            );
+        }
 
-        // Nothing else happened: the gesture the person meant.
-        assert_eq!(
-            run(baseline, baseline),
-            (Disposition::Consumed, Language::English),
-            "a clean ⌃⇧ is the chord"
-        );
-
-        // A key another app took (⌘Tab, Raycast): cancelled, not fired.
+        // A key another app took (⌘Tab, Raycast): cancelled, not fired. Strict:
+        // no gesture of ours types a key.
         let mut keyed = baseline;
         keyed.key_down += 1;
         assert_eq!(
@@ -1314,13 +1425,7 @@ mod tests {
             "a key this app never saw cancels the gesture"
         );
 
-        // A modifier press the tap did not deliver (a synthetic one from another
-        // process): cancelled too.
-        let mut flags = baseline;
-        flags.flags_changed += 1;
-        assert_eq!(run(baseline, flags).0, Disposition::PassThrough);
-
-        // A click, and a scroll: cancelled.
+        // A click, and a scroll: cancelled. Also strict.
         for moved in [
             InputCounters {
                 mouse_down: baseline.mouse_down + 1,
@@ -1333,6 +1438,21 @@ mod tests {
         ] {
             assert_eq!(run(baseline, moved).0, Disposition::PassThrough);
         }
+
+        // The modifier count beyond the two the release can account for: a
+        // modifier event this tap never saw.
+        assert_eq!(
+            run(
+                baseline,
+                InputCounters {
+                    flags_changed: baseline.flags_changed + 3,
+                    ..baseline
+                }
+            )
+            .0,
+            Disposition::PassThrough,
+            "a modifier event past the release and the press cancels"
+        );
     }
 
     #[test]

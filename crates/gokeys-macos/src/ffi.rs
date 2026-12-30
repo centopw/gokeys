@@ -411,6 +411,9 @@ extern "C" {
     pub fn CFGetTypeID(cf: CFTypeRef) -> usize;
     pub fn CFBooleanGetTypeID() -> usize;
     pub fn CFBooleanGetValue(boolean: CFTypeRef) -> bool;
+    /// Two CoreFoundation values are equal (toll-free bridged strings compare
+    /// by content).
+    pub fn CFEqual(a: CFTypeRef, b: CFTypeRef) -> u8;
 }
 
 #[link(name = "ApplicationServices", kind = "framework")]
@@ -442,6 +445,16 @@ extern "C" {
     pub fn TISGetInputSourceProperty(source: CFTypeRef, key: CFStringRef) -> CFTypeRef;
     pub static kTISPropertyUnicodeKeyLayoutData: CFStringRef;
     pub static kTISPropertyInputSourceLanguages: CFStringRef;
+    /// What kind of input source this is: `kTISTypeKeyboardLayout` for a
+    /// layout, one of the `kTISTypeKeyboardInputMode` values for an input
+    /// method (`docs/01-liveness.md`, "the keyboard the person is typing on").
+    pub static kTISPropertyInputSourceType: CFStringRef;
+    /// `kTISTypeKeyboardLayout`: the source maps keys to characters and does
+    /// nothing else.
+    pub static kTISTypeKeyboardLayout: CFStringRef;
+    /// Whether the source can type ASCII text. A Latin layout can (German,
+    /// French, US International); a script layout cannot.
+    pub static kTISPropertyInputSourceIsASCIICapable: CFStringRef;
     pub fn UCKeyTranslate(
         key_layout_ptr: *const c_void,
         virtual_key_code: u16,

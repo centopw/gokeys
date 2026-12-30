@@ -48,12 +48,20 @@ pub fn run(launch: crate::Launch) {
     // One window process at a time (`single.rs`): a launch while it is open
     // asks it for the same thing and ends here, before any window is built.
     match single::claim(&state.join("window.sock"), request.as_ref()) {
-        single::Claim::First(listener) => run_window(listener, launch),
+        single::Claim::First { listener, lock } => run_window(listener, lock, launch),
         single::Claim::HandedOver => {}
     }
 }
 
-fn run_window(listener: single::Listen, launch: crate::Launch) {
+fn run_window(
+    listener: single::Listen,
+    lock: gokeys_daemon::server::DaemonLock,
+    launch: crate::Launch,
+) {
+    // Held for the life of the process: while this binding is alive no second
+    // launch can become the window, and the kernel releases the lock when the
+    // process ends however it ends (`single.rs`).
+    let held = lock;
     let page = match &launch {
         crate::Launch::Page(page) => page.clone(),
         crate::Launch::Background => String::new(),
@@ -169,7 +177,6 @@ fn run_window(listener: single::Listen, launch: crate::Launch) {
         // this crate is recompiled and would miss a page added on the side.
         .build(tauri::tauri_build_context!())
         .expect("failed to build the goKeys settings window");
-    let lock = config_store::path().with_file_name("window.lock");
     let code = app.run_return(|app, event| {
         // A LaunchServices reopen (`open -a`) still lands here when nothing
         // else has claimed the window; an accessory app has nothing else that
@@ -178,9 +185,10 @@ fn run_window(listener: single::Listen, launch: crate::Launch) {
             show(app);
         }
     });
-    // The lock names this process while it lives (`single.rs`); leaving it
-    // behind would name a pid a later launch could reuse.
-    let _ = std::fs::remove_file(lock);
+    // The lock file stays: the kernel lock on it is released here, when this
+    // process ends and the handle drops. Deleting the file would let a launch
+    // create a new one while another still thinks it holds the old.
+    drop(held);
     std::process::exit(code);
 }
 

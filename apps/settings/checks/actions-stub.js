@@ -66,6 +66,7 @@
     window.__failing = cmd;
   };
   window.__chord = () => view.config.switch_key_status;
+  window.__view = () => view;
   window.__setConfig = (key, value) => {
     view.config[key] = value;
   };

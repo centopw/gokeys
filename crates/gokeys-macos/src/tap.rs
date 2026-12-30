@@ -269,15 +269,30 @@ struct TapHandle {
     run_loop: ffi::CFRunLoopRef,
     info: *mut std::ffi::c_void,
     callback: ffi::CGEventTapCallBack,
+    /// Asks the window server whether the tap is enabled, and whether the port
+    /// is still valid. Fields so a test can hold a stand-in handle: the real
+    /// calls dereference the port, and a fake pointer in a test is a crash, not
+    /// a measurement.
+    enabled_probe: fn(ffi::CGEventTapRef) -> bool,
+    valid_probe: fn(ffi::CGEventTapRef) -> bool,
+}
+
+/// The shipping answers: ask the window server.
+fn tap_is_enabled(tap: ffi::CGEventTapRef) -> bool {
+    unsafe { ffi::CGEventTapIsEnabled(tap) }
+}
+
+fn tap_is_valid(tap: ffi::CGEventTapRef) -> bool {
+    unsafe { ffi::CFMachPortIsValid(tap) }
 }
 
 impl TapControl for TapHandle {
     fn is_valid(&self) -> bool {
-        !self.tap.is_null() && unsafe { ffi::CFMachPortIsValid(self.tap) }
+        !self.tap.is_null() && (self.valid_probe)(self.tap)
     }
 
     fn is_enabled(&self) -> bool {
-        !self.tap.is_null() && unsafe { ffi::CGEventTapIsEnabled(self.tap) }
+        !self.tap.is_null() && (self.enabled_probe)(self.tap)
     }
 
     fn enable(&mut self) -> bool {
@@ -1524,6 +1539,8 @@ pub(crate) fn run(
             run_loop: std::ptr::null_mut(),
             info: std::ptr::null_mut(),
             callback: tap_callback,
+            enabled_probe: tap_is_enabled,
+            valid_probe: tap_is_valid,
         },
     });
     let info: *mut TapState = &mut *state;
@@ -1689,6 +1706,8 @@ mod tests {
             run_loop: std::ptr::null_mut(),
             info: std::ptr::null_mut(),
             callback: tap_callback,
+            enabled_probe: tap_is_enabled,
+            valid_probe: tap_is_valid,
         };
         assert!(!handle.recreate(), "no run loop, no tap");
         assert!(
@@ -1883,6 +1902,8 @@ mod tests {
                 run_loop: std::ptr::null_mut(),
                 info: std::ptr::null_mut(),
                 callback: tap_callback,
+                enabled_probe: tap_is_enabled,
+                valid_probe: tap_is_valid,
             },
         });
         let info: *mut TapState = &mut *state;
@@ -1992,6 +2013,8 @@ mod tests {
                 run_loop: std::ptr::null_mut(),
                 info: std::ptr::null_mut(),
                 callback: tap_callback,
+                enabled_probe: tap_is_enabled,
+                valid_probe: tap_is_valid,
             },
         });
         let info: *mut TapState = &mut *state;
@@ -2221,6 +2244,8 @@ mod tests {
                     run_loop: std::ptr::null_mut(),
                     info: std::ptr::null_mut(),
                     callback: tap_callback,
+                    enabled_probe: tap_is_enabled,
+                    valid_probe: tap_is_valid,
                 },
             })
         }
@@ -2429,6 +2454,8 @@ mod tests {
                     run_loop: std::ptr::null_mut(),
                     info: std::ptr::null_mut(),
                     callback: tap_callback,
+                    enabled_probe: tap_is_enabled,
+                    valid_probe: tap_is_valid,
                 },
             })
         }
@@ -2508,6 +2535,8 @@ mod tests {
                     run_loop: std::ptr::null_mut(),
                     info: std::ptr::null_mut(),
                     callback: tap_callback,
+                    enabled_probe: tap_is_enabled,
+                    valid_probe: tap_is_valid,
                 },
             })
         }
@@ -2598,6 +2627,8 @@ mod tests {
                 run_loop: std::ptr::null_mut(),
                 info: std::ptr::null_mut(),
                 callback: tap_callback,
+                enabled_probe: tap_is_enabled,
+                valid_probe: tap_is_valid,
             },
         })
     }
@@ -3046,11 +3077,13 @@ mod tests {
             handle.tap = std::ptr::null_mut();
         }
         fn fake_rearm(watchdog: &mut Watchdog, handle: &mut TapHandle, _now: u64) -> ReArm {
-            // A tap that was dropped is "recreated" here, the way the real
-            // watchdog rebuilds one: the test must see the capture return.
+            // The real watchdog creates a fresh tap when it finds none
+            // (`rearm` -> `create_tap`). This stand-in does the same thing
+            // visibly: a fake that answered ReEnabled while leaving the handle
+            // null would prove only the answer, not that the capture came back.
+            let _ = watchdog;
             if handle.tap.is_null() {
-                handle.tap = std::ptr::null_mut();
-                let _ = watchdog;
+                handle.tap = 1usize as *mut std::ffi::c_void;
                 ReArm::ReEnabled
             } else {
                 ReArm::Healthy
@@ -3073,8 +3106,14 @@ mod tests {
         );
         state.probe_permission_os = injected;
         state.drop_tap = note_drop;
+        // The tap handle is a stand-in, so nothing may hand it to the real
+        // window server: enabling and disabling are recorded, not performed.
+        state.enable_tap = |_tap| true;
+        state.disable_tap = |_tap| {};
         // A live tap, so the drop is observable without creating a real one.
         state.handle.tap = 1usize as *mut std::ffi::c_void;
+        state.handle.enabled_probe = |_tap| true;
+        state.handle.valid_probe = |_tap| true;
 
         // Revoked between ticks: the very next tick must notice, drop the tap and
         // turn capture off.
@@ -3099,10 +3138,15 @@ mod tests {
             "one drop, not one per tick"
         );
 
-        // Granted again: the next tick returns by itself.
+        // Granted again: the next tick returns by itself, tap and all.
+        assert!(state.handle.tap.is_null(), "the drop really forgot the tap");
         GRANTED.store(true, Ordering::SeqCst);
         state.on_tick();
         assert!(shared.session_active(), "the grant brings capture back");
+        assert!(
+            !state.handle.tap.is_null(),
+            "and with a tap installed again, not merely a flag"
+        );
     }
 
     /// While paused an OS disable event only records: re-enabling there would
@@ -3936,6 +3980,8 @@ mod tests {
                 run_loop: std::ptr::null_mut(),
                 info: std::ptr::null_mut(),
                 callback: tap_callback,
+                enabled_probe: tap_is_enabled,
+                valid_probe: tap_is_valid,
             },
         });
         let info: *mut TapState = &mut *state;

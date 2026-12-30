@@ -159,15 +159,37 @@ mod tests {
     /// carries.
     fn edited_fields() -> BTreeSet<String> {
         let mut fields = BTreeSet::new();
-        for page in ["ui/index.html", "ui/panel.html"] {
-            let html = read(page);
-            for rest in html.split("data-field=\"").skip(1) {
+        for page in ["ui/index.html", "ui/panel.html", "ui/panel.js"] {
+            let text = read(page);
+            for rest in text.split("data-field=\"").skip(1) {
                 let field = rest.split('"').next().unwrap_or_default();
-                if !field.is_empty() {
+                // A template (`data-field="${field}"`) is the tick builder, not a
+                // control's own name.
+                if !field.is_empty() && !field.contains('$') {
                     fields.insert(field.to_string());
                 }
             }
         }
+        // The tick rows and the choices name their fields as data, not as markup:
+        // `["field", "label", "tip"]` in one table (`copy.js`), used by both pages.
+        for opener in [
+            "  khi: [",
+            "  nhanh: [",
+            "  app: [",
+            "  sua: [",
+            "  macroToggles: [",
+            "  hold: [",
+            "  system: [",
+        ] {
+            for entry in table_entries(&read("ui/copy.js"), opener) {
+                let field = &entry[0];
+                if !field.is_empty() && !field.contains('$') {
+                    fields.insert(field.clone());
+                }
+            }
+        }
+        // The beep is the toggle chord's own bit, named once beside it.
+        fields.insert("switch_key_status".to_string());
         fields
     }
 
@@ -214,24 +236,47 @@ mod tests {
             .collect()
     }
 
-    /// The first element of each `["key", "text"]` pair of a shared table.
-    fn pairs_of(script: &str, opener: &str) -> Vec<String> {
+    /// The entries of a table in `copy.js`, as `["key", …]` lists.
+    ///
+    /// Each entry may span lines and may hold brackets of its own ("phím [ ]
+    /// giữ nguyên"), so an entry is delimited by `],` and its key is the first
+    /// quoted string inside it — never the deepest bracket.
+    fn table_entries(script: &str, opener: &str) -> Vec<Vec<String>> {
+        // The indent the opener sits at decides the closer that ends the table:
+        // `  khi: [` closes with `  ],`, a nested `    cases: [` with `    ],`.
+        let indent = opener.len() - opener.trim_start().len();
         let body = script
             .split_once(opener)
             .unwrap_or_else(|| panic!("{opener} is in the script"))
             .1;
-        let body = &body[..body.find("];").expect("the table closes")];
-        body.split("[")
-            .skip(1)
-            .map(|chunk| {
-                chunk
-                    .trim_start()
-                    .trim_start_matches('"')
-                    .split('"')
-                    .next()
-                    .unwrap_or_default()
-                    .to_string()
+        // A table assigned to a constant closes with `];`, one that is a field
+        // closes with `],`.
+        let end = ["],", "];"]
+            .iter()
+            .filter_map(|close| body.find(&format!("\n{}{close}", " ".repeat(indent))))
+            .min()
+            .expect("the table closes");
+        body[..end]
+            .split("],")
+            .filter_map(|entry| {
+                let mut parts = Vec::new();
+                let mut rest = entry;
+                while let Some(start) = rest.find('"') {
+                    let after = &rest[start + 1..];
+                    let stop = after.find('"')?;
+                    parts.push(after[..stop].to_string());
+                    rest = &after[stop + 1..];
+                }
+                (!parts.is_empty()).then_some(parts)
             })
+            .collect()
+    }
+
+    /// The first value of each entry: the setting name or the option's key.
+    fn pairs_of(script: &str, opener: &str) -> Vec<String> {
+        table_entries(script, opener)
+            .into_iter()
+            .map(|entry| entry[0].clone())
             .collect()
     }
 
@@ -249,9 +294,13 @@ mod tests {
             missing.is_empty(),
             "these data-field names are not settings in gokeys_core::Config: {missing:?}"
         );
+        // 24 settings, from the sheet's own tables: the four Khi gõ rows, the
+        // four Gõ nhanh rows, the two Theo ứng dụng rows, the five Sửa lỗi
+        // rows, the three Gõ tắt rows, the two hold chords, the three Hệ
+        // thống rows, and the toggle chord's own beep bit.
         assert!(
-            edited.len() >= 25,
-            "the two surfaces edit {} settings; the parity list is longer than that",
+            edited.len() >= 24,
+            "the two surfaces edit {} settings; the sheet lists 24",
             edited.len()
         );
     }
@@ -277,10 +326,13 @@ mod tests {
         }
 
         let html = read("ui/index.html");
-        // The panel builds its pages in the script, so its markup is there.
+        // Both pages take their choices from the one table (`copy.js`), so that
+        // table is where the offered values are checked.
+        let copy = read("ui/copy.js");
         let panel = read("ui/panel.js");
+        let _ = &panel;
         assert_eq!(
-            options_of(&html, "f-method"),
+            pairs_of(&copy, "  method: ["),
             names(&[
                 Method::Telex,
                 Method::Vni,
@@ -288,7 +340,7 @@ mod tests {
                 Method::SimpleTelex2,
             ])
         );
-        assert_eq!(options_of(&html, "f-encoding"), names(&Encoding::ALL));
+        assert_eq!(pairs_of(&copy, "  encoding: ["), names(&Encoding::ALL));
         // The panel's pickers are built from the shared table, so the shared
         // table must offer exactly the core's names and nothing else.
         let shared = read("ui/common.js");
@@ -296,9 +348,8 @@ mod tests {
             pairs_of(&shared, "const ENCODINGS = ["),
             names(&Encoding::ALL)
         );
-        let _ = &panel;
         assert_eq!(
-            options_of(&html, "f-ccase"),
+            pairs_of(&copy, "    cases: ["),
             names(&[
                 CaseChange::None,
                 CaseChange::Upper,
@@ -308,7 +359,7 @@ mod tests {
             ])
         );
         assert_eq!(
-            options_of(&html, "f-lang"),
+            pairs_of(&copy, "  language: ["),
             names(&[
                 gokeys_core::Language::Vietnamese,
                 gokeys_core::Language::English
@@ -316,25 +367,26 @@ mod tests {
             "the language picker names the two Language variants"
         );
         assert_eq!(
-            options_of(&html, "f-tone"),
+            pairs_of(&copy, "  tone: ["),
             vec!["old".to_string(), "modern".to_string()],
             "the tone picker is the modern_orthography flag, not an enum"
         );
+        let _ = (&html, options_of);
     }
 
     /// The three hints that were once wrong are printed exactly as the engine
     /// test proves them (`mod hints`), on both surfaces.
     #[test]
     fn the_checked_hints_are_the_ones_on_screen() {
-        let page = read("ui/index.html");
-        let panel = read("ui/panel.js");
+        // Both surfaces print their explanations from the one table (`copy.js`),
+        // so the words live there once.
+        let copy = read("ui/copy.js");
         for hint in [
-            "Dấu đứng yên khi gõ tiếp: hoafn ra hòan, không phải hoàn",
+            "Dấu nằm yên ở chữ vừa đặt. hoafn → hòan; khi tắt: hoàn",
             "Gõ windows vẫn ra windows, không thành ưindows",
-            "f ra ph, j ra gi. Với VNI, w ra qu",
+            "f → ph, j → gi. Với VNI: w → qu",
         ] {
-            assert!(page.contains(hint), "ui/index.html is missing {hint:?}");
-            assert!(panel.contains(hint), "ui/panel.js is missing {hint:?}");
+            assert!(copy.contains(hint), "ui/copy.js is missing {hint:?}");
         }
     }
 

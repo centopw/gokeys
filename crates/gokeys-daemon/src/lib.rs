@@ -795,6 +795,14 @@ impl<T: Transport> Daemon<T> {
     /// a method the window changed is a method the engine must use, even when
     /// no language travels with it (`verifier #326`, the p1 must-fix).
     ///
+    /// The CHARSET follows the same rule, because a per-app restore changes it
+    /// on the tap thread too: a toggle made in app A (Unicode) whose write is
+    /// drained after app B (TCVN3) came forward used to give B Unicode, and the
+    /// menu showed the document's TCVN3 — B typed the wrong characters and
+    /// nothing said so (`verifier #342` q1, q2). The engine's charset wins,
+    /// unless this write is what changes it: either it asks for another charset,
+    /// or the merge brought one from disk that the daemon had not read.
+    ///
     /// `language_is_instruction` is false for the tap's own write: there the
     /// language is the engine's, stated back to the document, never a request.
     fn try_write_config(
@@ -825,6 +833,9 @@ impl<T: Transport> Daemon<T> {
                 config
             }
         };
+        // The merge is what makes a charset change "someone else's decision": a
+        // window save that carries the charset it read is a copy, not a request.
+        let explicit_encoding = next.encoding != previous.encoding;
         let launch_at_login_changed = previous.launch_at_login != next.launch_at_login;
         let remembered = (previous.language != next.language || previous.encoding != next.encoding)
             .then(|| self.host.current_app().cloned())
@@ -844,10 +855,16 @@ impl<T: Transport> Daemon<T> {
             } else {
                 processor.engine().config().language
             };
+            pushed.encoding = if explicit_encoding {
+                next.encoding
+            } else {
+                processor.engine().config().encoding
+            };
             // The document states the mode too, and the menu, the window and the
             // icon draw it: an older copy would contradict the engine, and the
             // next save would push it back.
             self.config.language = pushed.language;
+            self.config.encoding = pushed.encoding;
             // A push resets the engine, so an equal config is not pushed: every
             // save would otherwise end the word in flight.
             if *processor.engine().config() != pushed {

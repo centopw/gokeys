@@ -52,6 +52,7 @@
     if (el.dataset.en !== undefined) return "macro:en";
     if (el.dataset.del !== undefined) return "macro:del";
     if (el.tagName === "SUMMARY") return "summary:" + el.textContent.trim().slice(0, 24);
+    if (el.dataset.choice && el.dataset.value) return "choice:" + el.dataset.choice;
     if (el.tagName === "BUTTON" && el.type === "submit") return "submit";
     return el.tagName.toLowerCase() + ":" + (el.className || "") + ":" + el.textContent.trim().slice(0, 16);
   };
@@ -64,7 +65,7 @@
     [/^field:/, ["set_config"]],
     [/^#try$/, ["type_text"]],
     [/^#conv-source$/, ["convert_text"]],
-    [/^#clipboard-convert$/, ["clipboard_convert"]],
+    [/^#clipboard-convert$/, "convert"],
     [/^#conv-(copy|save)$/, []],
     [/^#m-(key|value)$/, []],
     [/^#pop-mode$/, ["set_app"]],
@@ -86,9 +87,25 @@
     [/^macro:cell$/, ["set_macro", "remove_macro"]],
     [/^macro:en$/, ["set_macro"]],
     [/^macro:del$/, ["remove_macro"]],
-    [/^app:open$/, []],
+    // An app's name in the panel is our own listbox: opening it changes
+    // nothing, a row in it is the change (the panel has no popover).
+    [/^app:open$/, "app-open"],
     [/^app:select$/, ["set_app"]],
+    [/^#pop-(mode|encoding)$/, ["set_app"]],
+    // A row of choices: a click on one writes its field.
+    [/^choice:/, ["set_config"]],
+    // Our own listboxes: opening one chooses nothing, so a click on the button
+    // is exactly one call (none).
+    // Our own listboxes: a picker saves the choice it made; the add-an-app
+    // picker adds the app it names.
+    [/^#pick-/, ["set_config"]],
     [/^#app-add$/, ["set_app"]],
+    // Our own listbox: the button saves nothing; a row in its list does (the
+    // `listbox` phase below proves that).
+    [/^#m-add$/, ["set_macro"]],
+    [/^#xem-sum$/, []],
+    [/^#tt-sum$/, ["clipboard_write"]],
+    [/^#pop-(mode|encoding)$/, []],
     [/^#pop-remove$/, ["remove_app"]],
     [/^nav:/, []],
     [/^#win$/, ["open_settings"]],
@@ -99,6 +116,15 @@
   const expected = (k, control) => {
     for (const [pattern, want] of EXPECT) {
       if (!pattern.test(k)) continue;
+      if (control.disabled) return [];
+      if (want === "app-open") {
+        return panel ? ["set_app"] : [];
+      }
+      if (want === "convert") {
+        // The converter's action is off while the two charsets match and
+        // nothing else would change; a disabled button is not a control.
+        return control.disabled ? [] : ["clipboard_convert"];
+      }
       if (want !== "note") return want;
       // The one notice's fixing button does whichever the state asks for.
       return control.textContent.includes("Thoát ")
@@ -134,6 +160,26 @@
       const group = [...document.querySelectorAll(`input[type=radio][name="${el.name}"]`)];
       const other = group.find((node) => !node.checked);
       if (other) other.click();
+    } else if (el.dataset.choice && el.dataset.value) {
+      // Our own row of choices: choose another row than the one in force, or
+      // the page has nothing to save and rightly sends nothing.
+      const group = [...document.querySelectorAll(`[data-choice="${el.dataset.choice}"]`)];
+      const other = group.find((node) => node.getAttribute("aria-checked") !== "true");
+      (other ?? el).click();
+    } else if (el.classList.contains("pick") || el.classList.contains("gk-box")) {
+      // Our own listbox: press, point at another row, release — the one way a
+      // person picks a choice in it. The listbox phase below proves the save.
+      el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+      await sleep(60);
+      const rows = [...document.querySelectorAll("#gk-list .gk-opt")];
+      const other = rows.find((row) => row.getAttribute("aria-selected") !== "true") ?? rows[0];
+      if (other) {
+        other.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+        await sleep(30);
+        other.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, button: 0 }));
+        await sleep(60);
+      }
+      Menu.close();
     } else if (el.tagName === "SELECT") {
       const options = [...el.options].map((option) => option.value).filter((value) => value !== el.value);
       if (options.length) {
@@ -208,6 +254,8 @@
       await sleep(60);
       const calls = callsNow();
       results.push({ control: "app:open", calls });
+      // The panel's app row is a listbox: opening it changes nothing. The
+      // window's name opens the popover, likewise with no call.
       if (calls.length) faults.push({ kind: "wrong-calls", control: "app:open", calls, want: [] });
       for (const el of mine("#pop input, #pop select, #pop button")) {
         await interact(el);
@@ -232,11 +280,55 @@
       }
     }
     mark("popover-done");
+  // Our own listbox, end to end: opening it changes nothing, a row in it is the
+  // change, and the page saves exactly once.
+  {
+    const box = document.getElementById("f-encoding") || document.getElementById("pick-method");
+    if (box) {
+      reset();
+      box.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+      await sleep(120);
+      const opened = callsNow();
+      const rows = [...document.querySelectorAll("#gk-list .gk-opt")];
+      results.push({ control: "listbox:open", calls: opened, rows: rows.length });
+      if (opened.length) faults.push({ kind: "listbox-open-saved", control: "listbox:open", calls: opened });
+      if (!rows.length) {
+        faults.push({ kind: "listbox-empty", control: "listbox:open", box: box.id });
+      } else {
+        const other = rows.find((row) => row.getAttribute("aria-selected") !== "true") ?? rows[0];
+        reset();
+        // `controls.js` chooses on the release: press, then let go.
+        other.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+        await sleep(40);
+        other.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, button: 0 }));
+        other.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+        await sleep(160);
+        const chosen = callsNow();
+        results.push({ control: "listbox:choose", calls: chosen });
+        if (JSON.stringify(chosen) !== JSON.stringify(["set_config"])) {
+          faults.push({ kind: "listbox-choice-not-saved", control: "listbox:choose", calls: chosen });
+        }
+      }
+      Menu.close?.();
+    }
+  }
     // Same charset both sides and no case or mark change: the clipboard button
     // must say there is nothing to change, not claim a conversion.
-    const from = document.getElementById("f-cfrom");
-    const to = document.getElementById("f-cto");
-    const cases = document.getElementById("f-ccase");
+    // The converter's three choices are our own listboxes: choosing a row is the
+    // only way to set one, so the case picks "none" and the same charset twice
+    // through the list itself.
+    const from = document.getElementById("pick-cfrom");
+    const to = document.getElementById("pick-cto");
+    const cases = document.getElementById("pick-ccase");
+    // A real choice: send the value the page's own menu would, through the
+    // save the page uses, so the config really holds it.
+    const choose = async (button, key, value) => {
+      if (!button || !window.__setConfig) return;
+      const convert = { ...(window.__view?.()?.config?.convert ?? {}), [key]: value };
+      window.__setConfig("convert", convert);
+      window.__fire("gokeys://view");
+      await sleep(60);
+    };
     if (from && to && cases) {
       // The base loop toggled every switch, "Xoá dấu" among them; a converted
       // text with its marks removed is a real change, so put it back.
@@ -245,11 +337,12 @@
         marks.checked = false;
         marks.dispatchEvent(new Event("change", { bubbles: true }));
       }
-      cases.value = "none";
-      cases.dispatchEvent(new Event("change", { bubbles: true }));
-      to.value = from.value;
-      to.dispatchEvent(new Event("change", { bubbles: true }));
-      await sleep(40);
+      await choose(cases, "case", "none");
+      reset();
+      const current = window.__view?.()?.config?.convert?.from ?? "unicode";
+      await choose(to, "to", current);
+      await sleep(60);
+      reset();
       reset();
       document.getElementById("clipboard-convert").click();
       await sleep(80);
@@ -261,14 +354,14 @@
       if (!document.getElementById("clipboard-convert").disabled) {
         faults.push({ kind: "not-disabled-when-idle", control: "#clipboard-convert (same charset)" });
       }
-      // The action is off, and its own words say why (a disabled control takes
+      // The action is off, and its own tip says why (a disabled control takes
       // no click, so the reason has to be on it).
       const button = document.getElementById("clipboard-convert");
       if (!button.disabled) {
         faults.push({ kind: "not-disabled-when-idle", control: "#clipboard-convert (same charset)" });
       }
-      if (!button.title.includes("không có gì để đổi")) {
-        faults.push({ kind: "no-noop-message", control: "#clipboard-convert (same charset)", title: button.title });
+      if (!(button.dataset.tip || "").includes("khác nhau")) {
+        faults.push({ kind: "no-noop-message", control: "#clipboard-convert (same charset)", title: button.dataset.tip });
       }
     }
     const importButton = document.getElementById("macro-import");
@@ -316,6 +409,22 @@
   }
 
   mark("reset-done");
+  // No native control is left: our own listbox and tip are the only ones
+  // (`part B`, the coordinator's order). A `<select>` or a `title` attribute is
+  // a control the app does not draw.
+  {
+    const selects = document.querySelectorAll("select");
+    const titles = [...document.querySelectorAll("[title]")];
+    if (selects.length) faults.push({ kind: "native-select", control: "page", count: selects.length });
+    if (titles.length) {
+      faults.push({
+        kind: "native-title",
+        control: "page",
+        count: titles.length,
+        what: titles.slice(0, 3).map((node) => node.id || node.className || node.tagName),
+      });
+    }
+  }
   // The panel's height, home -> a tall page -> home: the height that comes back
   // is the first one. Before the fix the page was stretched to the window, so
   // scrollHeight only ever grew and the panel kept its tallest page
@@ -357,6 +466,22 @@
     }
   }
   mark("reset-done");
+  // No native control is left: our own listbox and tip are the only ones
+  // (`part B`, the coordinator's order). A `<select>` or a `title` attribute is
+  // a control the app does not draw.
+  {
+    const selects = document.querySelectorAll("select");
+    const titles = [...document.querySelectorAll("[title]")];
+    if (selects.length) faults.push({ kind: "native-select", control: "page", count: selects.length });
+    if (titles.length) {
+      faults.push({
+        kind: "native-title",
+        control: "page",
+        count: titles.length,
+        what: titles.slice(0, 3).map((node) => node.id || node.className || node.tagName),
+      });
+    }
+  }
   // The shortcut recorder: what it must refuse, what it must record, and how it
   // ends (`person: shortcut capture does not work`; ⇧T once became "Chuyển mã
   // nhanh" and every capital T converted the clipboard).
@@ -454,7 +579,8 @@
       await phase("⌃⇧ alone", [(live) => key(live, "ControlLeft", { key: "Control", ctrl: true }), (live) => key(live, "ShiftLeft", { key: "Shift", ctrl: true, shift: true }), (live) => up(live, "Shift", { ctrl: true }), (live) => up(live, "Control")], beep() | 0x9fe);
       await phase("one modifier alone", [(live) => key(live, "ControlLeft", { key: "Control", ctrl: true }), (live) => up(live, "Control")], "refused");
       await phase("Esc", [(live) => key(live, "Escape", { key: "Escape" })], "cancel");
-      await phase("Backspace", [(live) => key(live, "Backspace", { key: "Backspace" })], 0xfe0000fe);
+      // ⌫ clears the keys and keeps the sound bit (coordinator #326).
+      await phase("Backspace", [(live) => key(live, "Backspace", { key: "Backspace" })], (beep() | 0xfe0000fe) >>> 0);
       await phase("blur", [(live) => window.dispatchEvent(new Event("blur"))], "cancel");
       // A held key repeats; a repeat is not a chord and changes nothing on
       // screen either.
@@ -474,7 +600,9 @@
     // sentence or an empty row on the panel's app page is the same fault with
     // the name missing instead of wrong.
     const nameless = document.getElementById("panel")
-      ? [...document.querySelectorAll("#pg .rw > span")].filter((span) => !span.textContent.trim())
+      ? [...document.querySelectorAll("#pg .rw > span")].filter(
+          (span) => !span.textContent.trim() && span.closest(".rw")?.querySelector("[data-app]"),
+        )
       : [...document.querySelectorAll("#apps [data-app]")].filter((button) => !button.textContent.trim());
     if (nameless.length) {
       faults.push({ kind: "nameless-app-drawn", control: "apps", count: nameless.length });

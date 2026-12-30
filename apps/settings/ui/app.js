@@ -1,16 +1,28 @@
 /* The window: the setup as Vietnamese sentences on one page.
  *
- * Everything on screen comes from one `view` (Rust renders it), plus the two
- * tables the window edits (shortcuts, apps). A change is written as the
- * smallest patch onto the newest config; a render that arrives while a control
- * has focus, a popover is open or text is typed paints around them, never over
- * them. */
+ * Every word comes from `copy.js` (`T`), every choice is our own listbox
+ * (`controls.js`, `Menu`), and every explanation is our own tip (`data-tip`), so
+ * nothing here is the webview's native control. Everything on screen comes from
+ * one `view` (Rust renders it), plus the two tables the window edits. A change
+ * is written as the smallest patch onto the newest config; a render that
+ * arrives while a control has focus, a list is open or text is typed paints
+ * around them, never over them. */
 
 let view = null; // the last render from Rust
 let macros = []; // the shortcut table as last read or saved
 let apps = []; // the per-app table as last read or saved
+let appChoices = []; // the installed bundles "Thêm ứng dụng" offers
 let macrosAll = false; // whether the whole shortcut table is shown
-/* The shortcut recorder, shared with the panel (`common.js`). */
+let converted = ""; // the last conversion, for "Sao chép kết quả"
+let routed = null; // the last row Rust asked the window to scroll to
+let popApp = null; // the app whose popover is open, by id
+
+const $ = (selector, node = document) => node.querySelector(selector);
+const $$ = (selector, node = document) => [...node.querySelectorAll(selector)];
+const esc = (text) =>
+  String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+/* ---- the shortcut recorder, shared with the panel ------------------------ */
 const recorder = createRecorder({
   onHold: (hold) => invoke?.("hold_hotkeys", { hold })?.catch((error) => report(`hold_hotkeys: ${error}`)),
   onChange: () => paintChords(),
@@ -19,14 +31,17 @@ const recorder = createRecorder({
     if (field) persistField(field, withBeep(view?.config?.[field], packed));
   },
   onClear: (field) => {
-    if (field) persistField(field, UNSET_CHORD);
+    // ⌫ clears the keys, not the sound: the beep is the person's other choice
+    // and lives in the same value (`withBeep` keeps it for a recording).
+    if (field) persistField(field, withBeep(view?.config?.[field], UNSET_CHORD));
   },
 });
+
 let recMessage = "";
 let recTimer = 0;
 
-/* The one line under the shortcut buttons: what is being heard, or why the
- * keys were refused. */
+/* The one line under the shortcut rows: what is being heard, or why the keys
+ * were refused. A refusal is the louder line. */
 function recNote(text) {
   recMessage = text;
   paintChords();
@@ -36,25 +51,16 @@ function recNote(text) {
     paintChords();
   }, 4000);
 }
-let popApp = null; // the app whose popover is open, by id
-let converted = ""; // the last conversion, for Chép kết quả / Ghi ra tệp
-let appChoices = []; // the installed bundles "Thêm ứng dụng" offers
-let routed = null; // the last row Rust asked the window to scroll to
 
-const $ = (selector, node = document) => node.querySelector(selector);
-const $$ = (selector, node = document) => [...node.querySelectorAll(selector)];
-const esc = (text) =>
-  String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-
-const baseHint = "Bấm vào chữ màu xanh để đổi. Mọi thay đổi có hiệu lực ngay.";
+/* ---- the footer ---------------------------------------------------------- */
+const baseHint = T.footer.hint;
 let hintTimer = 0;
 
-/* The footer's one line: a hovered control's own explanation, else what just
- * happened, else the standing invitation. */
+/* The footer's one line: what just happened, else the standing sentence. */
 function say(text) {
   $("#hint").textContent = text;
   clearTimeout(hintTimer);
-  hintTimer = setTimeout(() => ($("#hint").textContent = baseHint), 4000);
+  hintTimer = setTimeout(() => ($("#hint").textContent = baseHint), 6000);
 }
 
 function report(message) {
@@ -65,62 +71,12 @@ function report(message) {
   }
 }
 
-/* A failure the person reads: a plain Vietnamese sentence; the raw text goes to
+/* A failure the person reads: one sentence from the sheet; the raw text goes to
  * the terminal. */
-function fail(title, error) {
-  report(`${title}: ${error}`);
-  say(`${title}. Chi tiết đã ghi vào nhật ký của ứng dụng.`);
+function fail(what, error) {
+  report(`${what}: ${error}`);
+  say(T.footer.failed(what));
 }
-
-/* ---- the shortcut chords ------------------------------------------------- */
-function chordButton(slot, field) {
-  const stored = view?.config?.[field];
-  if (recorder.active && recorder.field === field) return { text: recorder.label, rec: true };
-  const label = storedChordLabel(stored);
-  return { text: label === "chưa đặt" ? "Đặt phím" : label, rec: false };
-}
-
-function paintChords() {
-  const fields = ["switch_key_status", "convert_hotkey"];
-  fields.forEach((field, slot) => {
-    const button = slot === 0 ? $("#hk-toggle") : $("#hk-convert");
-    const state = chordButton(slot, field);
-    button.textContent = state.text;
-    button.classList.toggle("rec", state.rec);
-    button.classList.toggle("none", state.text === "chưa đặt" && !state.rec);
-    button.setAttribute(
-      "aria-label",
-      `${HOTKEYS[field]}: ${state.rec ? "đang ghi" : storedChordLabel(view?.config?.[field])}`,
-    );
-  });
-  const beep = $("#beep");
-  if (beep) beep.checked = Boolean((view?.config?.switch_key_status ?? 0) & 0x8000);
-  const hint = $("#rec-hint");
-  if (hint) {
-    // A refusal is the louder line: it says why the keys did nothing.
-    const said = recMessage || (recorder.active ? recorder.note : "");
-    hint.hidden = !said;
-    hint.textContent = said;
-  }
-  const conflict = $("#conflict");
-  const clash = hotkeyClash(view?.config);
-  conflict.hidden = !clash;
-  if (clash) {
-    $("#conflict-text").textContent = `Trùng tổ hợp ${chordLabel(view?.config?.switch_key_status)} với Chuyển mã nhanh.`;
-  }
-}
-
-document.addEventListener("keydown", (event) => {
-  if (recorder.keydown(event)) event.stopPropagation();
-});
-document.addEventListener("keyup", (event) => {
-  if (recorder.keyup(event)) event.stopPropagation();
-});
-// A click elsewhere, or the window losing focus, ends recording.
-document.addEventListener("pointerdown", (event) => {
-  if (recorder.active && !event.target.closest?.("[data-hk], #rec-hint")) recorder.blur();
-}, true);
-window.addEventListener("blur", () => recorder.blur());
 
 /* ---- saving -------------------------------------------------------------- */
 /* One field, written as one field. `render` adopts the answer, so the window
@@ -135,7 +91,7 @@ async function persistField(field, value) {
     });
     if (next) render(next);
   } catch (error) {
-    fail("Không lưu được cài đặt", error);
+    fail("Lưu cài đặt", error);
   }
 }
 
@@ -143,34 +99,231 @@ async function persist(change) {
   try {
     const next = await save(change);
     if (next) render(next);
-    return Boolean(next);
   } catch (error) {
-    fail("Không lưu được cài đặt", error);
-    return false;
+    fail("Lưu cài đặt", error);
   }
+}
+
+/* ---- the static parts of the page --------------------------------------- */
+/* Labels, headings and the tick rows are built once: a repaint only changes
+ * what a render can change (a checked box, a chosen word). */
+function buildPage() {
+  document.title = "goKeys";
+  document.documentElement.lang = "vi";
+
+  $("#h-thu").textContent = T.tryHeading;
+  $("#h-khi").textContent = T.h_khi;
+  $("#h-nhanh").textContent = T.h_nhanh;
+  $("#h-phim").textContent = T.h_phim;
+  $("#h-app").textContent = T.h_app;
+  $("#h-sua").textContent = T.h_sua;
+  $("#h-tat").textContent = T.h_tat;
+  $("#h-ma").textContent = T.h_ma;
+  $("#h-may").textContent = T.h_may;
+
+  const tryInput = $("#try");
+  tryInput.setAttribute("data-tip", T.tryTip);
+  tryInput.setAttribute("aria-label", T.tryHeading);
+
+  $("#g-khi").innerHTML = T.khi.map(tick).join("");
+  $("#g-nhanh").innerHTML = T.nhanh.map(tick).join("");
+  $("#g-app").innerHTML = T.app.map(tick).join("");
+  $("#g-sua").innerHTML = T.sua.map(tick).join("");
+  $("#g-macro").innerHTML = T.macroToggles.map(tick).join("");
+  $("#g-hold").innerHTML = T.hold.map(tick).join("");
+  $("#g-beep").innerHTML = tick(T.beep);
+  $("#g-sys").innerHTML = T.system
+    .filter(([, , , platform]) => !platform || platform === "mac")
+    .map(tick)
+    .join("");
+
+  // The two shortcut rows: a label on the left, the key on the right.
+  $("#l-switch").textContent = T.hotkey.switch_key_status;
+  $("#l-convert").textContent = T.hotkey.convert_hotkey;
+  $("#hk-toggle").setAttribute("data-tip", T.phim[0][1]);
+  $("#hk-convert").setAttribute("data-tip", T.phim[1][1]);
+  $("#conflict-clear").textContent = T.clash.clear;
+
+  // The macro form.
+  const key = $("#m-key");
+  const value = $("#m-value");
+  key.setAttribute("aria-label", T.macro.keyField);
+  key.setAttribute("placeholder", "hn");
+  key.setAttribute("data-tip", "Ví dụ: hn");
+  value.setAttribute("aria-label", T.macro.valueField);
+  value.setAttribute("placeholder", "Hà Nội");
+  value.setAttribute("data-tip", "Ví dụ: Hà Nội");
+  const add = $("#m-add");
+  add.textContent = T.macro.add;
+  add.setAttribute("data-tip", "Thêm một từ gõ tắt");
+
+  // The converter's sentence and its actions.
+  $("#conv-title").innerHTML =
+    `${T.convert.title} ${T.convert.from} <button class="pick" id="pick-cfrom" type="button"></button> ` +
+    `${T.convert.to} <button class="pick" id="pick-cto" type="button"></button>, ` +
+    `<button class="pick" id="pick-ccase" type="button"></button>.`;
+  $("#pick-cfrom").setAttribute("data-tip", T.convert.tip);
+  const run = $("#clipboard-convert");
+  run.textContent = T.convert.run;
+  run.setAttribute("data-tip", T.convert.tip);
+  const preview = $("#xem");
+  $("#xem-sum").textContent = T.convert.preview;
+  preview.querySelector("#conv-source").setAttribute("placeholder", T.convert.source);
+  preview.querySelector("#conv-source").setAttribute("aria-label", T.convert.source);
+  preview.querySelector("#conv-source").setAttribute("data-tip", T.convert.source);
+  preview.querySelector("#conv-result").setAttribute("placeholder", T.convert.result);
+  preview.querySelector("#conv-result").setAttribute("aria-label", T.convert.result);
+  $("#conv-copy").textContent = T.convert.copy;
+  $("#conv-copy").setAttribute("data-tip", "Chép kết quả vào bộ nhớ tạm");
+  $("#conv-save").textContent = T.convert.save;
+  $("#conv-save").setAttribute("data-tip", "Ghi kết quả ra một tệp");
+
+  // Hệ thống.
+  $("#xem-sum").setAttribute("data-tip", T.convert.preview);
+  $("#tt-sum").textContent = T.technical.summary;
+  $("#reset").textContent = T.reset.label;
+  $("#reset").setAttribute("data-tip", T.reset.detail);
+  $("#repo").textContent = T.repo;
+  $("#repo").setAttribute("data-tip", "Mở trang goKeys trên GitHub");
+  $("#tt-list").innerHTML = [
+    ["keys", T.technical.keys],
+    ["latency", T.technical.latency],
+    ["dropped", T.technical.dropped],
+    ["uptime", T.technical.uptime],
+    ["lastError", T.technical.lastError],
+  ]
+    .map(([id, label]) => `<dt>${esc(label)}</dt><dd id="stat-${id === "lastError" ? "error" : id}">—</dd>`)
+    .join("");
+
+  // The shortcut table's own words.
+  paintMacroForm();
+}
+
+/* One tick row: a checkbox and its label, with the sheet's explanation as the
+ * tooltip. */
+function tick([field, label, tip, platform]) {
+  const id = field;
+  return `<label class="ph" data-tip="${esc(tip || label)}"><input type="checkbox" data-field="${esc(id)}"${
+    platform ? ` data-platform="${esc(platform)}"` : ""
+  }>${esc(label)}</label>`;
+}
+
+/* The typing test's placeholder follows the method, as the sheet writes it. */
+function paintTryPlaceholder() {
+  const vni = view?.config?.method === "vni";
+  $("#try").setAttribute("placeholder", vni ? T.tryPlaceholder.vni : T.tryPlaceholder.telex);
+}
+
+function paintMacroForm() {
+  $("#m-key").setAttribute("placeholder", "hn");
+  $("#m-value").setAttribute("placeholder", "Hà Nội");
+}
+
+/* ---- the four choices in the sentence ----------------------------------- */
+const PICKERS = {
+  lang: () => ({
+    id: "pick-lang",
+    label: "Ngôn ngữ",
+    options: T.language.map(([value, label, detail]) => ({ value, label, detail })),
+    value: view.config.language,
+    text: (option) => label(T.languageInSentence, option.value),
+    onChange: (value) => persistField("language", value),
+  }),
+  method: () => ({
+    id: "pick-method",
+    label: "Kiểu gõ",
+    options: T.method.map(([value, label, detail]) => ({ value, label, detail })),
+    value: view.config.method,
+    onChange: (value) => persistField("method", value),
+  }),
+  encoding: () => ({
+    id: "pick-encoding",
+    label: "Bảng mã",
+    options: T.encoding.map(([value, label, detail]) => ({ value, label, detail })),
+    value: view.config.encoding,
+    onChange: (value) => persistField("encoding", value),
+  }),
+  tone: () => ({
+    id: "pick-tone",
+    label: "Đặt dấu",
+    options: T.tone.map(([value, label, detail]) => ({ value, label, detail })),
+    value: view.config.modern_orthography ? "modern" : "old",
+    onChange: (value) => persistField("modern_orthography", value === "modern"),
+  }),
+};
+
+function paintSentence() {
+  for (const pick of Object.values(PICKERS)) {
+    const config = pick();
+    const chosen = config.options.find((option) => option.value === config.value);
+    $(`#${config.id}`).setAttribute("data-tip", chosen?.detail || config.label);
+    Menu.set($(`#${config.id}`), {
+      label: config.label,
+      options: config.options,
+      value: config.value,
+      text: config.text,
+      onChange: config.onChange,
+    });
+  }
+}
+
+/* ---- the converter's three choices ------------------------------------- */
+function paintConverter() {
+  const convert = view.config.convert;
+  const encodingOptions = T.encoding.map(([value, label, detail]) => ({ value, label, detail }));
+  for (const [id, label, value, key] of [
+    ["pick-cfrom", T.convert.from, convert.from, "from"],
+    ["pick-cto", T.convert.to, convert.to, "to"],
+  ]) {
+    Menu.set($(`#${id}`), {
+      label: "Bảng mã",
+      options: encodingOptions,
+      value,
+      onChange: (next) => persistField(`convert.${key}`, next),
+    });
+  }
+  Menu.set($("#pick-ccase"), {
+    label: T.convert.case,
+    options: T.convert.cases.map(([value, text]) => ({ value, label: text })),
+    value: convert.case,
+    onChange: (next) => persistField("convert.case", next),
+  });
+  paintConvertAction();
+}
+
+/* Converting to the charset a text is already in changes no character: the
+ * action says why and is turned off, instead of a success line about nothing. */
+function nothingToConvert() {
+  const convert = view.config.convert;
+  return convert.from === convert.to && convert.case === "none" && !convert.remove_marks;
+}
+
+function paintConvertAction() {
+  const button = $("#clipboard-convert");
+  const idle = nothingToConvert();
+  button.disabled = idle;
+  button.dataset.tip = idle ? T.convert.sameCharset : T.convert.tip;
 }
 
 /* ---- rendering ----------------------------------------------------------- */
 function render(next) {
   if (next) view = next;
   if (!view) return;
-  // While the replaced app's settings are still being taken over, the page is
-  // one sentence: showing a default document would read as the person's own.
-
   paintSentence();
   paintSwitches();
   paintConverter();
-  paintConvertAction();
+  paintTryPlaceholder();
   paintNotice();
   paintFooter();
   paintEngine();
   paintChords();
-  paintSystems();
+  paintMacros();
+  paintApps();
   paintRoute();
 }
 
-/* `--page <old name>` and the menu's items land on the row that replaced the
- * old page, so every existing shortcut still goes where it says. */
+/* A slug from `--page`, the menu, or the old pages, mapped to the row that now
+ * holds it: every existing shortcut still goes where it says. */
 const ROW = {
   "": "",
   "tong-quan": "",
@@ -189,22 +342,6 @@ function paintRoute() {
   $(`#${id}`)?.scrollIntoView({ block: "start" });
 }
 
-/* The sentence's four pickers, and the tone that shares its row. */
-function paintSentence() {
-  const config = view.config;
-  const pairs = [
-    ["lang", LANGS, config.language, (value) => value === "english" ? "tiếng Anh" : "tiếng Việt"],
-    ["method", METHODS, config.method, (value) => label(METHODS, value)],
-    ["encoding", ENCODINGS, config.encoding, (value) => label(ENCODINGS, value)],
-    ["tone", TONES, config.modern_orthography ? "modern" : "old", (value) => label(TONES, value)],
-  ];
-  for (const [name, options, value, text] of pairs) {
-    const select = $(`#f-${name}`);
-    if (select && select.value !== value) select.value = value;
-    $(`#tx-${name}`).textContent = text(value);
-  }
-}
-
 function paintSwitches() {
   // Every box is drawn from the stored value, focused or not: a control that
   // kept a stale value would send a change nobody made (`verifier #302` item 5).
@@ -212,135 +349,91 @@ function paintSwitches() {
     const value = Boolean(readField(view.config, box.dataset.field));
     if (box.checked !== value) box.checked = value;
   }
-}
-
-function paintConverter() {
-  const convert = view.config.convert;
-  for (const [name, options, value] of [
-    ["cf", ENCODINGS, convert.from],
-    ["ct", ENCODINGS, convert.to],
-    ["cc", CASES, convert.case],
-  ]) {
-    const id = name === "cf" ? "f-cfrom" : name === "ct" ? "f-cto" : "f-ccase";
-    const select = $(`#${id}`);
-    if (select && select.value !== value) select.value = value;
-  }
-  $("#tx-cfrom").textContent = label(ENCODINGS, convert.from);
-  $("#tx-cto").textContent = label(ENCODINGS, convert.to);
-  $("#tx-ccase").textContent = label(CASES, convert.case);
+  const beep = $("#beep");
+  const on = Boolean((view.config.switch_key_status ?? 0) & 0x8000);
+  if (beep && beep.checked !== on) beep.checked = on;
 }
 
 function paintFooter() {
   const daemon = view.daemon;
   const status = $("#st");
+  const words = T.footer.status;
   if (!daemon.connected) {
-    status.textContent = "Chưa chạy";
+    status.textContent = words.off;
     status.className = "bad";
-  } else if (daemon.paused_by_engine) {
-    status.textContent = "Tạm dừng";
-    status.className = "bad";
-  } else if (daemon.paused_by) {
-    status.textContent = "Tạm dừng";
+  } else if (daemon.paused_by_engine || daemon.paused_by) {
+    status.textContent = words.paused;
     status.className = "bad";
   } else if (daemon.health === "healthy") {
-    status.textContent = "Đang nhận phím";
+    status.textContent = words.healthy;
     status.className = "";
   } else {
     status.textContent = daemon.reason;
     status.className = "bad";
   }
-}
-
-function paintSystems() {
-  $("#version").textContent = `Phiên bản ${view.version}`;
-  $("#version").title = `Cấu hình: ${view.config_path}`;
+  if ($("#hint").textContent === "") $("#hint").textContent = baseHint;
 }
 
 /* The one notice above the sentence: the most serious state still true, with
- * its one fixing button. Order follows what stops typing, worst first. */
+ * its one fixing button. The order follows what stops typing, worst first. */
 function noticeOf() {
   const daemon = view.daemon;
   const config = view.config;
   const permission = daemon.permission;
-  // A config.json that could not be read was replaced by defaults; without
-  // this line the person's settings would vanish without a word.
   if (view.notice) {
-    return {
-      title: "Cài đặt cũ không đọc được",
-      detail: view.notice,
-      icon: true,
-    };
+    const notice = T.notice.corrupt(view.notice_path || "");
+    return { title: notice.title, detail: view.notice, icon: true };
   }
   if (daemon.connected && permission === "missing") {
+    const n = T.notice.permission;
     return {
-      title: "goKeys chưa gõ được trong ứng dụng khác",
-      detail: "Mở Cài đặt hệ thống và bật goKeys trong mục Trợ năng. Nếu chưa thấy tên, kéo biểu tượng này vào danh sách.",
-      go: ["Mở Cài đặt", () => openPane("accessibility")],
-      link: ["Bắt đầu lại", () => resetPermission()],
+      title: n.title,
+      detail: n.detail,
+      go: [n.go, () => openPane("accessibility")],
+      link: [n.again, () => resetPermission()],
       icon: true,
     };
   }
   if (daemon.connected && permission === "partial") {
-    return {
-      title: "Đã cấp Trợ năng, còn thiếu Giám sát đầu vào",
-      detail: "Bật goKeys trong Giám sát đầu vào để bắt được phím.",
-      go: ["Mở Cài đặt", () => openPane("input-monitoring")],
-    };
+    const n = T.notice.partial;
+    return { title: n.title, detail: n.detail, go: [n.go, () => openPane("input-monitoring")] };
   }
   if (daemon.connected && permission === "stale-entry") {
+    const n = T.notice.stale;
     return {
-      title: "Quyền cũ không còn hiệu lực",
-      detail: "Bản build đã đổi chữ ký nên macOS bỏ qua mục quyền cũ.",
-      go: ["Mở Cài đặt", () => openPane("accessibility")],
-      link: ["Bắt đầu lại", () => resetPermission()],
+      title: n.title,
+      detail: n.detail,
+      go: [n.go, () => openPane("accessibility")],
+      link: [n.again, () => resetPermission()],
       icon: true,
     };
   }
   if (daemon.connected && permission === "revoked-while-running") {
-    return {
-      title: "Quyền vừa bị thu hồi",
-      detail: "Bộ gõ đã dừng bắt phím cho tới khi được cấp lại.",
-      go: ["Mở Cài đặt", () => openPane("accessibility")],
-    };
+    const n = T.notice.revoked;
+    return { title: n.title, detail: n.detail, go: [n.go, () => openPane("accessibility")] };
   }
   if (!daemon.connected) {
+    const n = daemon.retry ? T.notice.offlineFailed : T.notice.offline;
     return {
-      title: daemon.retry ? "Không khởi động lại được bộ gõ" : "Bộ gõ chưa chạy",
-      detail: daemon.retry
-        ? daemon.reason
-        : "Các tuỳ chọn vẫn được lưu và dùng ngay khi bộ gõ chạy lại.",
-      go: ["Bật goKeys", () => retryDaemon()],
+      title: n.title,
+      detail: daemon.retry ? daemon.reason : T.notice.offline.detail,
+      go: [n.go, () => retryDaemon()],
     };
   }
   if (daemon.paused_by_engine) {
-    const name = daemon.paused_by_engine;
-    return {
-      title: `${name} vẫn đang chạy nên goKeys tạm dừng gõ.`,
-      detail: `Thoát ${name} để gõ tiếp.`,
-      go: [`Thoát ${name}`, () => quitPredecessor(name)],
-    };
+    const n = T.notice.engine(daemon.paused_by_engine);
+    return { title: n.title, detail: n.detail, go: [n.go, () => quitPredecessor(daemon.paused_by_engine)] };
   }
   if (daemon.paused_by) {
-    return {
-      title: "Bộ gõ đang tạm dừng",
-      detail: `${daemon.paused_by} đang giữ bàn phím. Bộ gõ tự chạy lại khi ứng dụng đó nhả phím.`,
-    };
+    const n = T.notice.paused(daemon.paused_by);
+    return { title: n.title, detail: n.detail };
   }
   if (config.encoding !== "unicode") {
-    return {
-      title: `Bảng mã đang là ${label(ENCODINGS, config.encoding)}`,
-      detail: "Chữ có thể hiện sai trong ứng dụng thông thường.",
-      go: ["Dùng Unicode", () => persist((config) => (config.encoding = "unicode"))],
-    };
-  }
-  if (daemon.warning) {
-    return { title: "Bộ gõ báo một vấn đề", detail: daemon.warning };
+    const n = T.notice.charset(label(T.encoding, config.encoding));
+    return { title: n.title, detail: n.detail, go: [n.go, () => persist((config) => (config.encoding = "unicode"))] };
   }
   if (daemon.last_error) {
-    return {
-      title: "Lỗi trong lần chạy này",
-      detail: "Chi tiết đã ghi vào nhật ký của ứng dụng.",
-    };
+    return { title: T.technical.lastError, detail: daemon.last_error };
   }
   return null;
 }
@@ -371,77 +464,90 @@ function paintNotice() {
  * it does not answer. */
 function paintEngine() {
   const daemon = view.daemon;
+  const said = T.technical;
   $("#stat-keys").textContent = daemon.connected ? String(daemon.keys_seen) : "—";
-  $("#stat-latency").textContent = daemon.connected
-    ? `${millis(daemon.last_latency_us)}, cao nhất ${millis(daemon.max_latency_us)}`
-    : "—";
+  $("#stat-latency").textContent = daemon.connected ? millis(daemon.last_latency_us) : "—";
   $("#stat-dropped").textContent = daemon.connected ? String(daemon.dropped) : "—";
   $("#stat-uptime").textContent = daemon.connected ? duration(daemon.uptime_ms) : "—";
   $("#stat-error").textContent = daemon.connected
     ? daemon.last_error
-      ? "có lỗi; chi tiết đã ghi vào nhật ký"
-      : "Không có"
-    : "chưa có bộ gõ";
-  const granted = daemon.connected && daemon.permission === "granted";
-  const partial = daemon.connected && daemon.permission === "partial";
-  $("#perm-line").textContent = !daemon.connected
-    ? "Chưa kiểm tra quyền: bộ gõ chưa chạy."
-    : `Quyền Trợ năng ${granted ? "đã cấp" : "chưa cấp"}, Giám sát đầu vào ${
-        granted ? "đã cấp" : partial ? "còn thiếu" : "chưa cấp"
-      }.`;
+      ? "có lỗi"
+      : said.none
+    : "—";
+  const words = T.permissionWord;
+  const accessibility = !daemon.connected ? words.unknown : daemon.permission === "granted" ? words.granted : words.missing;
+  const monitoring = !daemon.connected
+    ? words.unknown
+    : daemon.permission === "granted"
+      ? words.granted
+      : daemon.permission === "partial"
+        ? words.missing
+        : words.missing;
+  $("#perm-line").textContent = T.permissionLine(accessibility, monitoring);
+  $("#version").textContent = T.version(view.version);
 }
 
-/* ---- the actions --------------------------------------------------------- */
-function openPane(pane) {
-  invoke("open_pane", { pane })
-    .then(() => say("Đã mở Cài đặt hệ thống. Chọn goKeys trong danh sách."))
-    .catch((error) => fail("Không mở được Cài đặt", error));
+/* ---- the shortcut chords ------------------------------------------------- */
+function chordText(field) {
+  if (recorder.active && recorder.field === field) return recorder.label;
+  const stored = storedChordLabel(view?.config?.[field]);
+  return stored === "chưa đặt" ? T.record.unset : stored;
 }
 
-function resetPermission() {
-  invoke("reset_permission")
-    .then((reset) => say(`Đã chép lệnh xoá mục quyền cũ. ${reset.explanation}`))
-    .catch((error) => fail("Không chép được lệnh", error));
+function paintChords() {
+  for (const [field, id] of [
+    ["switch_key_status", "#hk-toggle"],
+    ["convert_hotkey", "#hk-convert"],
+  ]) {
+    const button = $(id);
+    const rec = recorder.active && recorder.field === field;
+    const text = chordText(field);
+    button.textContent = text;
+    button.classList.toggle("rec", rec);
+    button.classList.toggle("none", text === T.record.unset && !rec);
+    button.setAttribute("aria-label", `${T.hotkey[field]}: ${rec ? T.record.recording : text}`);
+  }
+  const hint = $("#rec-hint");
+  const said = recMessage || (recorder.active ? `${T.record.recording} ${T.record.hint}` : "");
+  hint.hidden = !said;
+  hint.textContent = said;
+  const conflict = $("#conflict");
+  const clash = hotkeyClash(view?.config);
+  conflict.hidden = !clash;
+  if (clash) $("#conflict-text").textContent = T.clash.text;
 }
 
-/* Ask the running old engine to quit. The daemon decides whether it may (it
- * will not kill another app); until it can, its own error text is what the
- * person reads, not a claim that something happened. */
-function quitPredecessor(name) {
-  invoke("quit_predecessor")
-    .then(() => say(`Đã yêu cầu ${name} thoát. Bộ gõ tự chạy lại khi ứng dụng đó đóng.`))
-    .catch((error) => {
-      report(`quit_predecessor: ${error}`);
-      say(`Chưa thoát được ${name}: ${String(error)}`);
-    });
-}
-
-function retryDaemon() {
-  invoke("retry_daemon")
-    .then(() => say("Đang bật goKeys. Trạng thái mới hiện trong vài giây."))
-    .catch((error) => fail("Không bật được goKeys", error));
-}
+document.addEventListener("keydown", (event) => {
+  if (recorder.keydown(event)) event.stopPropagation();
+});
+document.addEventListener("keyup", (event) => {
+  if (recorder.keyup(event)) event.stopPropagation();
+});
+// A click elsewhere, or the window losing focus, ends recording.
+document.addEventListener(
+  "pointerdown",
+  (event) => {
+    if (recorder.active && !event.target.closest?.("[data-hk], #rec-hint")) recorder.blur();
+  },
+  true,
+);
+window.addEventListener("blur", () => recorder.blur());
 
 /* ---- the shortcut table -------------------------------------------------- */
 function macroRow(entry) {
   // The tick is a direct child of the row's own grid: wrapped in a label it sat
   // a few pixels above the text it belongs to.
   return `<li class="m${entry.enabled ? "" : " off"}" data-macro="${esc(entry.key)}">
-<input type="checkbox" data-en="1" aria-label="Dùng ${esc(entry.key)}"${entry.enabled ? " checked" : ""}>
-<input class="k" data-m="0" value="${esc(entry.key)}" aria-label="Viết tắt" spellcheck="false">
-<input class="v" data-m="1" value="${esc(entry.value)}" aria-label="Thay bằng ${esc(entry.key)}" spellcheck="false">
-<button class="x" data-del="1" aria-label="Xoá ${esc(entry.key)}"><svg viewBox="0 0 12 12" width="12" height="12"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></li>`;
-}
-
-/* The row the person is typing in, if its text is not stored yet: a poll that
- * rebuilt the list under them would put back the old text mid-word. */
-function macroBeingEdited(list) {
-  const active = document.activeElement;
-  if (!active || !list.contains(active) || active.dataset.m === undefined) return null;
-  const row = rowOf(active);
-  if (!row) return null;
-  const stored = active.dataset.m === "0" ? row.key : row.value;
-  return active.value !== stored ? active : null;
+<input type="checkbox" data-en="1" aria-label="${esc(T.macro.keyField)}: ${esc(entry.key)}" data-tip="${
+    entry.enabled ? "Đang dùng từ gõ tắt này" : "Từ gõ tắt này đang tắt"
+  }"${entry.enabled ? " checked" : ""}>
+<input class="k" data-m="0" value="${esc(entry.key)}" aria-label="${esc(T.macro.keyField)}" spellcheck="false" data-tip="${esc(
+    T.macro.keyField,
+  )}">
+<input class="v" data-m="1" value="${esc(entry.value)}" aria-label="${esc(T.macro.valueField)}" spellcheck="false" data-tip="${esc(
+    T.macro.valueField,
+  )}">
+<button class="x" data-del="1" aria-label="Xóa ${esc(entry.key)}" data-tip="Xóa từ gõ tắt"><svg viewBox="0 0 12 12" width="12" height="12"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></li>`;
 }
 
 /* The stored row a control belongs to, by the key its list item was drawn
@@ -452,19 +558,27 @@ function rowOf(node) {
   return key === undefined ? null : macros.find((entry) => entry.key === key) ?? null;
 }
 
+/* The cell the person is typing in, if its text is not stored yet: a poll that
+ * rebuilt the list under them would put back the old text mid-word. */
+function macroBeingEdited(list) {
+  const active = document.activeElement;
+  if (!active || !list.contains(active) || active.dataset.m === undefined) return null;
+  const row = rowOf(active);
+  if (!row) return null;
+  const stored = active.dataset.m === "0" ? row.key : row.value;
+  return active.value !== stored ? active : null;
+}
+
 function paintMacros() {
   const list = $("#macros");
   if (macroBeingEdited(list)) return;
-  // The poll repaints nothing that did not change; a save does change the
-  // table, so the control the person was in is found again by its row and
-  // column rather than by node identity.
   const active = document.activeElement;
   const focus = active && list.contains(active) ? {
     row: active.closest("li")?.dataset.macro ?? null,
     field: active.dataset.m ?? active.dataset.en ?? active.tagName.toLowerCase(),
   } : null;
   const shown = macrosAll ? macros : macros.slice(0, 8);
-  list.innerHTML = shown.map(macroRow).join("");
+  list.innerHTML = shown.length ? shown.map(macroRow).join("") : `<li class="empty">${esc(T.macro.empty)}</li>`;
   if (focus?.row) {
     const row = [...list.querySelectorAll("li")].find((item) => item.dataset.macro === focus.row);
     [...(row?.querySelectorAll("input,button") ?? [])]
@@ -474,11 +588,17 @@ function paintMacros() {
   const links = [];
   if (macros.length > 8) {
     links.push(
-      `<button class="link" id="macros-all">${macrosAll ? "Thu gọn" : `Xem cả ${macros.length} mục`}</button>`,
+      `<button class="link" type="button" id="macros-all" data-tip="${
+        macrosAll ? "Chỉ hiện vài từ đầu" : "Hiện cả bảng"
+      }">${macrosAll ? T.macro.collapse : T.macro.all(macros.length)}</button>`,
     );
   }
-  links.push('<button class="link" id="macro-import">Nhập từ tệp</button>');
-  if (macros.length) links.push('<button class="link" id="macro-export">Xuất ra tệp</button>');
+  links.push(`<button class="link" type="button" id="macro-import" data-tip="Thêm từ gõ tắt từ một tệp">${T.macro.import}</button>`);
+  if (macros.length) {
+    links.push(
+      `<button class="link" type="button" id="macro-export" data-tip="Ghi bảng gõ tắt ra một tệp">${T.macro.export}</button>`,
+    );
+  }
   $("#mlinks").innerHTML = links.join("");
 }
 
@@ -497,53 +617,39 @@ async function refreshMacros() {
 
 let macrosSignature = "";
 
-/** Store one row; the answer is the whole table as the engine has it. */
 async function writeMacro(row) {
   try {
     macros = await saveMacro(row);
     macrosSignature = JSON.stringify(macros);
     paintMacros();
-    say(`Đã lưu ${macros.length} mục gõ tắt.`);
+    say(T.macro.saved);
     return true;
   } catch (error) {
     // The control shows what was typed; the table says what is stored. Leave
-    // the cell first, or the guard below would keep the refused text on screen.
+    // the cell first, or the guard above would keep the refused text on screen.
     document.activeElement?.blur();
-    fail("Không lưu được bảng gõ tắt", error);
+    fail("Lưu từ gõ tắt", error);
     paintMacros();
     return false;
   }
 }
 
-/** Import a whole `.txt` table: kept-out old rows or the file's rows alone. */
-async function importMacros(rows, how) {
-  const wanted = how === "keep" ? keepExisting(macros, rows) : rows;
-  try {
-    macros = await saveMacros(wanted);
-    macrosSignature = JSON.stringify(macros);
-    paintMacros();
-    say(`Đã nhập ${wanted.length} mục gõ tắt.`);
-  } catch (error) {
-    fail("Không lưu được bảng gõ tắt", error);
-    paintMacros();
-  }
-}
-
-/** Forget one row by its stored key. */
 async function deleteMacro(key) {
   try {
     macros = await dropMacro(key);
     macrosSignature = JSON.stringify(macros);
     paintMacros();
-    say("Đã xoá một mục gõ tắt.");
+    say(T.macro.deleted(key));
     return true;
   } catch (error) {
-    fail("Không xoá được mục gõ tắt", error);
+    fail("Xóa từ gõ tắt", error);
     paintMacros();
     return false;
   }
 }
 
+/* A rename is the new key stored first and the old one gone only after that
+ * save succeeded: a refused save must never leave the person with neither. */
 async function editMacro(entry, column, value) {
   if (!entry) return;
   if (column !== 0) {
@@ -556,64 +662,74 @@ async function editMacro(entry, column, value) {
     return;
   }
   if (key === entry.key) return;
-  const clash = macros.some((other) => other.key === key);
-  if (clash) say(`“${key}” đã có: thay nội dung của mục đó.`);
-  // Renaming is the new key stored first and the old one gone only after that
-  // save succeeded: a refused save must never leave the person with neither.
+  if (macros.some((other) => other.key === key)) say(T.macro.replaced(key));
   const old = entry.key;
   if (await writeMacro({ key, value: entry.value, enabled: entry.enabled })) {
     await deleteMacro(old);
   }
 }
 
-/* ---- the app table ------------------------------------------------------- */
-const WHERE = ["Gõ tiếng Việt trong", "Gõ tiếng Anh trong", "Không gõ trong"];
+async function importMacros(rows, how) {
+  const wanted = how === "keep" ? keepExisting(macros, rows) : rows;
+  try {
+    macros = await saveMacros(wanted);
+    macrosSignature = JSON.stringify(macros);
+    paintMacros();
+    say(T.macro.imported(wanted.length));
+  } catch (error) {
+    fail("Nhập bảng gõ tắt", error);
+    paintMacros();
+  }
+}
+
+/* ---- the per-app table --------------------------------------------------- */
+function modeOf(entry) {
+  return entry.excluded ? "excluded" : entry.language === "english" ? "english" : "vietnamese";
+}
 
 function paintApps() {
   const box = $("#apps");
-  // An id with no app of its own — a CoreServices service the daemon recorded
-  // when it came frontmost — has no name and no place in the sentence. The app's
-  // own name comes from the store, so this is right on the first paint.
+  // An id with no app of its own — a service the daemon recorded when it came
+  // frontmost — has no name and no place in the sentence.
   const named = apps.map((entry, index) => ({ entry, index })).filter(({ entry }) => entry.name);
-  const add = `<label class="pick" data-d="Đặt cách gõ riêng cho một ứng dụng">Thêm ứng dụng<select id="app-add" aria-label="Thêm ứng dụng"><option value="">Chọn ứng dụng</option></select></label>`;
   if (!named.length) {
-    box.innerHTML = `Mọi ứng dụng dùng chung cài đặt ở trên. ${add}`;
+    box.textContent = T.appsEmpty;
   } else {
-    const groups = [0, 1, 2].map((mode) =>
+    const groups = ["vietnamese", "english", "excluded"].map((mode) =>
       named
-        .filter(({ entry }) => (entry.excluded ? 2 : entry.language === "english" ? 1 : 0) === mode)
+        .filter(({ entry }) => modeOf(entry) === mode)
         .map(
           ({ entry, index }) =>
-            `<button class="pick" data-app="${index}" data-d="Đổi cách gõ và bảng mã cho ${esc(entry.name)}">${esc(entry.name)}${
-              // Only the app that differs from the general setting says so;
-              // "(Unicode)" on every row was noise that hid the difference.
+            `<button class="pick" type="button" data-app="${index}" data-tip="${esc(
+              T.addApp[1],
+            )}">${esc(entry.name)}${
               entry.encoding && entry.encoding !== view.config.encoding
-                ? ` (${esc(label(ENCODINGS, entry.encoding))})`
+                ? ` (${esc(label(T.encoding, entry.encoding))})`
                 : ""
             }</button>`,
         ),
     );
     box.innerHTML =
       groups
-        .map((buttons, mode) => (buttons.length ? `${WHERE[mode]} ${buttons.join(", ")}.` : ""))
+        .map((buttons, at) => (buttons.length ? `${T.where[["vietnamese", "english", "excluded"][at]]} ${buttons.join(", ")}.` : ""))
         .filter(Boolean)
         .join(" ") +
-      " " +
-      add;
+      ` <button class="pick" type="button" id="app-add" data-tip="${esc(T.addApp[1])}">${esc(T.addApp[0])}</button>`;
+    Menu.set($("#app-add"), {
+      label: T.addApp[0],
+      options: addableApps().map((row) => ({ value: row.id, label: row.name, detail: row.id })),
+      value: null,
+      placeholder: T.addApp[0],
+      onChange: (id) => addApp(id),
+    });
   }
-  fillAppChoices();
   if (popApp && apps.some((entry) => entry.id === popApp)) paintPopover();
   else if (popApp) hidePopover();
 }
 
-function fillAppChoices() {
-  const select = $("#app-add");
-  if (!select) return;
+function addableApps() {
   const known = new Set(apps.map((entry) => entry.id));
-  const options = appChoices
-    .filter((row) => !known.has(row.id))
-    .map((row) => `<option value="${esc(row.id)}">${esc(row.name)}</option>`);
-  select.innerHTML = `<option value="">Chọn ứng dụng</option>${options.join("")}`;
+  return appChoices.filter((row) => row.name && !known.has(row.id));
 }
 
 async function loadAppChoices() {
@@ -635,6 +751,18 @@ async function refreshApps() {
 
 let appsSignature = "";
 
+function addApp(id) {
+  if (!id) return;
+  const name = appChoices.find((row) => row.id === id)?.name ?? "";
+  saveApp({ id, name, language: "vietnamese", encoding: "", excluded: false })
+    .then((rows) => {
+      apps = rows;
+      appsSignature = JSON.stringify(apps);
+      paintApps();
+    })
+    .catch((error) => fail("Thêm ứng dụng", error));
+}
+
 async function changeApp(index, change) {
   const row = { ...apps[index] };
   change(row);
@@ -643,29 +771,47 @@ async function changeApp(index, change) {
     appsSignature = JSON.stringify(apps);
     paintApps();
   } catch (error) {
-    fail("Không lưu được ứng dụng", error);
+    fail("Lưu ứng dụng", error);
+    paintApps();
   }
 }
 
+/* The popover hangs off its own button: two lists (the mode and the charset)
+ * and the one action that removes the app. */
 function paintPopover() {
   const pop = $("#pop");
   const index = apps.findIndex((entry) => entry.id === popApp);
   if (index < 0) return hidePopover();
   const entry = apps[index];
-  const mode = entry.excluded ? "excluded" : entry.language || "vietnamese";
-  pop.innerHTML = `<h3>${esc(entry.name)}</h3>${APP_MODES.map(
-    ([value, text]) =>
-      `<label class="o"><input type="radio" name="ap" data-mode="${esc(value)}"${mode === value ? " checked" : ""}>${text}</label>`,
-  ).join("")}<label class="enc">Bảng mã<select id="pop-encoding" aria-label="Bảng mã cho ${esc(entry.name)}"><option value="">Giữ nguyên</option>${ENCODINGS.map(
-    ([value, text]) => `<option value="${esc(value)}"${entry.encoding === value ? " selected" : ""}>${esc(text)}</option>`,
-  ).join("")}</select></label><button class="rm" id="pop-remove">Bỏ khỏi danh sách</button>`;
+  pop.innerHTML =
+    `<h3>${esc(entry.name)}</h3>` +
+    `<button class="pick" type="button" id="pop-mode" data-tip="Cách gõ trong ứng dụng này"></button>` +
+    `<button class="pick" type="button" id="pop-encoding" data-tip="Bảng mã trong ứng dụng này"></button>` +
+    `<button class="link" type="button" id="pop-remove" data-tip="Ứng dụng này sẽ dùng cài đặt chung">${esc(
+      T.removeApp,
+    )}</button>`;
+  Menu.set($("#pop-mode"), {
+    label: "Cách gõ",
+    options: T.appModes.map(([value, label]) => ({ value, label })),
+    value: modeOf(entry),
+    onChange: (mode) =>
+      changeApp(index, (row) => {
+        row.excluded = mode === "excluded";
+        row.language = mode === "excluded" ? "" : mode;
+      }),
+  });
+  Menu.set($("#pop-encoding"), {
+    label: T.panel.encodingLabel,
+    options: [{ value: "", label: T.keepEncoding }, ...T.encoding.map(([value, label, detail]) => ({ value, label, detail }))],
+    value: entry.encoding,
+    onChange: (encoding) => changeApp(index, (row) => (row.encoding = encoding)),
+  });
   placePopover();
   if (!pop.matches(":popover-open")) pop.showPopover();
-  $("input:checked", pop)?.focus();
+  $("#pop-mode").focus();
 }
 
-/* The popover hangs off its own button: a page that reflows or scrolls under it
- * (a row wrapped after a render) moves the anchor, so the box moves too. */
+/* The popover follows its button when the page reflows or scrolls under it. */
 function placePopover() {
   const pop = $("#pop");
   const index = apps.findIndex((entry) => entry.id === popApp);
@@ -673,7 +819,7 @@ function placePopover() {
   if (!button) return;
   const place = button.getBoundingClientRect();
   const height = pop.offsetHeight || 180;
-  pop.style.left = `${Math.min(place.left, innerWidth - 264)}px`;
+  pop.style.left = `${Math.min(place.left, innerWidth - 280)}px`;
   pop.style.top = `${place.bottom + 8 + height > innerHeight ? place.top - 8 - height : place.bottom + 8}px`;
   button.setAttribute("aria-expanded", "true");
 }
@@ -686,16 +832,14 @@ function hidePopover() {
 }
 
 addEventListener("resize", () => popApp && placePopover());
-// Capture, because the window's own main element is what scrolls.
 document.addEventListener("scroll", () => popApp && placePopover(), true);
 
-/* ---- the converter ------------------------------------------------------- */
+/* ---- the converter's actions -------------------------------------------- */
 let convertTimer = 0;
 
 async function runConvert() {
   const source = $("#conv-source");
   const result = $("#conv-result");
-  if (!source || !result) return;
   const text = source.value;
   if (!text) {
     converted = "";
@@ -720,28 +864,268 @@ async function runConvert() {
   }
 }
 
-/* ---- the typing test ----------------------------------------------------- */
+/* ---- the actions --------------------------------------------------------- */
+function openPane(pane) {
+  invoke("open_pane", { pane })
+    .then(() => say(`Đã mở ${platWords().settingsApp}.`))
+    .catch((error) => fail("Mở Cài đặt hệ thống", error));
+}
+
+function resetPermission() {
+  invoke("reset_permission")
+    .then(() => say("Đã cấp quyền lại từ đầu. Chọn goKeys trong danh sách nếu được hỏi."))
+    .catch((error) => fail("Cấp quyền lại", error));
+}
+
+/* Ask the running old engine to quit. The daemon picks which one from the pause
+ * in force and its refusal is shown as a sentence. */
+function quitPredecessor(name) {
+  invoke("quit_predecessor")
+    .then(() => say(`Đã yêu cầu ${name} thoát. goKeys tự gõ lại khi ứng dụng đó đóng.`))
+    .catch((error) => {
+      report(`quit_predecessor: ${error}`);
+      say(String(error));
+    });
+}
+
+function retryDaemon() {
+  invoke("retry_daemon")
+    .then(() => say("Đang bật goKeys."))
+    .catch((error) => fail("Bật goKeys", error));
+}
+
+function copyErrorInfo() {
+  const d = view.daemon;
+  const text = [
+    `goKeys ${view.version}`,
+    `keys_seen ${d.keys_seen}`,
+    `last_latency_us ${d.last_latency_us}`,
+    `max_latency_us ${d.max_latency_us}`,
+    `dropped ${d.dropped}`,
+    `uptime_ms ${d.uptime_ms}`,
+    `permission ${d.permission}`,
+    `last_error ${d.last_error ?? ""}`,
+  ].join("\n");
+  invoke("clipboard_write", { text })
+    .then(() => say("Đã sao chép thông tin lỗi."))
+    .catch((error) => fail("Sao chép thông tin lỗi", error));
+}
+
+/* ---- the controls -------------------------------------------------------- */
+/* The four sentence pickers are attached once, with their names only: the
+ * choices and the value arrive with the first render, which `Menu.set` applies
+ * to the same state (an open list survives a repaint). */
+const PICK_IDS = {
+  "pick-lang": "Ngôn ngữ",
+  "pick-method": "Kiểu gõ",
+  "pick-encoding": "Bảng mã",
+  "pick-tone": "Đặt dấu",
+};
+for (const [id, label] of Object.entries(PICK_IDS)) {
+  Menu.attach($(`#${id}`), { label, options: [], value: undefined });
+}
+
+$("#try").addEventListener("input", runTyping);
+$("#conv-source").addEventListener("input", () => {
+  clearTimeout(convertTimer);
+  convertTimer = setTimeout(runConvert, 120);
+});
+$("#xem").addEventListener("toggle", (event) => {
+  if (event.target.open) runConvert();
+});
+
+$("#clipboard-convert").addEventListener("click", () => {
+  if (nothingToConvert()) return say(T.convert.sameCharset);
+  invoke("clipboard_convert")
+    .then((out) => {
+      if (!out) return say(T.convert.emptyClipboard);
+      say(T.convert.done);
+    })
+    .catch((error) => fail("Chuyển văn bản", error));
+});
+$("#conv-copy").addEventListener("click", () => {
+  if (!converted) return say(T.convert.emptyClipboard);
+  invoke("clipboard_write", { text: converted })
+    .then(() => say(T.convert.copy + " — xong."))
+    .catch((error) => fail(T.convert.copy, error));
+});
+$("#conv-save").addEventListener("click", () => {
+  if (!converted) return say(T.convert.emptyClipboard);
+  invoke("save_text", { text: converted, name: "gokeys-chuyen-ma.txt" })
+    .then((path) => path && say(`Đã lưu vào ${path}`))
+    .catch((error) => fail(T.convert.save, error));
+});
+
+/* The engine's own typing test: the raw keys go through the real engine. */
 async function runTyping() {
   const input = $("#try");
   const out = $("#out");
-  if (!input || !out) return;
-  const text = input.value;
-  typedFor = text;
   try {
-    const typed = await invoke("type_text", { text });
-    if (input.value !== text) return; // a later keystroke won
+    const typed = await invoke("type_text", { text: input.value });
     out.textContent = typed?.output ?? "";
   } catch (error) {
     report(`type_text: ${error}`);
   }
 }
 
-/* ---- questions the window asks itself ------------------------------------ */
+/* The shortcut rows record; Esc cancels and Backspace clears (common.js). */
+for (const [id, field] of [
+  ["#hk-toggle", "switch_key_status"],
+  ["#hk-convert", "convert_hotkey"],
+]) {
+  $(id).addEventListener("click", () => {
+    if (recorder.active && recorder.field === field) recorder.cancel();
+    else {
+      recMessage = "";
+      recorder.start(field);
+    }
+    paintChords();
+  });
+}
+$("#conflict-clear").addEventListener("click", () => {
+  const cleared = clearDuplicate(view?.config);
+  if (cleared) persist((config) => (config.convert_hotkey = cleared.convert_hotkey));
+});
+$("#g-beep").addEventListener("change", (event) => {
+  if (event.target.id !== "beep") return;
+  const on = event.target.checked;
+  const stored = view?.config?.switch_key_status ?? 0;
+  persistField("switch_key_status", ((stored & ~0x8000) | (on ? 0x8000 : 0)) >>> 0);
+});
+
+$("#macros").addEventListener("change", (event) => {
+  const target = event.target;
+  // The row it was drawn in, not a position: a rename reorders the table.
+  const row = target.closest("li") ? rowOf(target) : null;
+  if (!row) {
+    paintMacros(); // its row is gone: leave nothing half-edited on screen
+    return;
+  }
+  if (target.dataset.en !== undefined) {
+    writeMacro({ ...row, enabled: target.checked });
+    return;
+  }
+  if (target.dataset.m !== undefined) {
+    editMacro(row, Number(target.dataset.m), target.value);
+  }
+});
+$("#macros").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-del]");
+  if (!button) return;
+  const gone = rowOf(button);
+  if (!gone) return paintMacros();
+  deleteMacro(gone.key);
+});
+$("#mlinks").addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.id === "macros-all") {
+    macrosAll = !macrosAll;
+    paintMacros();
+    return;
+  }
+  if (button.id === "macro-export") {
+    invoke("export_macros")
+      .then((path) => path && say(`Đã xuất ra ${path}`))
+      .catch((error) => fail("Xuất ra tệp", error));
+    return;
+  }
+  if (button.id === "macro-import") {
+    invoke("import_macros")
+      .then(async (rows) => {
+        if (!rows) return; // cancelled
+        if (!importNeedsQuestion(macros.length)) return importMacros(rows, "replace");
+        const answer = await ask(
+          T.macro.importQuestion(rows.length, macros.length),
+          T.macro.importAnswers,
+        );
+        if (answer === "keep" || answer === "replace") importMacros(rows, answer);
+      })
+      .catch((error) => fail("Nhập từ tệp", error));
+  }
+});
+
+/* Adding a shortcut: a key that exists replaces that entry's text. */
+$("form[data-add]").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const key = $("#m-key").value.trim().toLowerCase();
+  const value = $("#m-value").value.trim();
+  if (!key || !value) {
+    (key ? $("#m-value") : $("#m-key")).focus();
+    return;
+  }
+  if (macros.some((entry) => entry.key === key)) say(T.macro.replaced(key));
+  // The new row lands at the end of the table; with eight shown it would be
+  // behind "Xem tất cả", so the list opens on it.
+  macrosAll = true;
+  $("#m-key").value = "";
+  $("#m-value").value = "";
+  writeMacro({ key, value, enabled: true }).then(() => $("#m-key").focus());
+});
+
+/* The app sentence: a name opens its popover. */
+$("#apps").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-app]");
+  if (!button) return;
+  popApp = apps[Number(button.dataset.app)]?.id ?? null;
+  if (popApp) paintPopover();
+});
+$("#apps").addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  if (popApp) hidePopover();
+});
+$("#pop").addEventListener("click", (event) => {
+  if (event.target.id !== "pop-remove") return;
+  const index = apps.findIndex((entry) => entry.id === popApp);
+  if (index < 0) return;
+  const gone = apps[index];
+  removeApp(gone.id)
+    .then((rows) => {
+      apps = rows;
+      appsSignature = JSON.stringify(apps);
+      popApp = null;
+      hidePopover();
+      paintApps();
+    })
+    .catch((error) => fail(T.removeApp, error));
+});
+$("#pop").addEventListener("toggle", (event) => {
+  if (event.newState !== "closed") return;
+  if (popApp) {
+    $(`[data-app="${apps.findIndex((entry) => entry.id === popApp)}"]`)?.removeAttribute("aria-expanded");
+  }
+  popApp = null;
+});
+
+$("#reset").addEventListener("click", async () => {
+  const answer = await ask(T.reset.question, T.reset.answers);
+  if (answer !== "reset") return;
+  invoke("reset_config")
+    .then((next) => next && render(next))
+    .catch((error) => fail(T.reset.label, error));
+});
+$("#repo").addEventListener("click", () => {
+  invoke("open_repo").catch((error) => fail("Mở GitHub", error));
+});
+$("#tt-sum").addEventListener("click", () => say(T.technical.copy));
+$("#tt-list").addEventListener("click", () => copyErrorInfo());
+$("#tt").addEventListener("toggle", (event) => {
+  if (event.target.open) copyErrorInfo();
+});
+
+/* A checkbox that edits a setting says so with `data-field`. */
+document.addEventListener("change", (event) => {
+  const target = event.target;
+  if (target.matches("input[type=checkbox][data-field]")) {
+    persistField(target.dataset.field, target.checked);
+  }
+});
+
+/* ---- the asked question ------------------------------------------------- */
 /* A question with named answers, in the window's own surface: the webview's
  * `confirm()` is a web page dialog, which this app never shows. */
 let askResolve = null;
 $("#ask").addEventListener("cancel", () => {
-  // Escape: the question's own answer is "do nothing".
   askResolve?.(null);
 });
 $("#ask-answers").addEventListener("click", (event) => {
@@ -749,16 +1133,17 @@ $("#ask-answers").addEventListener("click", (event) => {
   if (button) askResolve?.(button.dataset.answer);
 });
 
-function ask(title, detail, answers) {
+function ask(detail, answers) {
   return new Promise((resolve) => {
     const box = $("#ask");
-    $("#ask-title").textContent = title;
-    $("#ask-detail").textContent = detail;
+    $("#ask-title").textContent = detail;
+    $("#ask-detail").textContent = "";
     const row = $("#ask-answers");
     row.replaceChildren();
-    for (const [id, text, primary] of answers) {
+    for (const [id, text] of answers) {
       const button = document.createElement("button");
-      button.className = primary ? "go" : "link";
+      button.className = id === "reset" || id === "replace" ? "go" : "link";
+      button.type = "button";
       button.textContent = text;
       button.dataset.answer = id;
       row.append(button);
@@ -782,18 +1167,24 @@ function tellVisible() {
 
 /* ---- boot ---------------------------------------------------------------- */
 async function boot() {
+  buildPage();
   if (!invoke) {
     say("Cửa sổ này cần Tauri: chạy scripts/run-ui.sh để mở bản thật.");
     return;
   }
+  say(baseHint);
   try {
     render(await invoke("view"));
   } catch (error) {
-    fail("Không đọc được trạng thái", error);
+    fail("Đọc trạng thái", error);
   }
-  await Promise.all([refreshMacros(), refreshApps(), loadAppChoices().catch((error) => report(`installed_apps: ${error}`))]);
-  paintMacros();
-  paintApps();
+  await Promise.all([
+    refreshMacros(),
+    refreshApps(),
+    loadAppChoices()
+      .then(paintApps)
+      .catch((error) => report(`installed_apps: ${error}`)),
+  ]);
   macrosSignature = JSON.stringify(macros);
   appsSignature = JSON.stringify(apps);
   tellVisible();
@@ -810,286 +1201,8 @@ async function boot() {
       refreshApps();
     });
   } catch (error) {
-    fail("Không nghe được cập nhật từ bộ gõ", error);
+    fail("Theo dõi bộ gõ", error);
   }
-}
-
-/* ---- one listener for the whole page ------------------------------------- */
-document.addEventListener("pointerover", (event) => {
-  const target = event.target.closest?.("[data-d]");
-  if (!target) return;
-  clearTimeout(hintTimer);
-  $("#hint").textContent = target.dataset.d;
-});
-document.addEventListener("pointerout", (event) => {
-  const target = event.target.closest?.("[data-d]");
-  if (!target) return;
-  $("#hint").textContent = baseHint;
-});
-document.addEventListener("focusin", (event) => {
-  const target = event.target.closest?.("[data-d]");
-  if (target) $("#hint").textContent = target.dataset.d;
-});
-document.addEventListener("focusout", () => ($("#hint").textContent = baseHint));
-
-/* Every control that edits a setting says so with `data-field`, and the value
- * it carries is the config's. The tone row is the one menu that is a flag: its
- * two words are the two positions of `modern_orthography`. */
-document.addEventListener("change", (event) => {
-  const target = event.target;
-  if (target.matches("select[data-field]")) {
-    const field = target.dataset.field;
-    persistField(field, field === "modern_orthography" ? target.value === "modern" : target.value);
-  } else if (target.matches("input[type=checkbox][data-field]")) {
-    persistField(target.dataset.field, target.checked);
-  }
-});
-
-/* The converter's two actions. */
-$("#conv-source").addEventListener("input", () => {
-  clearTimeout(convertTimer);
-  convertTimer = setTimeout(runConvert, 120);
-});
-/* Converting a text to the charset it is already in, with nothing else asked,
- * cannot change a character: say that instead of a success line about zero. */
-function nothingToConvert() {
-  const convert = view.config.convert;
-  return convert.from === convert.to && convert.case === "none" && !convert.remove_marks;
-}
-
-/* Converting to the charset a text is already in changes no character: the
- * action says so and is turned off, instead of a success line about nothing. */
-function paintConvertAction() {
-  const button = $("#clipboard-convert");
-  if (!button) return;
-  const idle = nothingToConvert();
-  button.disabled = idle;
-  button.title = idle ? "Hai bảng mã giống nhau, không có gì để đổi" : "";
-}
-
-$("#clipboard-convert").addEventListener("click", () => {
-  if (nothingToConvert()) {
-    return say("Hai bảng mã giống nhau, không có gì để đổi");
-  }
-  invoke("clipboard_convert")
-    .then((out) => {
-      if (!out) return say("Clipboard trống: sao chép một đoạn văn bản rồi thử lại.");
-      say(`Đã chuyển clipboard: ${out.changed} ký tự thay đổi.`);
-    })
-    .catch((error) => fail("Không chuyển được clipboard", error));
-});
-$("#conv-copy").addEventListener("click", () => {
-  if (!converted) return say("Chưa có kết quả: dán văn bản vào khung để xem trước.");
-  invoke("clipboard_write", { text: converted })
-    .then(() => say(`Đã chép ${[...converted].length} ký tự vào clipboard.`))
-    .catch((error) => fail("Không chép được", error));
-});
-$("#conv-save").addEventListener("click", () => {
-  if (!converted) return say("Chưa có kết quả: dán văn bản vào khung để xem trước.");
-  invoke("save_text", { text: converted, name: "gokeys-chuyen-ma.txt" })
-    .then((path) => path && say(`Đã ghi ${path}`))
-    .catch((error) => fail("Không ghi được tệp", error));
-});
-
-/* The typing test runs through the real engine in this process. */
-$("#try").addEventListener("input", runTyping);
-
-/* The shortcuts: click a cap to record, Escape cancels, Backspace clears. */
-$("#hk-toggle").addEventListener("click", () => {
-  const field = "switch_key_status";
-  if (recorder.active && recorder.field === field) recorder.cancel();
-  else recorder.start(field);
-  paintChords();
-});
-$("#hk-convert").addEventListener("click", () => {
-  const field = "convert_hotkey";
-  if (recorder.active && recorder.field === field) recorder.cancel();
-  else recorder.start(field);
-  paintChords();
-});
-/* The beep is bit 0x8000 of the toggle chord: one click, one save, and the
- * chord itself is kept (`withBeep`). */
-$("#beep").addEventListener("change", (event) => {
-  const on = event.target.checked;
-  const stored = view?.config?.switch_key_status ?? 0;
-  persistField("switch_key_status", ((stored & ~0x8000) | (on ? 0x8000 : 0)) >>> 0);
-});
-$("#conflict-clear").addEventListener("click", () => {
-  // The quick-convert chord goes; the toggle is the one a person cannot type
-  // without, so the clash never decides against it.
-  const cleared = clearDuplicate(view?.config);
-  if (!cleared) return;
-  persistField("convert_hotkey", cleared.convert_hotkey).then(() => {
-    say("Đã bỏ phím Chuyển mã nhanh. Phím đổi Việt / Anh giữ nguyên.");
-  });
-});
-
-/* Details is a `<details>`: its summary is the control the keyboard uses. */
-
-/* System: reset asks first; source code opens in the browser. */
-$("#reset").addEventListener("click", () => {
-  ask(
-    "Cài đặt gốc",
-    "Mọi tuỳ chọn trở về như bản cài mới. Bảng gõ tắt và danh sách ứng dụng vẫn giữ nguyên.",
-    [
-      ["cancel", "Huỷ"],
-      ["reset", "Về cài đặt gốc", true],
-    ],
-  ).then((answer) => {
-    if (answer !== "reset") return;
-    invoke("reset_config")
-      .then((next) => {
-        render(next);
-        say("Đã về cài đặt gốc.");
-      })
-      .catch((error) => fail("Không đặt lại được", error));
-  });
-});
-$("#repo").addEventListener("click", () => {
-  invoke("open_repo").catch((error) => fail("Không mở được liên kết", error));
-});
-
-/* The shortcut table's controls, wherever they are drawn. */
-$("#macros").addEventListener("change", (event) => {
-  const target = event.target;
-  // The row it was drawn in, not a position: a rename reorders the table.
-  const row = target.closest("li") ? rowOf(target) : null;
-  if (!row) {
-    paintMacros(); // its row is gone: leave nothing half-edited on screen
-    return;
-  }
-  if (target.dataset.en !== undefined) {
-    writeMacro({ ...row, enabled: target.checked });
-    return;
-  }
-  if (target.dataset.m !== undefined) {
-    editMacro(row, Number(target.dataset.m), target.value);
-  }
-});
-$("#macros").addEventListener("click", (event) => {
-  const button = event.target.closest("button[data-del]");
-  if (!button) return;
-  const gone = rowOf(button);
-  if (!gone) return paintMacros();
-  deleteMacro(gone.key).then((done) => done && say(`Đã xoá “${gone.key}”.`));
-});
-$("#mlinks").addEventListener("click", (event) => {
-  const button = event.target.closest("button");
-  if (!button) return;
-  if (button.id === "macros-all") {
-    macrosAll = !macrosAll;
-    paintMacros();
-    return;
-  }
-  if (button.id === "macro-export") {
-    invoke("export_macros")
-      .then((path) => path && say(`Đã xuất bảng gõ tắt ra ${path}`))
-      .catch((error) => fail("Không xuất được", error));
-    return;
-  }
-  if (button.id === "macro-import") {
-    invoke("import_macros")
-      .then(async (rows) => {
-        if (!rows) return; // cancelled
-        if (!importNeedsQuestion(macros.length)) return importMacros(rows, "replace");
-        const answer = await ask(
-          "Nhập bảng gõ tắt",
-          `Tệp có ${rows.length} mục. Bảng hiện tại có ${macros.length} mục.`,
-          [
-            ["keep", "Giữ mục cũ, thêm mục mới", true],
-            ["replace", "Thay cả bảng"],
-          ],
-        );
-        if (answer === "keep" || answer === "replace") importMacros(rows, answer);
-      })
-      .catch((error) => fail("Không nhập được", error));
-  }
-});
-
-/* Adding a shortcut: a key that exists replaces that entry's text. */
-$("form[data-add]").addEventListener("submit", (event) => {
-  event.preventDefault();
-  const key = $("#m-key").value.trim().toLowerCase();
-  const value = $("#m-value").value.trim();
-  if (!key || !value) {
-    (key ? $("#m-value") : $("#m-key")).focus();
-    return;
-  }
-  const known = macros.some((entry) => entry.key === key);
-  if (known) say(`“${key}” đã có: thay nội dung của mục đó.`);
-  // The new row lands at the end of the table; with eight shown it would be
-  // behind "Xem cả", so the list opens on it.
-  macrosAll = true;
-  $("#m-key").value = "";
-  $("#m-value").value = "";
-  writeMacro({ key, value, enabled: true }).then(() => $("#m-key").focus());
-});
-
-/* The app sentence: a name opens its popover, the add menu picks a real app. */
-$("#apps").addEventListener("click", (event) => {
-  const button = event.target.closest("button[data-app]");
-  if (!button) return;
-  popApp = apps[Number(button.dataset.app)]?.id ?? null;
-  if (popApp) paintPopover();
-});
-$("#apps").addEventListener("change", (event) => {
-  const select = event.target.closest("#app-add");
-  if (!select || !select.value) return;
-  const chosen = select.value;
-  const row = { id: chosen, name: nameOfApp(chosen), language: "vietnamese", encoding: "", excluded: false };
-  saveApp(row)
-    .then((rows) => {
-      apps = rows;
-      appsSignature = JSON.stringify(apps);
-      loadAppChoices().then(paintApps).catch((error) => report(`installed_apps: ${error}`));
-    })
-    .catch((error) => fail("Không thêm được", error));
-});
-
-/* The popover: the mode, the charset, or removing the app. */
-$("#pop").addEventListener("change", (event) => {
-  const index = apps.findIndex((entry) => entry.id === popApp);
-  if (index < 0) return;
-  if (event.target.dataset.mode) {
-    const mode = event.target.dataset.mode;
-    changeApp(index, (row) => {
-      row.excluded = mode === "excluded";
-      row.language = mode === "excluded" ? "" : mode;
-    });
-  } else if (event.target.id === "pop-encoding") {
-    const encoding = event.target.value;
-    changeApp(index, (row) => (row.encoding = encoding));
-  }
-});
-$("#pop").addEventListener("click", (event) => {
-  if (event.target.id !== "pop-remove") return;
-  const index = apps.findIndex((entry) => entry.id === popApp);
-  if (index < 0) return;
-  const name = apps[index].name;
-    removeApp(apps[index].id)
-    .then((rows) => {
-      apps = rows;
-      appsSignature = JSON.stringify(apps);
-      popApp = null;
-      loadAppChoices().then(paintApps).catch((error) => report(`installed_apps: ${error}`));
-      say(`Đã bỏ “${name}” khỏi danh sách.`);
-    })
-    .catch((error) => fail("Không xoá được", error));
-});
-$("#pop").addEventListener("toggle", (event) => {
-  if (event.newState !== "closed") return;
-  if (popApp) {
-    $(`[data-app="${apps.findIndex((entry) => entry.id === popApp)}"]`)?.removeAttribute("aria-expanded");
-  }
-  popApp = null;
-});
-
-/* The app's name from the id, for an app just added from the picker. */
-/* The name of an installed app, straight from the list the person picked
- * from. Nothing is invented from an id: a wrong name would be saved into the
- * table and shown back (`verifier`, 13:09 build). */
-function nameOfApp(id) {
-  return appChoices.find((row) => row.id === id)?.name ?? "";
 }
 
 boot();

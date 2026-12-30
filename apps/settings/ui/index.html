@@ -1,4 +1,4 @@
-<!doctype html><html lang="vi"><meta charset="utf-8"><title>goKeys</title><link rel="stylesheet" href="reset.css"><link rel="stylesheet" href="look.css"><style>
+<!doctype html><html lang="vi"><meta charset="utf-8"><title>goKeys</title><link rel="stylesheet" href="reset.css"><link rel="stylesheet" href="look.css"><link rel="stylesheet" href="controls.css"><style>
 body{font:400 var(--f)/30px BVP,system-ui;background:var(--bg);color:var(--ink)}
 .win{height:100%;display:grid;grid-template-rows:44px minmax(0,1fr) 44px}header{padding:16px}.scroll{overflow:auto;padding:12px var(--gut) 32px;scroll-padding:16px}
 /* the one sentence that matters */
@@ -27,51 +27,27 @@ footer{display:flex;align-items:center;justify-content:space-between;gap:24px;pa
 @media(max-width:860px){:root{--gut:32px;--col:96px;--f-lead:24px}h1{line-height:40px}.s{column-gap:16px}.two{grid-template-columns:1fr}}
 /* a question the window asks itself: import, reset */
 dialog{position:fixed;inset:0;margin:auto;border:0;border-radius:var(--r-l);padding:20px 24px;background:var(--bg);color:var(--ink);box-shadow:var(--shadow);width:min(440px,calc(100% - 32px));line-height:24px}dialog::backdrop{background:var(--veil)}dialog h2{font-size:var(--f);font-weight:600;padding-bottom:8px}dialog p{color:var(--mut);font-size:var(--f-s);line-height:22px;padding-bottom:16px}#ask-answers{display:flex;justify-content:flex-end;gap:8px}#ask-answers .link{height:30px;line-height:30px}
-</style><main class="win"><header data-tauri-drag-region aria-hidden="true"></header><div class="scroll" id="b">
+</style>
+<main class="win"><header data-tauri-drag-region aria-hidden="true"></header><div class="scroll" id="b">
 <section class="note" id="note" role="status" hidden><img id="note-icon" src="logo.svg" alt="" width="44" height="44"><div><b id="note-title"></b><span id="note-detail"></span></div><button class="link" id="note-link" hidden></button><button class="go" id="note-go" hidden></button></section>
-<h1>Gõ&nbsp;<label class="pick" id="pick-lang"><span id="tx-lang">tiếng Việt</span><select id="f-lang" data-field="language" aria-label="Ngôn ngữ"><option value="vietnamese">Tiếng Việt</option><option value="english">Tiếng Anh</option></select></label> bằng&nbsp;<label class="pick" id="pick-method"><span id="tx-method">Telex</span><select id="f-method" data-field="method" aria-label="Kiểu gõ"><option value="telex">Telex</option><option value="vni">VNI</option><option value="simple_telex_1">Simple Telex 1</option><option value="simple_telex_2">Simple Telex 2</option></select></label>,<br>xuất&nbsp;ra&nbsp;<label class="pick" id="pick-encoding"><span id="tx-encoding">Unicode</span><select id="f-encoding" data-field="encoding" aria-label="Bảng mã"><option value="unicode">Unicode</option><option value="tcvn3">TCVN3 (ABC)</option><option value="vni_windows">VNI Windows</option><option value="unicode_compound">Unicode tổ hợp</option><option value="cp1258">CP1258</option></select></label>, đặt&nbsp;dấu&nbsp;kiểu&nbsp;<label class="pick" id="pick-tone"><span id="tx-tone">òa, úy</span><select id="f-tone" data-field="modern_orthography" aria-label="Đặt dấu"><option value="old">òa, úy</option><option value="modern">oà, uý</option></select></label>.</h1>
-<section class="s" id="thu"><h2>Gõ thử</h2><div><div class="try"><input class="line" id="try" aria-label="Gõ thử" placeholder="Gõ vào đây, ví dụ tieengs" spellcheck="false" autocomplete="off" data-d="Dùng đúng cài đặt hiện tại, không cần cấp quyền"><output id="out" aria-live="polite"></output></div></div></section>
-<section class="s" id="khi"><h2>Khi gõ</h2><div class="pull">
-<label class="ph" data-d="Không bỏ dấu cho từ sai vần"><input type="checkbox" data-field="spell_checking">Kiểm tra chính tả</label>
-<label class="ph" data-d="Gõ windows vẫn ra windows, không thành ưindows"><input type="checkbox" data-field="restore_if_wrong_spelling">Khôi phục từ sai</label>
-<label class="ph" data-d="Dấu đứng yên khi gõ tiếp: hoafn ra hòan, không phải hoàn"><input type="checkbox" data-field="free_mark">Bỏ dấu tự do</label>
-<label class="ph" data-d="Sau dấu chấm và khi xuống dòng"><input type="checkbox" data-field="upper_case_first_char">Viết hoa đầu câu</label>
+<h1>Gõ&nbsp;<button class="pick" id="pick-lang" type="button"></button> kiểu&nbsp;<button class="pick" id="pick-method" type="button"></button>,<br>bảng&nbsp;mã&nbsp;<button class="pick" id="pick-encoding" type="button"></button>, đặt&nbsp;dấu&nbsp;kiểu&nbsp;<button class="pick" id="pick-tone" type="button"></button>.</h1>
+<section class="s" id="thu"><h2 id="h-thu"></h2><div><div class="try"><input class="line" id="try" spellcheck="false" autocomplete="off"><output id="out" aria-live="polite"></output></div></div></section>
+<section class="s" id="khi"><h2 id="h-khi"></h2><div class="pull" id="g-khi"></div></section>
+<section class="s" id="nhanh"><h2 id="h-nhanh"></h2><div class="pull" id="g-nhanh"></div></section>
+<section class="s" id="phim"><h2 id="h-phim"></h2><div id="g-phim">
+<div class="rw"><span id="l-switch"></span><button class="hk" id="hk-toggle" data-hk="0" type="button"></button></div>
+<div class="rw"><span id="l-convert"></span><button class="hk" id="hk-convert" data-hk="1" type="button"></button></div>
+<p class="warnline" id="rec-hint" hidden></p>
+<p class="warnline" id="conflict" hidden><span id="conflict-text"></span> <button class="link" id="conflict-clear" type="button"></button></p>
+<div class="pull" id="g-beep"></div>
+<div class="pull" id="g-hold"></div>
 </div></section>
-<section class="s" id="nhanh"><h2>Gõ nhanh</h2><div class="pull">
-<label class="ph" data-d="cc ra ch, gg ra gi, nn ra ng"><input type="checkbox" data-field="quick_telex">Gõ nhanh Telex</label>
-<label class="ph" data-d="f ra ph, j ra gi. Với VNI, w ra qu"><input type="checkbox" data-field="quick_start_consonant">Phụ âm đầu nhanh</label>
-<label class="ph" data-d="g ra ng, h ra nh, k ra ch"><input type="checkbox" data-field="quick_end_consonant">Phụ âm cuối nhanh</label>
-<label class="ph" data-d="Cho phép từ bắt đầu bằng z, w, j, f"><input type="checkbox" data-field="allow_consonant_zfwj">Phụ âm z, w, j, f</label>
-</div></section>
-<section class="s" id="phim"><h2>Phím tắt</h2><div><span>Nhấn <button class="hk" id="hk-toggle" aria-label="Đổi Việt / Anh" data-hk="0"></button> để đổi Việt / Anh, <button class="hk" id="hk-convert" aria-label="Chuyển mã nhanh" data-hk="1"></button> để chuyển mã nhanh.</span><div class="pull" style="padding-top:8px">
-<label class="ph" data-d="Một tiếng ngắn khi đổi Việt / Anh"><input type="checkbox" id="beep">Âm thanh khi đổi V/E</label>
-<label class="ph" data-d="Chỉ cho từ đang gõ"><input type="checkbox" data-field="temp_off_spelling">Giữ ⌃ để tạm tắt chính tả</label>
-<label class="ph" data-d="Từ đang gõ giữ nguyên như phím bấm"><input type="checkbox" data-field="temp_off_open_key">Giữ ⌘ để tạm tắt bộ gõ</label>
-</div><p class="warnline" id="rec-hint" hidden></p><p class="warnline" id="conflict" hidden><span id="conflict-text"></span> <button class="link" id="conflict-clear">Bỏ trùng</button></p></div></section>
-<section class="s" id="app"><h2>Ứng dụng</h2><div><p id="apps"></p><div class="pull">
-<label class="ph" data-d="Đổi ứng dụng là đổi chế độ"><input type="checkbox" data-field="use_smart_switch_key">Nhớ Việt / Anh từng ứng dụng</label>
-<label class="ph" data-d="Mỗi ứng dụng một bảng mã"><input type="checkbox" data-field="remember_encoding">Nhớ bảng mã từng ứng dụng</label>
-<label class="ph" data-d="Dành cho máy có bộ gõ khác"><input type="checkbox" data-field="other_language">Nghỉ khi bàn phím hệ thống khác Anh</label>
-<label class="ph" data-d="Ô gợi ý không làm mất chữ"><input type="checkbox" data-field="fix_recommend_browser">Sửa gợi ý của trình duyệt</label>
-<label class="ph" data-d="Chrome, Edge, Cốc Cốc"><input type="checkbox" data-field="fix_chromium_browser">Sửa riêng cho Chromium</label>
-<label class="ph" data-d="Chèn từng ký tự thay vì cả chuỗi"><input type="checkbox" data-field="send_key_step_by_step">Gửi từng phím</label>
-<label class="ph" data-d="Telex vẫn đúng trên bàn phím khác"><input type="checkbox" data-field="perform_layout_compat">Hợp với Dvorak, Colemak</label>
-</div></div></section>
-<section class="s" id="tat"><h2>Gõ tắt</h2><div><form data-add><input class="line" id="m-key" aria-label="Viết tắt" placeholder="hn" autocomplete="off" spellcheck="false"><input class="line" id="m-value" aria-label="Thay bằng" placeholder="Hà Nội" autocomplete="off" spellcheck="false"><button class="go">Thêm</button></form><ul id="macros" class="two"></ul><div class="links" id="mlinks"></div><div class="pull" style="padding-top:8px">
-<label class="ph" data-d="Thay từ viết tắt khi gõ"><input type="checkbox" data-field="use_macro">Dùng gõ tắt</label>
-<label class="ph" data-d="VN ra VIỆT NAM"><input type="checkbox" data-field="auto_caps_macro">Viết hoa theo cách gõ</label>
-<label class="ph" data-d="Từ viết tắt vẫn được thay ở chế độ Anh"><input type="checkbox" data-field="use_macro_in_english_mode">Dùng cả khi gõ tiếng Anh</label>
-</div></div></section>
-<section class="s" id="ma"><h2>Chuyển mã</h2><div>Đổi clipboard từ <label class="pick" id="pick-cfrom"><span id="tx-cfrom">Unicode</span><select id="f-cfrom" data-field="convert.from" aria-label="Từ bảng mã"><option value="unicode">Unicode</option><option value="tcvn3">TCVN3 (ABC)</option><option value="vni_windows">VNI Windows</option><option value="unicode_compound">Unicode tổ hợp</option><option value="cp1258">CP1258</option></select></label> sang <label class="pick" id="pick-cto"><span id="tx-cto">Unicode</span><select id="f-cto" data-field="convert.to" aria-label="Sang bảng mã"><option value="unicode">Unicode</option><option value="tcvn3">TCVN3 (ABC)</option><option value="vni_windows">VNI Windows</option><option value="unicode_compound">Unicode tổ hợp</option><option value="cp1258">CP1258</option></select></label>, chữ <label class="pick" id="pick-ccase"><span id="tx-ccase">giữ nguyên</span><select id="f-ccase" data-field="convert.case" aria-label="Kiểu chữ"><option value="none">giữ nguyên</option><option value="upper">HOA toàn bộ</option><option value="lower">thường toàn bộ</option><option value="first_letter">Hoa đầu câu</option><option value="each_word">Hoa mỗi từ</option></select></label>.<div class="pull" style="padding-top:8px">
-<label class="ph" data-d="Bỏ hết dấu thanh và dấu mũ"><input type="checkbox" data-field="convert.remove_marks">Xoá dấu</label>
-<label class="ph" data-d="Hiện thông báo sau khi chuyển"><input type="checkbox" data-field="convert.alert_when_done">Báo khi xong</label>
-</div><div class="links"><button class="link" id="clipboard-convert" disabled>Chuyển clipboard</button></div><details id="xem"><summary class="link">Dán văn bản để xem trước</summary><div class="panes"><textarea id="conv-source" aria-label="Văn bản gốc" placeholder="Văn bản gốc" spellcheck="false"></textarea><textarea id="conv-result" aria-label="Kết quả" readonly placeholder="Kết quả"></textarea></div><div class="links"><button class="link" id="conv-copy">Chép kết quả</button><button class="link" id="conv-save">Ghi ra tệp .txt</button></div></details></div></section>
-<section class="s" id="may"><h2>Hệ thống</h2><div><div class="pull">
-<label class="ph" data-d="Chạy sẵn trên thanh menu"><input type="checkbox" data-field="launch_at_login">Khởi động cùng máy</label>
-<label class="ph" data-d="Luôn thấy biểu tượng goKeys"><input type="checkbox" data-field="show_icon_on_dock">Hiện trên Dock</label>
-<label class="ph" data-d="Hợp với thanh menu một màu"><input type="checkbox" data-field="gray_icon">Biểu tượng xám</label>
-</div><p id="perm-line">Quyền Trợ năng đã cấp, Giám sát đầu vào đã cấp.</p><details id="tt"><summary class="link">Tình trạng bộ gõ</summary><dl><dt>Phím đã nhận</dt><dd id="stat-keys">—</dd><dt>Độ trễ gần nhất</dt><dd id="stat-latency">—</dd><dt>Phím bị rơi</dt><dd id="stat-dropped">—</dd><dt>Chạy từ</dt><dd id="stat-uptime">—</dd><dt>Lỗi gần nhất</dt><dd id="stat-error">Không có</dd></dl></details><div class="links"><button class="link" id="reset">Cài đặt gốc</button><button class="link" id="repo">Mã nguồn</button><span class="quiet" id="version"></span></div></div></section>
-</div><footer><p id="hint">Bấm vào chữ màu xanh để đổi. Mọi thay đổi có hiệu lực ngay.</p><span id="st">Đang nhận phím</span></footer></main>
+<section class="s" id="app"><h2 id="h-app"></h2><div><p id="apps"></p><div class="pull" id="g-app"></div></div></section>
+<section class="s" id="sua"><h2 id="h-sua"></h2><div class="pull" id="g-sua"></div></section>
+<section class="s" id="tat"><h2 id="h-tat"></h2><div><form data-add><input class="line" id="m-key" autocomplete="off" spellcheck="false"><input class="line" id="m-value" autocomplete="off" spellcheck="false"><button class="go" type="submit" id="m-add"></button></form><ul id="macros" class="two"></ul><div class="links" id="mlinks"></div><div class="pull" id="g-macro"></div></div></section>
+<section class="s" id="ma"><h2 id="h-ma"></h2><div><p id="conv-title" class="conv"></p><div class="pull" id="g-conv"></div><div class="links"><button class="link" id="clipboard-convert" type="button" disabled></button></div><details id="xem"><summary class="link" id="xem-sum"></summary><div class="panes"><textarea id="conv-source" spellcheck="false"></textarea><textarea id="conv-result" readonly></textarea></div><div class="links"><button class="link" id="conv-copy" type="button"></button><button class="link" id="conv-save" type="button"></button></div></details></div></section>
+<section class="s" id="may"><h2 id="h-may"></h2><div><div class="pull" id="g-sys"></div><p id="perm-line"></p><details id="tt"><summary class="link" id="tt-sum"></summary><dl id="tt-list"></dl></details><div class="links"><button class="link" id="reset" type="button"></button><button class="link" id="repo" type="button"></button><span class="quiet" id="version"></span></div></div></section>
+</div><footer><p id="hint"></p><span id="st"></span></footer></main>
 <div id="pop" popover></div>
 <dialog id="ask"><h2 id="ask-title"></h2><p id="ask-detail"></p><div id="ask-answers"></div></dialog>
-<script src="rules.js"></script><script src="common.js"></script><script src="app.js" defer></script></html>
+<script src="rules.js"></script><script src="copy.js"></script><script src="controls.js"></script><script src="common.js"></script><script src="app.js" defer></script></html>

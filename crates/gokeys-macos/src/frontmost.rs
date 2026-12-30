@@ -198,6 +198,60 @@ pub fn is_english_language(tag: &str) -> bool {
         || tag.strip_prefix("en_").is_some_and(|rest| !rest.is_empty())
 }
 
+/// The decision [`input_source_may_compose`] makes, without the Text Input
+/// Sources calls, so the policy is testable.
+///
+/// `input_method` is `Some(true)` for a source that is not a keyboard layout,
+/// `None` when the interface type could not be read (then the language tag
+/// decides, as it always did).
+pub fn may_compose_from(
+    is_keyboard_layout: Option<bool>,
+    ascii_capable: Option<bool>,
+) -> Option<bool> {
+    match is_keyboard_layout {
+        // A layout that can type ASCII types the letters Vietnamese is spelled
+        // with, whatever its language: German, French and US International are
+        // not `en`, and OpenKey stopped composing on them (XK#16).
+        Some(true) => Some(ascii_capable.unwrap_or(false)),
+        // An input method turns the keys into its own text (Japanese, Chinese,
+        // Korean, Apple's Vietnamese); composing over it would fight it.
+        Some(false) => Some(false),
+        None => None,
+    }
+}
+
+/// May Vietnamese compose with the input source the person is typing in?
+///
+/// `None` when the source's type cannot be read, so the caller keeps the legacy
+/// language-tag answer.
+pub fn input_source_may_compose() -> Option<bool> {
+    unsafe {
+        let source = ffi::TISCopyCurrentKeyboardInputSource();
+        if source.is_null() {
+            return None;
+        }
+        let kind = ffi::TISGetInputSourceProperty(source, ffi::kTISPropertyInputSourceType);
+        let layout = if kind.is_null() {
+            None
+        } else {
+            Some(ffi::CFEqual(kind, ffi::kTISTypeKeyboardLayout) != 0)
+        };
+        let ascii = if layout == Some(true) {
+            let value =
+                ffi::TISGetInputSourceProperty(source, ffi::kTISPropertyInputSourceIsASCIICapable);
+            if value.is_null() || ffi::CFGetTypeID(value) != ffi::CFBooleanGetTypeID() {
+                None
+            } else {
+                Some(ffi::CFBooleanGetValue(value))
+            }
+        } else {
+            None
+        };
+        ffi::CFRelease(source);
+        may_compose_from(layout, ascii)
+    }
+}
+
 /// The first language tag of the current keyboard input source, if any.
 ///
 /// Expensive (Text Services and a copy): called from the watchdog tick, never
@@ -263,6 +317,19 @@ mod tests {
             assert!(!id.trim().is_empty());
             assert!(id.contains('.'), "bundle ids contain a dot: {id}");
         }
+    }
+
+    /// A6: German, French and US International are keyboard layouts that type
+    /// ASCII, so Vietnamese composes on them; an input method (Japanese,
+    /// Chinese, Korean, Apple's Vietnamese) pauses it.
+    #[test]
+    fn every_ascii_layout_may_compose_and_no_input_method_does() {
+        assert_eq!(may_compose_from(Some(true), Some(true)), Some(true));
+        assert_eq!(may_compose_from(Some(true), Some(false)), Some(false));
+        assert_eq!(may_compose_from(Some(false), None), Some(false));
+        assert_eq!(may_compose_from(Some(false), Some(true)), Some(false));
+        // The type could not be read: the language tag decides, as before.
+        assert_eq!(may_compose_from(None, None), None);
     }
 
     #[test]

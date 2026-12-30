@@ -1,5 +1,9 @@
 # gokeys-settings
 
+For new desktop UI work, follow [Guided Setup A](../../docs/gokeys/ui/guided-setup/README.md).
+It contains the approved preview, tokens and checks. This document describes the
+current Tauri app.
+
 The settings window and the menu-bar panel: a Tauri v2 shell that loads the one
 page in `ui/index.html` and the panel in `ui/panel.html`. It edits the daemon's
 config document, reads the daemon's status over its socket, and never touches
@@ -135,10 +139,9 @@ stays behind whatever is in front.
 | `src/app/` | Tauri builder, window, socket thread and daemon launch, single-instance claim, commands, activation |
 | `build.rs` | `tauri_build::try_build` with build-script codegen, so a new file under `ui/` is embedded on the next build |
 
-`ui/index.html` and `ui/panel.html` are the design in `/tmp/viekey-designs/v3/`
-(the user's choice of 2026-12-30) with the real data wired in. The design's
-`data.js` sample data is not shipped: a test bans its sample text from every
-shipped file (`no_sample_text_ships`), and every `data-field` in the markup must
+`ui/index.html` and `ui/panel.html` use live app data. The
+`no_sample_text_ships` test bans the old mock's sample text from every
+shipped file, and every `data-field` in the markup must
 name a field `gokeys_core::Config` has (`every_edited_field_is_a_real_setting`).
 
 ## Checking the window's layout

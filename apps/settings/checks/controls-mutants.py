@@ -85,8 +85,8 @@ MUTANTS = {
     "tip-sweep": [
         (
             "controls.js",
-            "    const instant = Boolean(tipOwner) || Date.now() - tipGoneAt < TIP_FOLLOW;",
-            "    const instant = true;",
+            "    const instant = Boolean(tipOwner);\n    clearTimeout(tipTimer);",
+            "    const instant = true;\n    clearTimeout(tipTimer);",
         )
     ],
     "tip-next": [

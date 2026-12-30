@@ -74,6 +74,30 @@ pub fn spawn(
     }
 }
 
+/// How long to wait before the next snapshot: a page on screen shows what the
+/// engine has within a fourth of a second, a hidden one costs nothing.
+pub fn poll_interval(visible: bool) -> Duration {
+    if visible {
+        POLL_VISIBLE
+    } else {
+        POLL
+    }
+}
+
+/// Whether an event changes something a page draws (a keystroke does not).
+fn worth_a_paint(event: &gokeys_platform::Event) -> bool {
+    use gokeys_platform::Event;
+    matches!(
+        event,
+        Event::LanguageChanged(_)
+            | Event::MethodChanged(_)
+            | Event::EncodingChanged(_)
+            | Event::ForegroundAppChanged { .. }
+            | Event::PermissionChanged(_)
+            | Event::HealthChanged(_)
+    )
+}
+
 /// Follow the daemon's events and wake the poll when one matters.
 ///
 /// A kept-open connection per daemon; the loop reconnects when the engine goes
@@ -90,16 +114,8 @@ pub fn subscribe(shared: &Arc<Shared>) {
                 loop {
                     match gokeys_daemon::ipc::read_message::<_, Response>(&mut stream) {
                         Ok(Response::Event(event)) => {
-                            // Every keystroke is an event and needs no repaint;
-                            // the settings that change what a page shows are few.
-                            match event {
-                                gokeys_platform::Event::LanguageChanged(_)
-                                | gokeys_platform::Event::MethodChanged(_)
-                                | gokeys_platform::Event::EncodingChanged(_)
-                                | gokeys_platform::Event::ForegroundAppChanged { .. }
-                                | gokeys_platform::Event::PermissionChanged(_)
-                                | gokeys_platform::Event::HealthChanged(_) => shared.wake(),
-                                _ => {}
+                            if worth_a_paint(&event) {
+                                shared.wake();
                             }
                         }
                         Ok(_) => {}
@@ -299,7 +315,7 @@ fn run(
 
         // A visible page polls quickly; the speed costs nothing while nothing
         // is on screen.
-        let wait = if shared.visible() { POLL_VISIBLE } else { POLL };
+        let wait = poll_interval(shared.visible());
         match commands.recv_timeout(wait) {
             Ok(command) => carry(&socket, &mut life, command),
             Err(RecvTimeoutError::Timeout) => {}
@@ -425,6 +441,35 @@ pub(crate) fn request(_socket: &Path, _message: &Request) -> Result<Response, St
 #[cfg(test)]
 mod tests {
     use super::Lifecycle;
+    use std::time::Duration;
+
+    /// A page on screen is refreshed four times a second; a hidden one every two.
+    /// This is the Việt/Anh a person sees after switching from the menu bar or
+    /// another app (`person: the V/E switch feels slow`).
+    #[test]
+    fn a_visible_page_is_refreshed_fast() {
+        assert_eq!(super::poll_interval(true), Duration::from_millis(250));
+        assert_eq!(super::poll_interval(false), Duration::from_secs(2));
+    }
+
+    /// The events that change what a page draws wake the poll; a keystroke does
+    /// not, or the socket thread would be woken on every letter.
+    #[test]
+    fn only_drawn_events_wake_the_poll() {
+        use gokeys_platform::Event;
+        assert!(super::worth_a_paint(&Event::LanguageChanged(
+            gokeys_core::Language::English
+        )));
+        assert!(super::worth_a_paint(&Event::HealthChanged(
+            gokeys_platform::Health::Healthy
+        )));
+        let key = Event::Keystroke {
+            key: gokeys_core::Key::new(gokeys_core::Code::Char('a')),
+            outcome: gokeys_platform::KeyOutcome::PassedThrough,
+        };
+        assert!(!super::worth_a_paint(&key));
+        assert!(!super::worth_a_paint(&Event::Shutdown));
+    }
 
     /// The poll's own request, over a real socket: what the daemon answers with
     /// is the config the window adopts, so a change made from the menu bar, the

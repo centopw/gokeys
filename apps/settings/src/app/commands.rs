@@ -544,9 +544,10 @@ pub fn open_settings(app: tauri::AppHandle) {
     super::show(&app);
 }
 
-/// "Thoát VieKeys": the old engine keeps goKeys paused while it runs; ask it to
-/// quit. The daemon refuses for an app it does not own (OpenKey), which the
-/// window then reports rather than pretending.
+/// "Thoát VieKeys" / "Thoát OpenKey": the running old engine keeps goKeys
+/// paused; ask it to quit. The daemon picks which one from the pause in force
+/// and asks OpenKey to quit as its own Quit command would; a refusal (that app
+/// is gone already) is shown as a sentence.
 #[tauri::command]
 pub fn quit_predecessor() -> Result<(), String> {
     match super::link::request(&super::link::socket_path(), &Request::QuitPredecessor) {
