@@ -93,12 +93,20 @@ render() {
     grep -a -o '<pre id="action-report">[^<]*</pre>' | sed 's/<[^>]*>//g' > "$WORK/reports/$job.json"
 }
 
+# One browser per two cores: more than that and a small machine misses the
+# probe's waits.
+LIMIT=$(( $(getconf _NPROCESSORS_ONLN) / 2 ))
+[ "$LIMIT" -ge 1 ] || LIMIT=1
 PIDS=()
 for job in "${JOBS[@]}"; do
   render "$job" &
   PIDS+=($!)
+  if [ "${#PIDS[@]}" -ge "$LIMIT" ]; then
+    wait "${PIDS[@]}"
+    PIDS=()
+  fi
 done
-for pid in "${PIDS[@]}"; do wait "$pid"; done
+[ "${#PIDS[@]}" -eq 0 ] || wait "${PIDS[@]}"
 
 # Several browsers at once occasionally start without painting anything; that is
 # the harness, not the page. A missing report is rendered once more, alone and

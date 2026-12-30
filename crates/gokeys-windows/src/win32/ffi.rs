@@ -226,6 +226,8 @@ pub const TOKEN_QUERY: u32 = 0x0008;
 /// `TokenElevation`.
 pub const TOKEN_ELEVATION_CLASS: i32 = 20;
 
+#[link(name = "user32")]
+#[link(name = "advapi32")]
 extern "system" {
     /// `SetWindowsHookExW`.
     pub fn SetWindowsHookExW(
