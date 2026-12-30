@@ -8,3 +8,7 @@
 # The research, harness and UI assets are part of this repo. A user-level
 # `docs/` ignore (some setups have one) must not drop them.
 !docs/
+
+# Keep the shared project instructions visible even with personal ignore rules.
+!/AGENTS.md
+!/CLAUDE.md

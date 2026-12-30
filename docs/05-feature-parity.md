@@ -344,7 +344,8 @@ Rows are grouped by area; each group is an independent table so the verdict and 
 
 ## 10a. Deliberate differences from OpenKey in goKeys
 
-Only one, and it is a repair: **an edit never deletes text before the word.**
+Each of them is listed here so a difference in a comparison is never a
+surprise. The first is a repair: **an edit never deletes text before the word.**
 Both legacy engines count the character they are about to type in
 `backspaceCount`, so a bare horn key (`[`, `]`, `w`) after a one-letter word
 that already has a tone deletes one character of the text BEFORE the word:
@@ -446,6 +447,91 @@ feature, both pinned by `crates/gokeys-core/src/convert.rs` tests:
 - **Convert tool, TCVN3 (ABC):** a toned vowel has one byte for both cases.
   goKeys reads it as lower case (what the legacy tool wrote), so a TCVN3 round
   trip of `tiếng việt` no longer returns `tiẾng việt`.
+
+### The five engine classes and the layout rule (2026-12-30)
+
+Read back from 2,036 user reports in other Vietnamese apps; each has a test in
+`crates/gokeys-core/tests/regressions.rs` (A6 in `frontmost.rs`) and each is a
+difference OpenKey does not have. The keys are Telex unless the line says VNI.
+`docs/harness/diff.sh` allows exactly these classes on its sweeps — the stretch,
+the bracket and the `ưa` class, each checked on the two fields, plus a shortcut
+ending on Return or a new end key — and fails anything else.
+
+- **A stretched word keeps its syllable.** A word that is a syllable plus a run
+  of the same letter (`rồiii`, `vânggg`, `quáaaa`) is what people type to
+  stretch a chat word, and OpenKey throws the whole word back to the raw keys at
+  the space (`roofiii`, `vaanggg`, `quasaaaa`). goKeys keeps it when the
+  syllable is three letters or more, the run starts inside the syllable or right
+  after it, and the run is no longer than the syllable (`sư` plus `uu` is not a
+  stretch). A **closed** syllable of three letters or more takes a repeat of its
+  tone key as a letter too — the key pressed twice in a row, not already a
+  letter of the word — so `dungsss` gives `dúngss` and `dungs` gives `dúngs`,
+  where OpenKey undoes the tone at the second `s` and then gives the raw
+  `dungss`. An open syllable, a one-letter one (`aass` is `âs`) and a tone key
+  the word already contains (`ưns`, where the `s` is the word's own consonant)
+  keep the legacy undo, and so does `mus k<<is` (`muis`). Two repeats are not
+  enough to tell a stretch from an English word the spelling gate happens to
+  accept (`will`, `detest` are restored, as before), so the space keeps only a
+  run of three or more; the shorter ones are recognised as they are typed
+  (A5).
+- **A shortcut completes on the same ends in both modes.** Space, Return, Tab
+  and `. , ! ? ; : ) ] } " '`, plus the legacy `/`, `\`, `-`, `=` and backquote
+  set. OpenKey
+  completed a shortcut on Space (both modes), Return and eight punctuation keys
+  in Vietnamese only, and Tab never; English mode had Space alone. A mark that
+  opens what it types is beside the shortcut, not part of it, so `(ko)` gives
+  `(không)` and `"ko"` gives `"không"`; a slash keeps its command (`/ko` stays
+  `/ko`), and a digit stays in the word (`5h30`, `h3`, and `/h` when `h` is a
+  shortcut). In English mode a shortcut does not fire from keys typed after a
+  backspace deleted a separator (`s` Space Backspace `1k` does not expand `1k`),
+  because those keys began inside `s1k`; Space keeps the legacy behaviour there.
+  The vector `macro.tab` keeps the legacy bytes; `crates/gokeys-core/tests/golden.rs`
+  lists the bytes this port types instead.
+- **A bracket before a word is a bracket (A3).** `[` is the `ơ` key, so
+  `[tooi` typed an `ơ` and then lost both the bracket and the tone (`toi`), and
+  `[nhaf` came back raw. When what follows cannot be a Vietnamese word starting
+  with `ơ`, goKeys gives the bracket back and types the keys after it as a word
+  of their own: `[tôi`, `[nhà`, `[đây`, `{đây` (VNI `[d9a6y`, where `[` stays a
+  cell of the word). The words that do start with `ơ` are untouched: `[n` is
+  `ơn`, `[i` is `ơi`, `[ts` is `ớt`. The same keys give `[will` rather than
+  `[ưill`. It takes a bracket that is the first character of the word (a digit
+  typed before it, `1[a`, is not) and a word that is all of the text (a lone
+  digit stays as it was); Simple Telex keeps `[` as a bracket and passes it
+  through, so there is nothing to give back.
+- **`uơ` after an onset that ends in `h`, and after `q` (A4).** `huow` is `huơ`, `khuow` is
+  `khuơ`, `huowr` is `huở`; OpenKey gives `hươ`, `khươ`, `hưở`. `ươ` needs a
+  closing consonant or a tail, and when one arrives the `u` takes the horn too:
+  `huowng` is `hương`, `huowu` is `hươu` (the one tail that is a letter, and
+  only after that `h`), `khuowu` is `khươu`, `thuowng` is `thương` and `thuowr`
+  is `thuở` (unchanged). `au[u` and `s}ou` stay as the legacy types them.
+- **`ư` + `â` is not a cluster (A5).** `chuwaa` gave the unspellable `chưâ`;
+  goKeys types the second `a` as a letter, so the word is the stretched
+  `chưaa`. `chuaa` still gives `chuâ` (`uâ` takes a closing consonant, as in
+  `chuẩn`).
+- **Every Latin keyboard layout composes (A6, macOS).** OpenKey stopped
+  composing unless the input source's first language tag was `en`, so German,
+  French and US International paused Vietnamese even though they type the same
+  letters (XK#16). goKeys asks Text Input Sources for the *type* and the
+  ASCII-capable property: a keyboard layout that can type ASCII composes,
+  whatever its language; an input method (Japanese, Chinese, Korean, Apple's
+  Vietnamese) still pauses, and so does a layout that cannot type ASCII. When
+  the type cannot be read, the language tag decides as before. No new setting;
+  `vOtherLanguage` still owns the switch. The tap and `frontmost.rs` tests pin
+  the three answers.
+
+### Known, left open: a shortcut fired from keys a backspace had joined
+
+A backspace that deletes the space, or a whole word, leaves the shortcut trigger
+holding keys that are no longer the text before the caret: `,ko were` plus three
+backspaces and Space expands `ko` from the comma and deletes it (`, WXYZ`), and
+`1k` does the same in English mode after `s`, Space, Backspace. The trigger is
+the keys typed since the last word break whatever was deleted underneath them,
+which is OpenKey's rule and the previous engine build's; the reviewer's macro
+checker counts it as a ghost on both. Fixing it means invalidating the trigger
+whenever a backspace eats text the trigger does not hold, which turned ~20k
+`missed` shortcuts into non-expansions when tried (the trigger must survive the
+ordinary backspace inside a word). Left open with the other backspace-chain
+cases above.
 
 ### Known, left open: a backspace chain across a space after a key the word did not take
 

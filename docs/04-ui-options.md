@@ -1,8 +1,11 @@
-# 04 — UI direction (chosen)
+# 04 — Historical Fluent shell study
 
-**B — Fluent pro-tool shell.** The window is the shell; the content lives inside it as an inset panel with its own header. Option A was rejected.
+For current UI work, use [Guided Setup A](gokeys/ui/guided-setup/README.md).
+The option letters below refer to an earlier comparison.
 
-Files: `docs/gokeys/ui/option-b.html` · shot `docs/gokeys/ui/shots/option-b-window.png`. The shipped shell is `docs/gokeys/ui/design.html`, with the page mocks under `docs/gokeys/ui/pages/`.
+The earlier Fluent direction used a shell with an inset panel and a separate
+header. See the [study](gokeys/ui/option-b.html), [render](gokeys/ui/shots/option-b-window.png),
+[shell](gokeys/ui/design.html) and [page mockups](gokeys/ui/pages/).
 
 ## Structure — shell first, content inside
 

@@ -11,7 +11,7 @@ that tree, not to this repository.
 | [`01-liveness.md`](01-liveness.md) | why the old app runs but stops converting, and the seven rules the new transport must satisfy |
 | [`02-input-pipeline.md`](02-input-pipeline.md) | the legacy engine keystroke by keystroke: host contract, config surface, word model, spelling gate, transformation path, encoder, and the bugs to preserve |
 | [`03-platform-migration.md`](03-platform-migration.md) | what breaks on current OSes, the per-OS capture design, and the architecture this workspace implements |
-| [`04-ui-options.md`](04-ui-options.md) | the chosen UI direction (option B) and the files that implement it |
+| [`04-ui-options.md`](04-ui-options.md) | historical Fluent shell exploration |
 | [`05-feature-parity.md`](05-feature-parity.md) | every behaviour and setting to keep, with the legacy default values |
 
 ## `harness/` — the acceptance oracle
@@ -28,26 +28,13 @@ and is **not** part of this repository: the script is the recorded recipe for
 producing the oracle, and `golden.json` is the oracle. Do not hand-edit
 `golden.json`; regenerate it from the C++ source or leave it alone.
 
-## `gokeys/ui/` — the settings window design
+## Desktop design
 
-The UI artefacts keep their source paths (`docs/gokeys/ui/…` in the legacy tree
-this project came from), which is why they sit one level down from the research
-files rather than beside them.
+Start with [Guided Setup A](gokeys/ui/guided-setup/README.md), the approved design
+for new UI work. Its [interactive preview](gokeys/ui/guided-setup/preview.html)
+uses the [design tokens](gokeys/ui/guided-setup/tokens.css). The
+[settings app](../apps/settings/README.md) documents the current implementation.
 
-| file | what it is |
-|---|---|
-| [`gokeys/ui/design.html`](gokeys/ui/design.html) | **the shipped shell**: window chrome plus the Tổng quan leaf and the Gõ group. Byte-identical to `apps/settings/ui/index.html`; `apps/settings` has a test that fails if the two ever diverge |
-| [`gokeys/ui/option-b.html`](gokeys/ui/option-b.html) | the first direction-B render; `04-ui-options.md` names it, and it is kept for the reasoning behind the tokens |
-| [`gokeys/ui/pages/`](gokeys/ui/pages/) | the finished page mocks: `tong-quan`, `ung-dung`, `go-tat`, `phim-tat`, `chuyen-ma`, `quyen-truy-cap`, with `NOTES.md` on how they were built |
-| [`gokeys/ui/shots/`](gokeys/ui/shots/) | shell renders at 1440×900 and 1280×800, plus `shots/pages/` with both sizes of every page mock |
-
-`design.html` and the shell shots are the shipped artefacts and a test keeps them
-honest. The page mocks and their shots are a **snapshot**: they are produced on
-the design side, and nothing in this repository can detect that the source has
-moved on. Refresh them with `diff -r` against the design tree before copying — a
-directory mtime is not evidence, a copy taken mid-edit looks identical to one
-taken after it.
-
-Design language is locked to Fluent: layered light-on-dark surfaces, 1px hairline
-borders, 10–14 px radii, one muted accent, weight-contrast type, tabular numerals
-for every number.
+The [old shell](gokeys/ui/design.html), [option B](gokeys/ui/option-b.html),
+[page studies](gokeys/ui/pages/) and [screenshots](gokeys/ui/shots/) preserve
+the earlier design exploration.
