@@ -1,5 +1,4 @@
-<p align="center"><img src="apps/settings/icons/icon_128x128.png" width="96" alt=""></p>
-<h1 align="center">goKeys</h1>
+<p align="center"><img src="docs/images/banner.png" alt="goKeys, a Vietnamese keyboard for the Mac"></p>
 <p align="center">Type Vietnamese in any app on your Mac.</p>
 <p align="center"><a href="README.md">Tiếng Việt</a> · <a href="https://github.com/centopw/gokeys/releases">Download</a> · <a href="https://github.com/centopw/gokeys/issues">Report a problem</a></p>
 

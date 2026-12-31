@@ -498,7 +498,7 @@ impl Processor {
         {
             return None;
         }
-        let word = self.engine.in_flight()?;
+        let mut word = self.engine.in_flight()?;
         // A word the field no longer holds (a second separator after it) is not
         // this key's: deciding it again would count it twice in the sentence.
         //
@@ -510,11 +510,11 @@ impl Processor {
         // charset smart typing works in, the field's count is the word's.
         let shown = word.composed.chars().count();
         let typed = word.keys.chars().count();
-        (shown <= typed
-            && typed < MAX_WORD_KEYS
-            && word.on_field > 0
-            && stands_alone(self.engine.config(), &word))
-        .then_some(word)
+        if shown > typed || typed >= MAX_WORD_KEYS || word.on_field == 0 {
+            return None;
+        }
+        word.composed = text_on_field(self.engine.config(), &word)?;
+        Some(word)
     }
 
     /// Did the key just fed end the word? The engine keeps an ended word for a
@@ -624,30 +624,44 @@ impl Processor {
 /// counts the visible word would delete a letter the person typed.
 const MAX_WORD_KEYS: usize = 32;
 
-/// Is this word all there is between its first key and the caret?
+/// What the word's keys put on the field, or `None` when something else stands
+/// among them.
 ///
-/// A correction deletes `composed` and types `keys`, so both must describe the
+/// A correction deletes this text and types `keys`, so both must describe the
 /// same characters of the field. They do not after a shortcut the word was
-/// joined to (`ko/card`: keys `kocard`, word `cảd`), or when the engine put a
-/// letter of the word outside it (`week`: word `êk`, field `ưêk`). The keys
-/// typed into an empty engine tell: same word, and nothing else on the field.
+/// joined to (`ko/card`: keys `kocard`, word `cảd`). The keys typed into an
+/// empty engine tell: same word, and the same count on the field.
+///
+/// The engine can put a letter of the word outside it (`week`: word `êk`, field
+/// `ưêk`), so the text is read off that empty field and not from the word.
 /// What stands before the word (`(test`) may only make the count larger.
-fn stands_alone(config: &Config, word: &InFlight) -> bool {
+fn text_on_field(config: &Config, word: &InFlight) -> Option<String> {
     let mut config = config.clone();
     config.use_macro = false;
     let mut engine = Engine::new(config);
+    let mut field = String::new();
     for c in word.keys.chars() {
         let shift = c.is_uppercase() || "~!@#$%^&*()_+{}|:\"<>?".contains(c);
-        engine.feed(Key::new(Code::Char(c)).with_mods(gokeys_core::Modifiers {
+        let edit = engine.feed(Key::new(Code::Char(c)).with_mods(gokeys_core::Modifiers {
             shift,
             ..gokeys_core::Modifiers::NONE
         }));
+        for _ in 0..edit.back() {
+            field.pop();
+        }
+        field.push_str(edit.text().unwrap_or_default());
+        let replayed = match &edit {
+            Edit::PassThrough { .. } => true,
+            Edit::Replace { replay, .. } | Edit::Macro { replay, .. } => *replay != Replay::No,
+        };
+        if replayed {
+            field.push(c);
+        }
     }
-    let length = word.composed.chars().count();
-    word.on_field >= length
-        && engine
-            .in_flight()
-            .is_some_and(|alone| alone.composed == word.composed && alone.on_field == length)
+    let alone = engine.in_flight()?;
+    let length = field.chars().count();
+    (alone.composed == word.composed && alone.on_field == length && word.on_field >= length)
+        .then_some(field)
 }
 
 /// True when the key may end a word, for the gate that keeps the engine call off

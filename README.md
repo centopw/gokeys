@@ -1,6 +1,4 @@
-<p align="center"><img src="apps/settings/icons/icon_128x128.png" width="96" alt=""></p>
-<h1 align="center">goKeys</h1>
-<p align="center">Bộ gõ tiếng Việt cho Mac.</p>
+<p align="center"><img src="docs/images/banner.png" alt="goKeys, bộ gõ tiếng Việt cho Mac"></p>
 <p align="center"><a href="https://github.com/centopw/gokeys/releases">Tải về</a> · <a href="https://github.com/centopw/gokeys/issues">Báo lỗi</a> · <a href="README.en.md">English</a></p>
 
 goKeys gõ được Telex và VNI, viết lại từ OpenKey, miễn phí và mã nguồn mở. App đang ở bản beta, mình dùng hằng ngày trên máy mình.

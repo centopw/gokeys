@@ -2,6 +2,14 @@
 
 Phần của mỗi phiên bản cũng là nội dung trang phát hành trên GitHub.
 
+## 0.3.1
+
+### Đã sửa
+- Bật Gõ thông minh mà gõ từ tiếng Anh có hai chữ giống nhau thì bị mất một chữ: `password` thành `pasword`, `coffee` thành `cofee`, `error` thành `eror`.
+- `week`, `weekend`, `wood` không còn thành `ưêk`, `ưêkend`, `ưôd`.
+
+Lúc đang gõ bạn vẫn thấy `pasword`, bấm dấu cách, dấu câu hoặc Enter thì goKeys mới sửa lại thành `password`. Mấy từ trùng với tiếng Việt như `car` (cả) hay `her` (hẻ) thì vẫn có lúc đoán sai, bấm <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>Z</kbd> để đổi lại.
+
 ## 0.3.0
 
 > **Đang dùng 0.2.0 hoặc cũ hơn thì phải cấp quyền lại một lần.** Vào **Cài đặt hệ thống → Quyền riêng tư & Bảo mật → Trợ năng**, chọn goKeys, bấm **–** để xoá rồi thêm lại. Nếu thấy goKeys trong mục **Giám sát đầu vào** thì xoá luôn, không cần thêm lại. Các bản sau cập nhật sẽ không mất quyền nữa.

@@ -831,21 +831,17 @@ fn vni_reads_its_keys_from_the_first_key() {
 }
 
 #[test]
-fn a_word_the_engine_put_a_letter_outside_is_left_alone() {
+fn a_word_the_engine_put_a_letter_outside_is_replaced_whole() {
     // `week` types `ưêk` in Telex: the engine's word is `êk`, and the `ư` in
-    // front of it is the engine's own, not a bracket. A correction built from
-    // `êk`/`week` typed `ưweek`. The keys in an empty engine must give back
-    // this very word for the break to be decided at all.
+    // front of it is outside. A correction built from `êk` typed `ưweek`; the
+    // keys in an empty engine give the whole text, so all of it is replaced.
     let mut world = World::new(smart_config());
-    world.type_text("week ");
-    let mut bare = World::new(Config::legacy_defaults(Platform::MacOs));
-    bare.type_text("week ");
-    assert_eq!(
-        world.field(),
-        bare.field(),
-        "the engine's own reading, not a longer word"
-    );
-    assert_eq!(world.field(), "ưêk ");
+    world.type_text("tuaanf nayf week ");
+    assert_eq!(world.field(), "tuần này week ");
+    world.flip();
+    assert_eq!(world.field(), "tuần này ưêk ");
+    world.flip();
+    assert_eq!(world.field(), "tuần này week ");
 }
 
 #[test]
@@ -888,24 +884,72 @@ fn a_word_joined_to_a_shortcut_is_not_decided() {
 }
 
 #[test]
-fn a_word_after_a_deleted_bracket_is_not_decided() {
-    // `anh cux[(` leaves `anh cux(`: the engine dropped the `[`, so the word
-    // `cux` no longer stands alone under its keys (`anh cux[(` re-read gives
-    // `uỡ`). The flip must refuse it too, since it rebuilds from the same keys.
+fn a_flip_behind_a_bracket_gives_the_keys_back() {
+    // The engine drops a letter here: `anh cux[(` leaves `anh uỡ(`. The flip
+    // replaces what is really on the field, and nothing before it.
     let mut world = World::new(smart_config());
     world.type_text("anh cux[(");
-    let mut bare = World::new(Config::legacy_defaults(Platform::MacOs));
-    bare.type_text("anh cux[(");
-    assert_eq!(
-        world.field(),
-        bare.field(),
-        "the engine's own reading of the sentence"
-    );
-    let before = world.field();
+    assert_eq!(world.field(), "anh uỡ(");
     world.flip();
+    assert_eq!(world.field(), "anh cux[(");
+}
+
+#[test]
+fn a_double_letter_that_undoes_a_mark_stays_in_an_english_word() {
+    // The README's own example. `ss` takes the acute off `pá`, and the engine's
+    // legacy record of the keys lost one `s` with it, so `password` was never
+    // even considered.
+    let mut world = World::new(smart_config());
+    world.type_text("Tooi queen password roofi, coffee tomorrow sorry\n");
     assert_eq!(
         world.field(),
-        before,
-        "the flip cannot rebuild a word it does not hold"
+        "Tôi quên password rồi, coffee tomorrow sorry\n"
+    );
+
+    // Pressing the key twice on purpose still gives the word without it.
+    let mut world = World::new(smart_config());
+    world.type_text("tesst passs ");
+    assert_eq!(world.field(), "test pass ");
+
+    // A letter taken back and typed again.
+    let mut world = World::new(smart_config());
+    world.type_text("passwor");
+    world.key(Key::new(Code::Backspace));
+    world.type_text("rd ");
+    assert_eq!(world.field(), "password ");
+}
+
+/// The English words of the development sentences through the real path: the
+/// evaluation in `gokeys-smart` hands the decision its own record of the keys,
+/// so it cannot see a key the engine loses on the way.
+#[test]
+fn the_corpus_english_words_survive_the_real_path() {
+    let corpus = include_str!("../../../data/smart/eval/dev.tsv");
+    let mut words: Vec<&str> = corpus
+        .split("{en:")
+        .skip(1)
+        .filter_map(|rest| rest.split('}').next())
+        .filter(|word| word.chars().all(|c| c.is_ascii_alphabetic()))
+        .collect();
+    words.sort_unstable();
+    words.dedup();
+    let wrong: Vec<String> = words
+        .iter()
+        .filter_map(|word| {
+            let mut world = World::new(smart_config());
+            world.type_text(word);
+            world.type_text(" ");
+            let field = world.field();
+            (field.trim_end() != *word).then(|| format!("{word} -> {field}"))
+        })
+        .collect();
+    assert!(words.len() > 900, "{} words", words.len());
+    // What is left spells a Vietnamese word too (`car` is `cả`), and here no
+    // sentence stands around it to decide.
+    assert!(
+        wrong.len() * 100 <= words.len() * 4,
+        "{} of {} words changed: {wrong:?}",
+        wrong.len(),
+        words.len()
     );
 }

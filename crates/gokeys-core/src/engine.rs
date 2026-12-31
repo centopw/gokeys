@@ -141,6 +141,9 @@ pub struct Engine {
     pub(crate) key_states: [u32; MAX_BUFF],
     /// `_stateIndex`.
     pub(crate) state_index: usize,
+    /// The keys of this word as pressed. `key_states` loses the key that undoes
+    /// a mark (`password` is `pasword` there, as in the legacy); this does not.
+    pressed: Vec<u32>,
     /// `_longWordHelper`: cells pushed out of `word` past `MAX_BUFF`.
     pub(crate) long_word: Vec<u32>,
     /// `_typingStates`: finished words, most recent last, each with the number
@@ -273,6 +276,7 @@ impl Engine {
             macro_back: 0,
             key_states: [0; MAX_BUFF],
             state_index: 0,
+            pressed: Vec::new(),
             long_word: Vec::new(),
             typing_states: Vec::new(),
             typing_states_data: Vec::new(),
@@ -837,6 +841,7 @@ impl Engine {
             if self.state_index > 0 {
                 self.state_index -= 1;
             }
+            self.pressed.pop();
             if self.index > 0 {
                 self.index -= 1;
                 if !self.long_word.is_empty() {
@@ -1031,6 +1036,7 @@ impl Engine {
             self.index = 0;
             self.temp_disable_key = false;
             self.state_index = 0;
+            self.pressed.clear();
             self.hook.ext = Ext::NormalKey;
             self.special_char.push(u32::from(keycode) | caps(is_caps));
         }
@@ -1305,6 +1311,10 @@ impl Engine {
             self.key_states[self.state_index] = cell;
             self.state_index += 1;
         }
+        if self.pressed.len() >= MAX_BUFF {
+            self.pressed.remove(0);
+        }
+        self.pressed.push(cell);
     }
 
     // ---- history --------------------------------------------------------
@@ -1332,8 +1342,10 @@ impl Engine {
         {
             return None;
         }
-        let keys: String = (0..self.state_index.min(MAX_BUFF))
-            .filter_map(|i| cell_to_char(self.key_states[i]))
+        let keys: String = self
+            .pressed
+            .iter()
+            .filter_map(|cell| cell_to_char(*cell))
             .collect();
         let cells: Vec<u32> = (0..self.index)
             .map(|i| self.get_character_code(self.word[i]))
@@ -1373,6 +1385,7 @@ impl Engine {
         self.typing_states_data.clear();
         self.index = 0;
         self.state_index = 0;
+        self.pressed.clear();
         self.screen = 0;
         self.screen_before = 0;
         self.long_word.clear();
@@ -1558,6 +1571,7 @@ impl Engine {
                 };
                 self.state_index = keys.len();
                 self.key_states[..keys.len()].copy_from_slice(keys);
+                self.pressed = keys.to_vec();
             }
         }
     }
@@ -1603,6 +1617,7 @@ impl Engine {
         self.lead_chars = 0;
         self.bracket_keys.clear();
         self.state_index = 0;
+        self.pressed.clear();
         self.has_handled_macro = false;
         self.has_handle_quick_consonant = false;
         self.long_word.clear();
@@ -2070,6 +2085,7 @@ impl Engine {
         self.key_states[..after.state_index.min(MAX_BUFF)]
             .copy_from_slice(&after.key_states[..after.state_index.min(MAX_BUFF)]);
         self.state_index = after.state_index;
+        self.pressed.clone_from(&after.pressed);
         for i in 0..after.index {
             self.widths[i] = self.cell_width(after.word[i]);
         }
