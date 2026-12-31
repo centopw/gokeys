@@ -14,14 +14,14 @@
     <exec>gokeys-ibus-engine --ibus</exec>
     <version>0.1.0</version>
     <author>goKeys contributors</author>
-    <license>MIT</license>
+    <license>GPL-3.0-only</license>
     <homepage>https://github.com/centopw/gokeys</homepage>
     <textdomain>gokeys</textdomain>
     <engines>
         <engine>
             <name>gokeys</name>
             <language>vi</language>
-            <license>MIT</license>
+            <license>GPL-3.0-only</license>
             <author>goKeys contributors</author>
             <layout>us</layout>
             <longname>goKeys</longname>

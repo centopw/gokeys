@@ -949,18 +949,26 @@
     });
 
     /* ---- the support page ---------------------------------------------- */
+    // Every support check starts on the list: a previous one may have left the
+    // code view open.
+    const toList = async () => {
+      if (artPage.inQr()) {
+        artPage.back();
+        await frames();
+      }
+    };
     await run("support-list", async () => {
+      await toList();
       eq(artHost.support.querySelectorAll(".shine, .typingDots, .hearts").length, 3, "the three reactions are not drawn");
       const page = $("#support-page");
       const kinds = [...page.querySelectorAll(".supportLink")].map((row) => row.dataset.kind);
-      eq(kinds.join(","), "star,bubble", "the empty bank constant still shows the coffee method");
-      eq(page.querySelectorAll(".supportBank").length, 0, "bank details are shown with nothing to show");
-      eq(page.querySelectorAll("img, .matrix, .qr").length, 0, "the support page ships a payment image");
-      eq(Support.hasCoffee(), false, "hasCoffee() is true on an empty constant");
-      eq(Support.DETAILS.bank + Support.DETAILS.account + Support.DETAILS.holder, "", "the constant carries made-up details");
+      eq(kinds.join(","), "star,bubble,cup", "the three ways to help are not listed");
+      eq(page.querySelectorAll("img, .matrix, .bankSample").length, 0, "the list shows a payment image");
+      eq(page.querySelectorAll(".supportBank").length, 0, "the list shows the account before the cup is chosen");
+      // Money goes to this number: a typo must fail here.
+      eq(JSON.stringify(Support.DETAILS), JSON.stringify({ bank: "MB Bank", account: "995993979" }), "the bank details changed");
       // The copy beside the art names the page, in Vietnamese.
       ok(page.textContent.includes("Ủng hộ goKeys"), "the page does not name itself");
-
     });
 
     await run("support-open", async () => {
@@ -979,46 +987,97 @@
       }
     });
 
-    await run("support-coffee", async () => {
-      // The one constant decides: filled, the method appears as text; emptied,
-      // it is not on the page at all.
-      Object.assign(Support.DETAILS, { bank: "Ngân hàng thử", account: "0000 1111 2222", holder: "Người thử" });
-      artPage.play();
-      await frames();
+    await run("support-qr", async () => {
+      await toList();
       const page = $("#support-page");
-      const kinds = [...page.querySelectorAll(".supportLink")].map((row) => row.dataset.kind);
-      eq(kinds.join(","), "star,bubble,cup", "a filled bank constant did not offer the coffee method");
-      // A row with nothing to open is still reached by the keyboard, so its
-      // hearts are not a pointer-only reward.
       const cup = page.querySelector('.supportLink[data-kind="cup"]');
-      eq(cup.tabIndex, 0, "the coffee row cannot be reached from the keyboard");
-      cup.focus();
-      await sleep(60);
-      const hearts = artHost.support.querySelector(".hearts");
-      for (const animation of hearts.getAnimations()) animation.finish();
-      eq(getComputedStyle(hearts).opacity, "1", "focusing the coffee row lights nothing");
-      // reset.css already draws a 2 px line on :focus-visible; the halo is what
-      // the guide's ring adds, and what a row outside the rule would not have.
-      ok(getComputedStyle(cup).boxShadow !== "none", "a focusable row with [tabindex] has no ring halo");
-      cup.blur();
-      const bank = page.querySelector(".supportBank");
-      ok(bank && bank.textContent.includes("0000 1111 2222"), "the account number is not shown as text");
-      eq(bank.querySelectorAll("img, canvas, svg image").length, 0, "the bank block draws a payment image");
+      ok(cup, "the coffee row is gone with real bank details");
+      eq(cup.tagName, "BUTTON", "the coffee row is not a control");
+      cup.click();
+      await frames();
+      const view = page.querySelector('[data-view="qr"]');
+      ok(view, "the coffee row did not open the code");
+      const heading = view.querySelector("h1");
+      ok(heading && document.activeElement === heading, "opening the code did not move the focus to its title");
+      const figure = view.querySelector("figure.bankSample[data-qr]");
+      const matrix = figure && figure.querySelector("div.matrix");
+      const img = matrix && matrix.querySelector("img");
+      ok(figure && matrix && img, "the card, the word mark or the code is missing");
+      // The code the app ships: a reader checked it, so the file must be that
+      // exact one, and it must really be loaded before its size means anything.
+      eq((img.getAttribute("src") || "").endsWith("vietqr.svg"), true, "the code is not vietqr.svg");
+      eq(img.getAttribute("alt"), "Mã VietQR của goKeys: MB Bank, số tài khoản 995993979", "the code's description changed");
+      ok(img.complete && img.naturalWidth > 0, "the code image did not load");
+      // The demo page is longer than the window: bring the code into it before
+      // reading a size or a hit test.
+      img.scrollIntoView({ block: "center" });
+      await frames();
+      const width = img.getBoundingClientRect().width;
+      ok(width >= 196, "the code is " + Math.round(width) + " px wide, under 196");
+      // A transparent card over a dark surface is a code that does not scan.
+      eq(getComputedStyle(matrix).backgroundColor, "rgb(255, 255, 255)", "the code's card is not opaque white");
+      // Nothing moves on it or over it: a code caught mid-transition scans as
+      // a different code.
+      eq(view.getAnimations({ subtree: true }).filter((each) => each.playState === "running").length, 0,
+        "something animates on or over the code");
+      const box = img.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      eq(hit, img, "something covers the code");
+      eq(view.querySelector(".supportBank")?.firstElementChild.textContent.replace(/\s+/g, " ").trim(),
+        "MB Bank · 995993979", "the bank line under the code is wrong");
+    });
+
+    await run("support-back", async () => {
+      await toList();
+      const page = $("#support-page");
+      page.querySelector('[data-kind="cup"]').click();
+      await frames();
+      ok(artPage.inQr(), "the coffee row did not open the code");
+      artPage.back();
+      await frames();
+      ok(!artPage.inQr(), "the way back did not leave the code");
+      const cup = page.querySelector('[data-kind="cup"]');
+      ok(cup, "the way back did not restore the list");
+      eq(document.activeElement, cup, "the way back did not focus the coffee row");
+    });
+
+    await run("support-copy", async () => {
+      await toList();
+      const page = $("#support-page");
+      page.querySelector('[data-kind="cup"]').click();
+      await frames();
+      const copy = page.querySelector("#copy-account");
+      ok(copy, "the code view has no copy button");
       const calls = [];
       window.__TAURI__ = { core: { invoke: (command, args) => { calls.push([command, args && args.text]); return Promise.resolve(); } } };
       try {
-        bank.querySelector(".textbtn").click();
+        copy.click();
         await sleep(20);
-        eq(JSON.stringify(calls), JSON.stringify([["clipboard_write", "0000 1111 2222"]]), "the copy button copied something else");
+        eq(JSON.stringify(calls), JSON.stringify([["clipboard_write", "995993979"]]), "the copy button copied something else");
+        ok(copy.textContent.includes("Đã sao chép"), "the copy button did not say it copied");
       } finally {
         delete window.__TAURI__;
       }
-      Object.assign(Support.DETAILS, { bank: "", account: "", holder: "" });
+    });
+
+    await run("support-empty", async () => {
+      // The one constant decides: filled, the method opens its code; emptied,
+      // neither the row, the view nor its block is on the page.
+      const real = { ...Support.DETAILS };
+      Object.assign(Support.DETAILS, { bank: "", account: "" });
       artPage.play();
       await frames();
+      const page = $("#support-page");
       eq([...page.querySelectorAll(".supportLink")].map((row) => row.dataset.kind).join(","), "star,bubble",
         "emptying the constant left the coffee method on the page");
-      eq(page.querySelectorAll(".supportBank").length, 0, "emptying the constant left its details behind");
+      eq(page.querySelectorAll(".supportBank, [data-qr], [data-view=qr]").length, 0,
+        "emptying the constant left the code or its details behind");
+      Object.assign(Support.DETAILS, real);
+      // A cleared constant also left the code view; restoring the details must
+      // land back on the list, where the method is a row again.
+      artPage.back();
+      await frames();
+      eq(page.querySelectorAll('[data-kind="cup"]').length, 1, "the coffee method did not come back");
     });
 
     await run("support-reaction", async () => {

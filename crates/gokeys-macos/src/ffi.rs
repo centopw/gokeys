@@ -116,7 +116,7 @@ pub const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
 
 // IOHID request types and access results (IOKit/hid/IOHIDLib.h).
 pub const K_IOHID_REQUEST_TYPE_LISTEN_EVENT: u32 = 1;
-pub const K_IOHID_ACCESS_TYPE_GRANTED: u32 = 0;
+pub const K_IOHID_ACCESS_TYPE_DENIED: u32 = 1;
 
 /// `CFDictionaryKeyCallBacks`: opaque, only its address is ever used.
 #[repr(C)]

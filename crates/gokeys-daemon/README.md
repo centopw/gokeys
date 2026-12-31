@@ -53,7 +53,7 @@ Every host setting in `docs/05-feature-parity.md` §1 is read:
 | `use_macro_in_english_mode` | macros also fire in English mode |
 | `use_smart_switch_key` | the app's remembered language is applied on a switch |
 | `remember_encoding` | the app's remembered charset is applied on a switch (independent of the language) |
-| `smart_typing` | `gokeys-smart` decides each word break: the Vietnamese reading the engine composed, or the keys as typed. Off by default. While it is on, the engine's own `restore_if_wrong_spelling` yields to it (one policy per break). A word is rewritten through the injector like any other edit, the sentence is dropped on a click, an arrow, Escape, an app switch, a language switch and Secure Input, and `⌃⌥Z` puts the other reading of the last word back and remembers that word (`Smart::learn`); the chord is goKeys' only while the setting does something in the frontmost app (Vietnamese mode, not excluded, no Secure Input), and everywhere else the app keeps it. Nothing typed is written to disk or logged; the word lists load once, off the key path |
+| `smart_typing` | `gokeys-smart` decides each word break: the Vietnamese reading the engine composed, or the keys as typed. Off by default. While it is on, in Unicode and Vietnamese mode, the engine's own `restore_if_wrong_spelling` yields to it (one policy per break); in any other charset the word lists, which are Unicode words, cannot answer, so smart typing does nothing and that restore stays in force. A word is rewritten through the injector like any other edit, the sentence is dropped on a click, an arrow, Escape, an app switch, a language switch and Secure Input, and `⌃⌥Z` puts the other reading of the last word back and remembers that word (`Smart::learn`); the chord is goKeys' only while the setting does something in the frontmost app (Vietnamese mode, not excluded, no Secure Input), and everywhere else the app keeps it. Nothing typed is written to disk or logged; the word lists load once, off the key path |
 | `temp_off_spelling` | a bare ⌃ tap flips spell checking for one word |
 | `temp_off_open_key` | a bare ⌘ tap suspends composing for one word |
 | `show_icon_on_dock` / `gray_icon` | the activation policy and the template status icon, live |
@@ -62,7 +62,7 @@ Every host setting in `docs/05-feature-parity.md` §1 is read:
 ## What it needs from the OS
 
 * A platform transport crate (`gokeys-macos` on macOS). On macOS, the daemon
-  binary needs Accessibility and Input Monitoring; see
+  binary needs Accessibility only; see
   [`../gokeys-macos/README.md`](../gokeys-macos/README.md).
 * A private per-user directory for `config.json` and `daemon.sock`
   (`$GOKEYS_STATE_DIR` overrides it; `$GOKEYS_CONFIG` overrides just the
@@ -123,9 +123,9 @@ cargo build -p gokeys-daemon
 ```
 
 `--check` prints one line per grant and names the System Settings pane when one
-is missing; it exits 0 only when Accessibility, Input Monitoring and post-event
-access are all granted, 2 otherwise. `run` needs the same three, and its failure
-line names which are missing.
+is missing; it exits 0 only when Accessibility and post-event access are granted
+and no old Input Monitoring entry blocks the letters, 2 otherwise. `run` needs
+the same, and its failure line names what is missing.
 
 `run --verbose` prints `key 'a' -> replace back=1 text="á" [swallowed]` per
 keystroke, and `heartbeat health=... permission=... tap=... last_event=...`.

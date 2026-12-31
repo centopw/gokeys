@@ -30,6 +30,10 @@ pub struct UiView {
     /// the route is part of the render and not a separate message that could
     /// arrive before the page it names.
     pub page: String,
+    /// Which request the page above answers. It rises on every request, so
+    /// asking for the page already shown still opens it again; the window's
+    /// draft compares it to let a newer menu request win after the guide.
+    pub page_request: u64,
 }
 
 impl UiView {
@@ -40,6 +44,7 @@ impl UiView {
         config_path: String,
         notice: Option<String>,
         page: String,
+        page_request: u64,
     ) -> Self {
         Self {
             config,
@@ -48,6 +53,7 @@ impl UiView {
             notice,
             version: env!("CARGO_PKG_VERSION"),
             page,
+            page_request,
         }
     }
 }
@@ -238,7 +244,7 @@ pub fn permission_line(permission: Permission) -> String {
     match permission {
         Permission::Missing => "Chưa cấp quyền Trợ năng".to_string(),
         Permission::Granted => "Đã cấp quyền".to_string(),
-        Permission::Partial => "Còn thiếu Giám sát đầu vào".to_string(),
+        Permission::Partial => "Còn một mục cũ cần xoá".to_string(),
         Permission::StaleEntry => "Quyền cũ không còn hiệu lực".to_string(),
         Permission::RevokedWhileRunning => "Quyền vừa bị thu hồi".to_string(),
     }
@@ -304,7 +310,7 @@ mod tests {
             Permission::Partial,
         ));
         assert_eq!(view.health, "dead");
-        assert_eq!(view.reason, "Còn thiếu Giám sát đầu vào");
+        assert_eq!(view.reason, "Còn một mục cũ cần xoá");
     }
 
     #[test]
@@ -325,6 +331,7 @@ mod tests {
             "/tmp/config.json".to_string(),
             None,
             String::new(),
+            1,
         );
         assert_eq!(view.version, env!("CARGO_PKG_VERSION"));
         assert_eq!(view.config_path, "/tmp/config.json");

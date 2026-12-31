@@ -1,39 +1,33 @@
 #!/bin/bash
-# One control, one call. Every control on the two surfaces is used once with the
+# One control, one call. Every control on the surfaces is used once with the
 # bridge stubbed, and the calls it makes are checked against a table: a control
 # wired twice shows up as two calls, a control wired to nothing shows up as
 # none, and a control nobody declared fails the run instead of being skipped.
+# The pages run in WebKit, the engine of the app's own windows.
 #
 # Usage: apps/settings/check-actions.sh [--keep] [surface…]
 #   --keep     keep the renders in a temp dir
-#   surface…   `window`, `panel` (default: both)
+#   surface…   `window`, `panel`, `setup`, `guide` (default: all four)
 set -u
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 UI="$ROOT/apps/settings/ui"
-CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-if [ ! -x "$CHROME" ]; then
-  echo "check-actions: Chrome is not at $CHROME" >&2
-  exit 2
-fi
+. "$ROOT/apps/settings/checks/webkit.sh"
 
 KEEP=0
 SURFACES=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --keep) KEEP=1 ;;
-    window | panel | setup) SURFACES+=("$1") ;;
+    window | panel | setup | guide) SURFACES+=("$1") ;;
     *) echo "check-actions: unknown argument $1" >&2; exit 2 ;;
   esac
   shift
 done
-if [ ${#SURFACES[@]} -eq 0 ]; then SURFACES=(window panel setup); fi
+if [ ${#SURFACES[@]} -eq 0 ]; then SURFACES=(window panel setup guide); fi
 
 WORK=$(mktemp -d /tmp/gokeys-actions.XXXXXX)
-PORT=$(( 49000 + RANDOM % 2000 ))
-SERVER=
 cleanup() {
-  [ -n "$SERVER" ] && kill "$SERVER" 2>/dev/null
   if [ "$KEEP" -eq 1 ]; then echo "check-actions: renders kept in $WORK"; else rm -rf "$WORK"; fi
 }
 trap cleanup EXIT
@@ -55,69 +49,104 @@ cp "$ROOT/apps/settings/checks/actions-probe.js" "$WORK/ui/probe.js"
 python3 - "$WORK/ui" <<'PY'
 import sys, pathlib
 work = pathlib.Path(sys.argv[1])
-for name, script in [("index.html", "app.js"), ("panel.html", "panel.js"), ("setup.html", "setup.js")]:
+for name, script in [("index.html", "app.js"), ("panel.html", "panel.js"), ("setup.html", "setup.js"), ("guide.html", "guide.js")]:
     html = (work / name).read_text()
     html = html.replace('<link rel="stylesheet" href="reset.css">',
                         '<link rel="stylesheet" href="reset.css"><script src="stub.js"></script>')
     if name == "panel.html":
         html = html.replace('<link rel="stylesheet" href="reset.css">',
                             '<style>html,body{width:348px;height:900px}</style><link rel="stylesheet" href="reset.css">', 1)
-    html = html.replace(f'<script src="{script}" defer></script>',
-                        f'<script src="{script}" defer></script><script src="probe.js" defer></script>')
+    # The guide's own script is not deferred; the probe still runs after it.
+    probe = '<script src="guide.js"></script><script src="probe.js" defer></script>'
+    if name == "guide.html":
+        html = html.replace('<script src="guide.js"></script>', probe)
+    else:
+        html = html.replace(f'<script src="{script}" defer></script>',
+                            f'<script src="{script}" defer></script><script src="probe.js" defer></script>')
     (work / name.replace(".html", ".test.html")).write_text(html)
+    if name == "panel.html":
+        # The window's own created height: a page taller than this one is the
+        # panel the person opens, and the height it asks for has to be the
+        # page's, not the window's.
+        (work / "panel-short.test.html").write_text(html.replace("height:900px}", "height:360px}"))
 PY
 
-cd "$WORK/ui" || exit 2
-python3 -I -m http.server "$PORT" --bind 127.0.0.1 >/dev/null 2>&1 &
-SERVER=$!
-sleep 0.6
-
 JOBS=()
-printf '%s\n' "${SURFACES[@]}" | grep -qx window && JOBS+=(window window-missing window-old-engine window-openkey)
-printf '%s\n' "${SURFACES[@]}" | grep -qx setup && JOBS+=(setup-method setup-prefs setup-access setup-ready setup-support)
-printf '%s\n' "${SURFACES[@]}" | grep -qx panel && JOBS+=(panel-home panel-khi panel-tat panel-app panel-phim panel-may)
+printf '%s\n' "${SURFACES[@]}" | grep -qx window && JOBS+=(window window-missing window-partial window-old-engine window-openkey window-page-tat window-page-app window-page-phim window-page-ma window-page-may)
+# Each state of the permission step is its own render: the card it draws, the
+# one button that state leaves, and the label that button carries.
+printf '%s\n' "${SURFACES[@]}" | grep -qx setup && JOBS+=(setup-method setup-prefs setup-access setup-ready setup-support \
+  setup-access-stale setup-access-revoked setup-access-partial setup-access-partial-waiting setup-access-partial-nobundle setup-access-down setup-access-opened setup-access-nobundle \
+  setup-access-waiting setup-access-closed setup-access-cancel setup-access-closed-event setup-access-poll-retry setup-access-help)
+printf '%s\n' "${SURFACES[@]}" | grep -qx panel && JOBS+=(panel-home panel-khi panel-tat panel-app panel-phim panel-may panel-heights-0 panel-heights-8 panel-heights-360)
+# The permission banner: the drag picture, the switch it becomes, the monitor
+# pane, the way back, a refused reopen and a good one after it.
+printf '%s\n' "${SURFACES[@]}" | grep -qx guide &&
+  JOBS+=(guide-drag guide-switch guide-monitor guide-back guide-refused guide-reopened guide-notewithbutton)
 
 url() {
   case "$1" in
+    # home -> another page -> home gives back the height home asked for, with no
+    # apps and with eight.
+    panel-heights-0) echo "panel.test.html?p=home&heights=1&apps=0&t=light" ;;
+    panel-heights-8) echo "panel.test.html?p=home&heights=1&apps=8&t=dark" ;;
+    panel-heights-360) echo "panel-short.test.html?p=home&heights=1&apps=0&t=light" ;;
     window) echo "index.test.html" ;;
+    window-partial) echo "index.test.html?state=partial&page=may" ;;
+    window-page-*) echo "index.test.html?page=${1#window-page-}" ;;
     window-*) echo "index.test.html?state=${1#window-}" ;;
+    setup-access-stale) echo "setup.test.html?screen=access&state=stale" ;;
+    setup-access-revoked) echo "setup.test.html?screen=access&state=revoked" ;;
+    setup-access-partial) echo "setup.test.html?screen=access&state=partial" ;;
+    setup-access-partial-waiting) echo "setup.test.html?screen=access&state=partial&guideopen=1&again=1" ;;
+    setup-access-partial-nobundle) echo "setup.test.html?screen=access&state=partial&nobundle=1&again=1" ;;
+    setup-access-down) echo "setup.test.html?screen=access&state=down&stilldown=1" ;;
+    setup-access-waiting) echo "setup.test.html?screen=access&state=missing&guideopen=1" ;;
+    setup-access-closed) echo "setup.test.html?screen=access&state=missing&guideopen=closed" ;;
+    setup-access-opened) echo "setup.test.html?screen=access&state=missing&opened=1" ;;
+    setup-access-nobundle) echo "setup.test.html?screen=access&state=missing&opened=1&nobundle=1" ;;
+    setup-access-cancel) echo "setup.test.html?screen=access&state=down&stilldown=1&cancel=1" ;;
+    setup-access-closed-event) echo "setup.test.html?screen=access&state=missing&guideopen=1&closed=1" ;;
+    setup-access-poll-retry) echo "setup.test.html?screen=access&state=missing&guideopen=1&retrypoll=1" ;;
+    setup-access-help) echo "setup.test.html?screen=access&state=partial&help=1" ;;
+    guide-drag) echo "guide.test.html?step=drag&guideopen=1&job=drag" ;;
+    guide-switch) echo "guide.test.html?step=drag&guideopen=1&job=switch" ;;
+    guide-monitor) echo "guide.test.html?step=monitor&job=monitor" ;;
+    guide-back) echo "guide.test.html?step=back&guideopen=1&job=back" ;;
+    guide-refused) echo "guide.test.html?step=switch&job=refused" ;;
+    guide-reopened) echo "guide.test.html?step=switch&job=reopened" ;;
+    guide-notewithbutton) echo "guide.test.html?step=switch&job=notewithbutton" ;;
     setup-*) echo "setup.test.html?screen=${1#setup-}" ;;
     *) echo "panel.test.html?p=${1#panel-}" ;;
   esac
 }
 
-render() {
-  local job=$1 budget=${2:-6000} profile=$1
-  [ "$budget" = "6000" ] || profile="$1-retry"
-  "$CHROME" --headless=new --user-data-dir="$WORK/profile-$profile" --no-first-run \
-    --disable-gpu --hide-scrollbars --window-size=980,720 --virtual-time-budget="$budget" \
-    --dump-dom "http://127.0.0.1:$PORT/$(url "$job")" 2>/dev/null |
-    grep -a -o '<pre id="action-report">[^<]*</pre>' | sed 's/<[^>]*>//g' > "$WORK/reports/$job.json"
+list() {
+  local job size
+  for job in "$@"; do
+    size="980\t720"
+    case "$job" in
+      panel-heights-360) size="348\t360" ;;
+      panel-*) size="348\t900" ;;
+      guide-*) size="520\t96" ;;
+    esac
+    printf "%s\t%s\t$size\n" "$job" "$(url "$job")"
+  done
 }
 
-# One browser per two cores: more than that and a small machine misses the
-# probe's waits.
-LIMIT=$(( $(getconf _NPROCESSORS_ONLN) / 2 ))
-[ "$LIMIT" -ge 1 ] || LIMIT=1
-PIDS=()
-for job in "${JOBS[@]}"; do
-  render "$job" &
-  PIDS+=($!)
-  if [ "${#PIDS[@]}" -ge "$LIMIT" ]; then
-    wait "${PIDS[@]}"
-    PIDS=()
-  fi
-done
-[ "${#PIDS[@]}" -eq 0 ] || wait "${PIDS[@]}"
+# The permission step spends real seconds waiting, so it starts first.
+list "${JOBS[@]}" | awk '/^setup-access/ {print; next} {rest = rest $0 "\n"} END {printf "%s", rest}' \
+  > "$WORK/jobs.tsv" || exit 2
+webkit_run "$WORK" "$WORK/ui" "$WORK/jobs.tsv" action-report 8 || exit 2
 
-# Several browsers at once occasionally start without painting anything; that is
-# the harness, not the page. A missing report is rendered once more, alone and
-# with more time — a page that is really broken reports its own fault, because
-# the probe marks itself before it reads anything.
+# The probe is all timers. On a very busy machine one can starve, so a surface
+# with a fault gets one more run by itself: a control that is really broken
+# fails again.
 for job in "${JOBS[@]}"; do
   if grep -q '"faults": *\[\]' "$WORK/reports/$job.json"; then continue; fi
-  echo "check-actions: $job had no clean report; rendering it again alone" >&2
-  render "$job" 20000
+  echo "check-actions: $job had no clean report; running it again alone" >&2
+  list "$job" > "$WORK/jobs.tsv" || exit 2
+  webkit_run "$WORK" "$WORK/ui" "$WORK/jobs.tsv" action-report 1 || exit 2
 done
 
 FAILED=0

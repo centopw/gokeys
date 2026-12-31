@@ -187,6 +187,7 @@ mod tests {
         // `["field", "label", "tip"]` in one table (`copy.js`), used by both pages.
         for opener in [
             "  khi: [",
+            "  advanced: [",
             "  nhanh: [",
             "  app: [",
             "  sua: [",
@@ -199,6 +200,16 @@ mod tests {
                 if !field.is_empty() && !field.contains('$') {
                     fields.insert(field.clone());
                 }
+            }
+        }
+        // The converter's mark switch names its setting in one copy row, not
+        // through `data-field`: read the name from there so a renamed path
+        // cannot hide behind the page's tick builder.
+        let copy = read("ui/copy.js");
+        if let Some(start) = copy.find("removeMarks: [\"") {
+            let rest = &copy[start + "removeMarks: [\"".len()..];
+            if let Some(end) = rest.find('"') {
+                fields.insert(rest[..end].to_string());
             }
         }
         // The beep is the toggle chord's own bit, named once beside it.
@@ -456,6 +467,10 @@ mod tests {
         assert!(
             !index.contains("data-page"),
             "the old routing is still in the markup"
+        );
+        assert!(
+            index.contains("data-nav"),
+            "the sidebar's own navigation is missing"
         );
     }
 

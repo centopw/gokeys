@@ -244,6 +244,9 @@ pub fn request(app: &AppHandle, icon: Rect) -> bool {
         eprintln!("gokeys: cannot show the panel: {error}");
         return false;
     }
+    // Again after the show: a window that was not displayed yet has no buttons
+    // for `configure` to hide, and this one was created hidden.
+    conceal(&window);
     // The keyboard, not just the floor: a shortcut is recorded in this page, so
     // the window has to be the key window, and the app has to be frontmost for
     // macOS to deliver the keys to it at all (a non-activating panel receives
@@ -296,6 +299,7 @@ pub fn configure(window: &WebviewWindow) {
     ns.setTitlebarAppearsTransparent(true);
     ns.setTitleVisibility(NSWindowTitleVisibility::Hidden);
     ns.setMovableByWindowBackground(false);
+    conceal(window);
     let behaviour = NSWindowCollectionBehavior::CanJoinAllSpaces
         | NSWindowCollectionBehavior::FullScreenAuxiliary
         | NSWindowCollectionBehavior::Transient
@@ -316,6 +320,37 @@ pub fn configure(window: &WebviewWindow) {
 
 #[cfg(not(target_os = "macos"))]
 pub fn configure(_window: &WebviewWindow) {}
+
+/// Hide the title bar's three buttons: the bar is there for the keyboard alone,
+/// not for its lights (`person: the traffic lights show, the amber one
+/// coloured, over 'Đang gõ trong'`). The mask stays, so the window is still key
+/// and the recorder still gets the keys.
+///
+/// Safe to call before or after the window is shown: AppKit builds the buttons
+/// with the window's first display, so a call made before it can find none.
+#[cfg(target_os = "macos")]
+fn conceal(window: &WebviewWindow) {
+    use objc2_app_kit::{NSWindow, NSWindowButton};
+
+    let Ok(raw) = window.ns_window() else {
+        return;
+    };
+    // SAFETY: `ns_window` hands back the window Tauri owns for this label, and
+    // it outlives this call; nothing here retains or frees it.
+    let ns: &NSWindow = unsafe { &*(raw as *const NSWindow) };
+    for kind in [
+        NSWindowButton::CloseButton,
+        NSWindowButton::MiniaturizeButton,
+        NSWindowButton::ZoomButton,
+    ] {
+        if let Some(button) = ns.standardWindowButton(kind) {
+            button.setHidden(true);
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn conceal(_window: &WebviewWindow) {}
 
 /// Make the panel's window the key window, so its page is where keys go.
 #[cfg(target_os = "macos")]

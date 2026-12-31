@@ -12,8 +12,8 @@
 use std::sync::{Arc, Mutex};
 
 use gokeys_core::{
-    AppId, Code, Config, Edit, Engine, Ext, Key, Language, Macro, MacroTable, Modifiers, Platform,
-    Replay,
+    AppId, Code, Config, Edit, Engine, Ext, Key, Language, Macro, MacroTable, Method, Modifiers,
+    Platform, Replay,
 };
 use gokeys_daemon::apps::{AppEntry, AppTable};
 use gokeys_daemon::processor::Processor;
@@ -648,4 +648,264 @@ fn the_flip_chord_is_an_ordinary_shortcut_when_the_setting_is_off() {
         "with the setting off the chord belongs to the system, as before"
     );
     assert!(off.field().is_empty());
+}
+
+// ---- the five faults the verifier found (#473 item C) ---------------------
+
+/// `World` with a key that is a Backspace for `<` and the character otherwise.
+fn typed_key(c: char) -> Key {
+    if c == '<' {
+        Key::new(Code::Backspace)
+    } else {
+        char_key(c)
+    }
+}
+
+/// Type `text`, where `<` is a Backspace and `@` the flip chord.
+fn type_with(world: &mut World, text: &str) {
+    for c in text.chars() {
+        if c == '@' {
+            world.flip();
+        } else {
+            world.key(typed_key(c));
+        }
+    }
+}
+
+#[test]
+fn a_charset_other_than_unicode_leaves_the_engine_restore_in_force() {
+    // The word lists are Unicode words: outside Unicode every reading they
+    // could offer is in the wrong charset, so smart typing does nothing there
+    // and the engine's own "Khôi phục từ sai" is what puts the keys back.
+    let mut config = smart_config();
+    config.encoding = gokeys_core::Encoding::Tcvn3;
+    config.restore_if_wrong_spelling = true;
+    let off = {
+        let mut c = config.clone();
+        c.smart_typing = false;
+        c
+    };
+    let mut world = World::new(config);
+    assert!(
+        world.processor.engine().config().restore_if_wrong_spelling,
+        "the engine's own restore must stay in force while smart typing is on"
+    );
+    world.type_text("tieengs ");
+    let mut bare = World::new(off);
+    bare.type_text("tieengs ");
+    assert_eq!(
+        world.field(),
+        bare.field(),
+        "outside Unicode the field is the engine's own output"
+    );
+    assert_eq!(
+        world.posts(),
+        bare.posts(),
+        "smart typing posted nothing of its own"
+    );
+}
+
+#[test]
+fn an_opening_bracket_before_the_word_survives_a_correction_and_a_flip() {
+    let mut world = World::new(smart_config());
+    world.type_text("(test ");
+    assert_eq!(
+        world.field(),
+        "(test ",
+        "the word after a bracket is decided like any other"
+    );
+    world.flip();
+    assert_eq!(
+        world.field(),
+        "(tét ",
+        "the flip rewrites the word, not the bracket before it"
+    );
+    world.flip();
+    assert_eq!(world.field(), "(test ");
+
+    // A word the lists read as English, flipped to Vietnamese: the bracket is
+    // one character in front of the word and must not be in the span.
+    let mut world = World::new(smart_config());
+    world.type_text("anh (card ");
+    assert_eq!(world.field(), "anh (card ");
+    world.flip();
+    assert_eq!(world.field(), "anh (cảd ", "the bracket stays");
+    world.flip();
+    assert_eq!(world.field(), "anh (card ");
+}
+
+#[test]
+fn a_macro_expansion_is_never_taken_for_a_word() {
+    // `btw <<(` leaves the expansion partly deleted; the text on the field is
+    // no longer the trigger, so nothing may rewrite it.
+    let mut config = smart_config();
+    config.use_macro = true;
+    let mut world = World::new(config.clone());
+    world
+        .processor
+        .set_macros(MacroTable::from_entries([Macro::new("btw", "by the way")]));
+    type_with(&mut world, "btw <<(");
+    let mut off = Config {
+        smart_typing: false,
+        ..config
+    };
+    off.use_macro = true;
+    let mut bare = World::new(off);
+    bare.processor
+        .set_macros(MacroTable::from_entries([Macro::new("btw", "by the way")]));
+    type_with(&mut bare, "btw <<(");
+    assert_eq!(
+        world.field(),
+        bare.field(),
+        "the expansion's remains are left alone"
+    );
+    assert_eq!(world.field(), "by the wa(");
+}
+
+#[test]
+fn a_refused_correction_then_two_flips_put_the_separator_back() {
+    let mut world = World::new(smart_config());
+    world.type_text("anh tes");
+    world.refuse_posts();
+    world.type_text("t ");
+    assert_eq!(world.field(), "anh tét ", "the refused post left the word");
+    world.allow_posts();
+    world.flip();
+    assert_eq!(world.field(), "anh test ");
+    world.flip();
+    assert_eq!(
+        world.field(),
+        "anh tét ",
+        "the space before the word is not eaten by the flip"
+    );
+}
+
+#[test]
+fn a_word_at_the_engine_buffer_is_not_decided() {
+    // The engine keeps 32 cells and spills the word's front into a side
+    // buffer; its keys and its count then describe only the tail on the field,
+    // and a correction built from them loses the letters in front (`tieengs`
+    // plus 27 letters came back as `ếng...`). A word that fills the buffer is
+    // left to the engine.
+    for length in [32, 33, 34] {
+        let body: String = "test"
+            .chars()
+            .chain("bcdghklm".chars().cycle())
+            .take(length)
+            .collect();
+        let keys = format!("anh {body} ");
+        let mut world = World::new(smart_config());
+        world.type_text(&keys);
+        let mut bare = World::new(Config::legacy_defaults(Platform::MacOs));
+        bare.type_text(&keys);
+        assert_eq!(
+            world.field(),
+            bare.field(),
+            "a {length}-key word is the engine's own output"
+        );
+    }
+}
+
+#[test]
+fn vni_reads_its_keys_from_the_first_key() {
+    // `Processor::new` builds smart typing too, and the daemon starts through
+    // it: a VNI person must get VNI readings before the settings window has
+    // ever called `set_config`. In Telex keys `was` is the chat form of `wá`;
+    // in VNI the digits write the marks, so `was` is a word as typed.
+    let mut config = smart_config();
+    config.method = Method::Vni;
+    let mut world = World::new(config.clone());
+    world.type_text("was ");
+    assert_eq!(world.field(), "was ", "a VNI startup leaves `was` alone");
+
+    // The same configuration through the settings path answers the same way.
+    let mut world = World::new(Config::legacy_defaults(Platform::MacOs));
+    world.processor.set_config(config.clone());
+    world.type_text("was ");
+    assert_eq!(world.field(), "was ");
+
+    // And VNI still composes: `tie6ng1` is `tiếng`.
+    let mut world = World::new(config);
+    world.type_text("tie6ng1 ");
+    assert_eq!(world.field(), "tiếng ", "the VNI word is composed");
+}
+
+#[test]
+fn a_word_the_engine_put_a_letter_outside_is_left_alone() {
+    // `week` types `ưêk` in Telex: the engine's word is `êk`, and the `ư` in
+    // front of it is the engine's own, not a bracket. A correction built from
+    // `êk`/`week` typed `ưweek`. The keys in an empty engine must give back
+    // this very word for the break to be decided at all.
+    let mut world = World::new(smart_config());
+    world.type_text("week ");
+    let mut bare = World::new(Config::legacy_defaults(Platform::MacOs));
+    bare.type_text("week ");
+    assert_eq!(
+        world.field(),
+        bare.field(),
+        "the engine's own reading, not a longer word"
+    );
+    assert_eq!(world.field(), "ưêk ");
+}
+
+#[test]
+fn a_word_joined_to_a_shortcut_is_not_decided() {
+    // The shortcut's text stands in for the trigger and the word starts after
+    // it: `ko/` expands to `không/`, and the keys `kocard` describe `ko` plus
+    // `card`, not the `cảd` on the field. Deciding it typed them all again.
+    let mut config = smart_config();
+    config.use_macro = true;
+    let macros = MacroTable::from_entries([Macro::new("ko", "không")]);
+    let mut world = World::new(config.clone());
+    world.processor.set_macros(macros.clone());
+    world.type_text("ko/card ");
+    let mut bare = World::new(Config {
+        smart_typing: false,
+        ..config
+    });
+    bare.processor.set_macros(macros.clone());
+    bare.type_text("ko/card ");
+    assert_eq!(
+        world.field(),
+        bare.field(),
+        "the expansion and the word are the engine's own"
+    );
+    assert_eq!(world.field(), "không/cảd ");
+
+    // The same after `]`, where the engine keeps the marked form of the word
+    // it composed (`cảd` becomes `ca]d`, so the field reads `mais`).
+    let mut world = World::new(config.clone());
+    world.processor.set_macros(macros.clone());
+    world.type_text("ko]mais,");
+    let mut bare = World::new(Config {
+        smart_typing: false,
+        ..config
+    });
+    bare.processor.set_macros(macros);
+    bare.type_text("ko]mais,");
+    assert_eq!(world.field(), bare.field(), "the engine's own text");
+    assert_eq!(world.field(), "không]mais,");
+}
+
+#[test]
+fn a_word_after_a_deleted_bracket_is_not_decided() {
+    // `anh cux[(` leaves `anh cux(`: the engine dropped the `[`, so the word
+    // `cux` no longer stands alone under its keys (`anh cux[(` re-read gives
+    // `uỡ`). The flip must refuse it too, since it rebuilds from the same keys.
+    let mut world = World::new(smart_config());
+    world.type_text("anh cux[(");
+    let mut bare = World::new(Config::legacy_defaults(Platform::MacOs));
+    bare.type_text("anh cux[(");
+    assert_eq!(
+        world.field(),
+        bare.field(),
+        "the engine's own reading of the sentence"
+    );
+    let before = world.field();
+    world.flip();
+    assert_eq!(
+        world.field(),
+        before,
+        "the flip cannot rebuild a word it does not hold"
+    );
 }

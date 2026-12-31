@@ -116,7 +116,8 @@ impl Chord {
         self.is_modifier_only() && before == self.mods
     }
 
-    /// A menu label: `⌃⌥⇧⌘` then the key, ending in `+B` for beep.
+    /// A menu label: `⌃⌥⇧⌘` then the key. The beep bit is not shown:
+    /// a "+B" read as the B key.
     pub fn label(self) -> String {
         let mut label = String::new();
         for (held, symbol) in [
@@ -131,9 +132,6 @@ impl Chord {
         }
         if let Some(name) = key_label(self.keycode) {
             label.push_str(name);
-        }
-        if self.beep {
-            label.push_str("+B");
         }
         label
     }
@@ -479,10 +477,10 @@ mod tests {
     }
 
     #[test]
-    fn a_beep_chord_says_so() {
+    fn a_beep_is_kept_but_not_shown_as_a_key() {
         let chord = Chord::from_packed(0x7A00_8206).expect("beeping chord");
         assert!(chord.beep);
-        assert_eq!(chord.label(), "⌥Z+B");
+        assert_eq!(chord.label(), "⌥Z", "the beep is not a key");
     }
 
     #[test]

@@ -503,6 +503,179 @@
   box-shadow: 0 0 0 3px var(--gk-focus-halo);
 }
 
+/* ---- the payment code ---------------------------------------------------- */
+/* A real VietQR on white, never smaller than 196 px, black on white in both
+ * schemes: a recoloured or shrunk code does not scan. Nothing moves on it or
+ * over it, so the reactions of the support art stay in their own column. */
+.qrContent {
+  display: grid;
+  gap: 20px;
+  align-content: start;
+}
+.bankSample {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  margin: 0;
+}
+.matrix {
+  display: block;
+  /* The same margin on all four sides: the card is a white frame around the
+   * code and nothing else. */
+  padding: 12px;
+  line-height: 0;
+  border-radius: var(--r-l);
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--rule);
+}
+.matrix img {
+  display: block;
+  width: 245px;
+  height: 245px;
+  background: #fff;
+}
+.qrContent .supportBank {
+  justify-self: center;
+}
+
+/* ---- the permission's three moves --------------------------------------- */
+/* The one page where the person has work to do outside the app shows what the
+ * work is: three short moves, the current one marked, the ones we know ticked.
+ * The two rows under them are the daemon's own report, at 13 pt and secondary,
+ * so the moves stay the thing the eye lands on. */
+.way {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.waypoint {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 42px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.waypoint:last-child {
+  border-bottom: 0;
+}
+.waypoint .mark {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mut);
+  box-shadow: inset 0 0 0 1.5px var(--rule);
+}
+.waypoint[data-state="current"] .mark {
+  color: var(--on);
+  box-shadow: inset 0 0 0 1.5px var(--on);
+}
+.waypoint[data-state="done"] .mark {
+  color: var(--ok);
+  box-shadow: none;
+}
+.waypoint[data-state="todo"] .waytext {
+  color: var(--mut);
+}
+.waypoint .waytext {
+  display: grid;
+  min-width: 0;
+}
+.waypoint .waytext b {
+  font-weight: 500;
+}
+/* Only the move the person is on explains itself: three lines of detail at
+ * once push the footer out of a 560 pt window, and the other two repeats the
+ * label. The line comes back the moment that step is the current one. */
+.waypoint .waytext small {
+  display: none;
+  font-size: var(--f-s);
+  color: var(--mut);
+}
+.waypoint[data-state="current"] .waytext small {
+  display: block;
+}
+[data-page="access"] .content {
+  gap: 18px;
+}
+
+/* ---- the permission's own picture (setup-art.js `system`) ---------------- */
+/* The tile drops into the list, then the switch turns on: one drawing for both
+ * halves of the gesture. The still picture is the finished one, so a person who
+ * asked for less motion loses nothing. */
+/* No fill mode: the tile's home is the slot, so a frame that never runs (a
+ * still render, a screenshot taken before the animation starts) shows the
+ * finished picture rather than an empty list. */
+.setup-art[data-art="system"] .tile {
+  animation: sys-drop var(--gk-move) var(--gk-ease) 200ms;
+}
+
+/* With a partial grant the row is already in the list and the move is to take
+ * it out, so nothing flies in: the picture is the "–" and nothing else. */
+.setup-art[data-art="system"] .system[data-phase="remove"] .tile {
+  animation: none;
+}
+@keyframes sys-drop {
+  /* The tile is in the list at rest — that is the picture a still render must
+   * show — and flies in from outside it once, faint but never invisible, so a
+   * captured first frame still shows a tile. */
+  from {
+    transform: translate(64px, 92px);
+    opacity: 0.35;
+  }
+}
+.setup-art[data-art="system"] .slot,
+.setup-art[data-art="system"] .ringSlot {
+  transition:
+    transform var(--gk-feedback) var(--gk-ease),
+    fill var(--gk-feedback) var(--gk-ease),
+    stroke var(--gk-feedback) var(--gk-ease),
+    opacity var(--gk-feedback) var(--gk-ease);
+}
+/* The switch in that drawing stays OFF: it is turned on after the drop, and a
+ * picture that sits ON would read as done. The ring marks the list the tile
+ * goes into, which is the move the page is asking for. */
+.setup-art[data-art="system"] .system[data-phase="drag"] .ringSlot {
+  opacity: 1;
+}
+
+/* The old entry in Giám sát đầu vào: the row is already in the list and its
+ * switch is already on, so the picture is the "–" button that takes it out —
+ * drawn at rest, ring and all, and pressed twice where motion is allowed. */
+.setup-art[data-art="system"] .system .minus {
+  display: none;
+}
+
+.setup-art[data-art="system"] .system[data-phase="remove"] .switch {
+  display: none;
+}
+
+.setup-art[data-art="system"] .system[data-phase="remove"] .minus {
+  display: inline;
+}
+
+.setup-art[data-art="system"] .system[data-phase="remove"] .minus .ring {
+  opacity: 0.55;
+  animation: sys-press var(--gk-move) var(--gk-ease) var(--gk-feedback) 2;
+}
+
+@keyframes sys-press {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  35%,
+  70% {
+    opacity: 1;
+  }
+}
+
 /* ---- reduced motion ------------------------------------------------------ */
 /* No animation and no transition anywhere in the guide: every rule above ends
  * in a state a person can use, so this is the end state, not a blank page. */

@@ -496,6 +496,9 @@ PLIST
 
 cp "$SETTINGS_BIN" "$NEW_APP/Contents/MacOS/gokeys-settings"
 cp "$DAEMON_BIN" "$NEW_APP/Contents/MacOS/gokeysd"
+cp "$REPO/LICENSE" "$NEW_APP/Contents/Resources/LICENSE"
+# The word list inside gokeysd is CC-BY-SA: its credit travels with it.
+cp "$REPO/crates/gokeys-smart/NOTICE" "$NEW_APP/Contents/Resources/NOTICE"
 chmod +x "$NEW_APP/Contents/MacOS/gokeys-settings" "$NEW_APP/Contents/MacOS/gokeysd"
 if [ -d "$REPO/apps/settings/icons" ]; then
   cp -R "$REPO/apps/settings/icons/." "$NEW_APP/Contents/Resources/"

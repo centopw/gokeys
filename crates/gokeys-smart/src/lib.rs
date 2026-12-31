@@ -13,6 +13,16 @@
 //! decided words of the sentence. No I/O, no clock, no threads; `decide` takes
 //! `&self` and never allocates the tables.
 //!
+//! # The method
+//!
+//! The reading of the *keys* depends on how the person's method lets them write
+//! a mark, and the caller says which one it is ([`Smart::set_method`]): Telex
+//! puts the mark in letters (`as` is `á`, a doubled key undoes one, `zaajy` is
+//! the chat form `zậy`), VNI puts it in digits (`a1` is `á`, `d9` is `đ`). Under
+//! VNI a letter is only ever a letter, so there are two readings, not three, and
+//! plain English — which the same keys spell under Telex — stays as typed:
+//! `was`, `her`, `abusee`.
+//!
 //! ```text
 //! let smart = Smart::new();
 //! let mut context = Context::new();
@@ -122,9 +132,13 @@
 //! empty, so its baseline is 92.7%, not the 93.2% above (gaming 85.0 -> 88.8 but
 //! study 98.8 -> 97.5 and office 96.2 -> 95.0). Neither is built.
 //!
-//! VNI needs almost no decision — its keys are English words already (`test` stays
-//! `test`) — and scores 99.85% of mixed sentences and 100% of English words with
-//! this crate, against 99.4% with the engine's own restore.
+//! VNI has its own line, because its letters *are* letters ([`Method::Vni`]): with
+//! the method set, 99.9% of sentences and 99.8% of mixed ones are fully right,
+//! 100% of English, teencode and Vietnamese words — against 99.4% of mixed for the
+//! engine's own restore. The class this fixes is the one that only shows outside
+//! the corpus: every word of an English dictionary typed as its own letters comes
+//! back unchanged, 0 of 234,289 (`--dict`); read as Telex keys, 571 of the same
+//! dictionary change, 564 of them losing a doubled letter (`abusee` -> `abuse`).
 //!
 //! One decision costs 1.2 µs in release on this machine, measured at low load
 //! (200,000 calls, mixed words, one loaded table). The number only means anything
@@ -276,6 +290,9 @@ pub enum Choice {
     /// Keep what the undo left on screen (`test` from `tesst`). Callers read the
     /// text from [`Typed::undone`]; when that is `None` this choice is not
     /// offered and never returned.
+    ///
+    /// Never returned under [`Method::Vni`]: the second letter of a doubled pair
+    /// is a letter there, not the undo of a mark.
     Undone,
 }
 
@@ -566,11 +583,26 @@ impl Default for Tuning {
     }
 }
 
+/// Which keys the person's method adds to the letters.
+///
+/// This is the crate's own copy of the engine's method, because the decision
+/// depends on no crate: Telex is [`Method::Telex`], and the two simple Telex
+/// methods read their letters the same way, so they are Telex here too.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Method {
+    /// Marks written with letters: `as` is `á`, `dd` is `đ`, `ss` undoes one.
+    #[default]
+    Telex,
+    /// Marks written with digits: `a1` is `á`, `d9` is `đ`. Letters are letters.
+    Vni,
+}
+
 /// The word decider.
 pub struct Smart {
     lex: Lexicon,
     flips: BTreeMap<String, Choice>,
     tuning: Tuning,
+    method: Method,
 }
 
 impl Default for Smart {
@@ -586,7 +618,28 @@ impl Smart {
             lex: Lexicon::load(),
             flips: BTreeMap::new(),
             tuning: Tuning::default(),
+            method: Method::Telex,
         }
+    }
+
+    /// Load for a method other than the default Telex.
+    pub fn with_method(method: Method) -> Self {
+        let mut smart = Self::new();
+        smart.method = method;
+        smart
+    }
+
+    /// The method the keys are read with.
+    pub fn method(&self) -> Method {
+        self.method
+    }
+
+    /// Read the keys with this method. The caller sets it whenever the engine's
+    /// own method changes — the keys of one word are read one way, and the
+    /// decision is wrong if it reads them the other way (`was` is `ứa` under
+    /// Telex and `was` under VNI).
+    pub fn set_method(&mut self, method: Method) {
+        self.method = method;
     }
 
     /// Load with a different weighing of the two readings.
@@ -616,7 +669,10 @@ impl Smart {
     /// * **As typed**, the keys, when they spell an English word (or a teencode
     ///   form, or nothing at all);
     /// * **Undone**, the keys with one letter of a repeated pair deleted, when
-    ///   that spells an English word: `tesst` -> `test`, `thee` -> `the`.
+    ///   that spells an English word: `tesst` -> `test`, `thee` -> `the`. Under
+    ///   [`Method::Vni`] this reading does not exist, and the chat form read out
+    ///   of the keys (`zaajy` -> `zậy`) does not either: a doubled letter is a
+    ///   letter, and a mark is a digit.
     ///
     /// Ties go to Vietnamese, because the engine's reading is the one the person
     /// had on screen and did not object to.
@@ -643,19 +699,29 @@ impl Smart {
     fn decide_inner(&self, word: &Typed, context: &Context) -> Decision {
         let keys = word.keys.to_lowercase();
         let composed = word.composed.to_lowercase();
+        // Under VNI a letter is a letter: the second of a doubled pair is not the
+        // undo of a mark, and a chat form is never read out of the keys. Those
+        // two readings are Telex's way of writing, not the word's.
+        let letters_only = self.method == Method::Vni;
 
         if let Some(choice) = self.flips.get(&keys) {
+            // VNI has no undo reading, so a flip learned while reading Telex keys
+            // and read back under VNI means what is left: the keys themselves.
+            let choice = match choice {
+                Choice::Undone if letters_only => Choice::AsTyped,
+                other => *other,
+            };
             // A remembered `Undone` still has to carry the text to show: the flip
             // table stores a choice, not a reading, and a caller that follows it
             // with `Decision::text` would otherwise have nothing.
-            let text = if *choice == Choice::Undone {
+            let text = if choice == Choice::Undone {
                 self.undone_candidate(word, &keys)
                     .or_else(|| Some(word.composed.clone()))
             } else {
                 None
             };
             return Decision {
-                choice: *choice,
+                choice,
                 sure: Decision::CERTAIN,
                 text,
                 evidence: true,
@@ -678,8 +744,8 @@ impl Smart {
         // `dd` is `đ`, `ddt` is `đt`: a `đ` and letters is a Vietnamese fragment,
         // not an English word (the currency, `đt` for a phone, `đắk` in a place
         // name). Only when the keys really started with `dd` — `dodge` is not
-        // `đoge`.
-        if composed != keys && keys.starts_with("dd") && self.is_d_word(&composed) {
+        // `đoge` — or, under VNI, with the `d9` that writes the same `đ`.
+        if composed != keys && keys.starts_with(self.d_key()) && self.is_d_word(&composed) {
             return Decision {
                 choice: Choice::Vietnamese,
                 sure: Decision::CERTAIN,
@@ -749,7 +815,7 @@ impl Smart {
                     .map(f32::from)
             })
             .is_some_and(|f| f >= self.tuning.undo_ceiling);
-        let undone = if defended {
+        let undone = if defended || letters_only {
             None
         } else {
             let composed_teencode = self.is_teencode(&composed);
@@ -777,7 +843,7 @@ impl Smart {
         // reading of its own, and it is what the person typed for. It is only
         // taken when the keys are not already the form (`pass` is `pass`, and
         // the engine's `pas` is not).
-        if !self.is_teencode(&keys) {
+        if !letters_only && !self.is_teencode(&keys) {
             if let Some(form) = self.teencode_for_keys(&keys) {
                 let cased = match_case(&word.keys, form);
                 // The field already shows the form: nothing to restore.
@@ -884,7 +950,7 @@ impl Smart {
         // The field one press ago is exactly what the caller reported as the
         // undo, so the fix needs no new input.
         let mut undone_text = undone.map(|(text, _)| text);
-        if requires_repeat_fix(choice, composed.as_str(), keys.as_str()) {
+        if !letters_only && requires_repeat_fix(choice, composed.as_str(), keys.as_str()) {
             if let Some(text) = &word.undone {
                 let readable = self.vietnamese(text).is_some()
                     || self.vietnamese_base(text).is_some()
@@ -964,11 +1030,12 @@ impl Smart {
         // followed `dd` — `ĐL` = `Đ` + `L`, but `ĐÓ` is not `Đ` + `OS`.
         let composed_caps: Vec<char> = word.composed.chars().collect();
         let tail: Vec<char> = raw.iter().skip(2).copied().collect();
-        let keeps_letters = keys.starts_with("dd")
+        let d = self.d_key();
+        let keeps_letters = keys.starts_with(d)
             && composed_caps.len() == tail.len() + 1
             && composed_caps[0] == 'Đ'
             && composed_caps[1..] == tail[..];
-        if keys.starts_with("dd") && keeps_letters {
+        if keys.starts_with(d) && keeps_letters {
             return Some(Decision {
                 choice: Choice::Vietnamese,
                 sure: Decision::CERTAIN,
@@ -985,7 +1052,7 @@ impl Smart {
         // case. The exceptions are the acronyms people really write, which are
         // letter for letter the same shape (`DDOS` and `DDAS` differ only in one
         // vowel) — no list can tell `ĐÓ` from the attack, so those are named.
-        if keys.starts_with("dd") && !named {
+        if keys.starts_with(d) && !named {
             if composed_vietnamese {
                 return None;
             }
@@ -1001,8 +1068,8 @@ impl Smart {
         // case, which is what a capital word must get.
         if !named
             && (composed_vietnamese
-                || self.teencode_for_keys(keys).is_some()
-                || telex_modified(keys))
+                || (self.method == Method::Telex && self.teencode_for_keys(keys).is_some())
+                || self.modified_keys(keys))
         {
             return None;
         }
@@ -1016,12 +1083,13 @@ impl Smart {
             .collect();
         // A named acronym is not the undo of anything: `SAAS` is the software
         // model, not `SAS` with a letter doubled.
-        for i in (0..raw_upper.len().saturating_sub(1)).filter(|_| !named) {
+        let undoes = self.method == Method::Telex;
+        for i in (0..raw_upper.len().saturating_sub(1)).filter(|_| !named && undoes) {
             if raw_upper[i] != raw_upper[i + 1] {
                 continue;
             }
             // `DD` is `đ`, not a doubled `d`: `DDOS` is not the undo of `DOS`.
-            if i == 0 && keys.starts_with("dd") {
+            if i == 0 && keys.starts_with(d) {
                 continue;
             }
             let candidate: String = raw_upper
@@ -1098,6 +1166,23 @@ impl Smart {
             return Some(word.composed.clone());
         }
         None
+    }
+
+    /// The keys the `đ` is typed with: `dd` under Telex, `d9` under VNI.
+    fn d_key(&self) -> &'static str {
+        match self.method {
+            Method::Telex => "dd",
+            Method::Vni => "d9",
+        }
+    }
+
+    /// Did the person press a key for a mark? The test is the method's own
+    /// alphabet: a letter modifier under Telex, a digit under VNI.
+    fn modified_keys(&self, keys: &str) -> bool {
+        match self.method {
+            Method::Telex => telex_modified(keys),
+            Method::Vni => vni_modified(keys),
+        }
     }
 
     /// The longest Vietnamese word at the start of `composed` with nothing but
@@ -1370,6 +1455,12 @@ fn telex_modified(keys: &str) -> bool {
         .last()
         .is_some_and(|c| matches!(c, 's' | 'f' | 'r' | 'x' | 'j' | 'w'));
     doubled || tone
+}
+
+/// The same question under VNI: the marks are digits, and a digit in the keys is
+/// a key the person pressed for one (`A1` is `Á`, `D9` is `Đ`).
+fn vni_modified(keys: &str) -> bool {
+    keys.chars().any(|c| c.is_ascii_digit())
 }
 
 /// All-caps tokens that are acronyms of their own, not Vietnamese words typed in

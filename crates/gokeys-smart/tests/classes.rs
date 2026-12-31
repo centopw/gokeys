@@ -9,8 +9,8 @@
 //! and asks this crate only for the decision — the same seam the daemon will
 //! use.
 
-use gokeys_core::{Code, Config, Edit, Engine, Key, Platform, Replay};
-use gokeys_smart::{Choice, Context, Decision, Smart, Typed};
+use gokeys_core::{Code, Config, Edit, Engine, Key, Method as CoreMethod, Platform, Replay};
+use gokeys_smart::{Choice, Context, Decision, Method, Smart, Typed};
 
 // ---------------------------------------------------------------- the engine
 
@@ -66,6 +66,23 @@ fn typed(config: &Config, keys: &str) -> Typed {
 fn shown(smart: &Smart, typed: &Typed, context: &Context) -> String {
     let decision = smart.decide(typed, context);
     decision.text(typed).unwrap_or_default().to_string()
+}
+
+// ------------------------------------------------------- the method: VNI
+
+/// The same engine, reading digits as the marks: `tie6ng1` is `tiếng`.
+fn vni_config() -> Config {
+    let mut config = config();
+    config.method = CoreMethod::Vni;
+    // `z` and `w` as onsets (`zậy`), as the engine ships and the daemon sets.
+    config.allow_consonant_zfwj = true;
+    config
+}
+
+fn vni_smart() -> Smart {
+    let mut smart = Smart::new();
+    smart.set_method(Method::Vni);
+    smart
 }
 
 // ------------------------------------------------------------------ C1: undo
@@ -893,6 +910,143 @@ fn digits_and_one_letter_words_do_not_break_a_sentence_in_capitals() {
         }
         assert_eq!(out.join(" "), want, "{line}");
     }
+}
+
+// ------------------------------------------------- VNI: letters are letters
+
+/// The reported weakness: with VNI, plain English is read as Telex (`was` ->
+/// `wá`, `her` -> `hẻ`), because the keys of a chat form in the teencode table
+/// are Telex keys. Under VNI nobody presses those keys for those words.
+#[test]
+fn vni_keeps_plain_english_words_as_typed() {
+    let config = vni_config();
+    let smart = vni_smart();
+    let context = Context::new();
+    for keys in ["was", "her", "his", "room", "error", "car", "bus", "box"] {
+        let word = typed(&config, keys);
+        assert_eq!(word.composed, keys, "{keys} is letters under VNI");
+        assert_eq!(
+            shown(&smart, &word, &context),
+            keys,
+            "{keys} is an English word typed under VNI"
+        );
+    }
+}
+
+/// The whole class, not a sample of names: every English word of three letters
+/// or more in the list, typed as its own letters under VNI, must come back as
+/// those letters. The doubled letters (`abusee`, `allice`) are the ones the
+/// Telex undo used to eat.
+#[test]
+fn vni_never_takes_a_letter_out_of_an_english_word() {
+    let config = vni_config();
+    let smart = vni_smart();
+    let context = Context::new();
+    let list = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../data/smart/lexicon/en.tsv"
+    ))
+    .expect("the English list");
+    let mut wrong = Vec::new();
+    let mut checked = 0;
+    for line in list.lines() {
+        let Some(word) = line.split('\t').next() else {
+            continue;
+        };
+        if word.chars().count() < 3 || !word.chars().all(|c| c.is_ascii_lowercase()) {
+            continue;
+        }
+        checked += 1;
+        let word = typed(&config, word);
+        let got = shown(&smart, &word, &context);
+        if got != word.keys {
+            wrong.push(format!("{} -> {got}", word.keys));
+        }
+    }
+    assert!(checked > 40_000, "the list is the whole one ({checked})");
+    assert!(
+        wrong.is_empty(),
+        "{} of {checked} English words change under VNI: {:?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(12)]
+    );
+}
+
+/// No reading of a doubled letter exists under VNI: the second letter is a
+/// letter. The undo (`tesst` -> `test`) is a Telex habit.
+#[test]
+fn vni_has_no_double_letter_undo() {
+    let config = vni_config();
+    let smart = vni_smart();
+    let context = Context::new();
+    for keys in ["tesst", "Thiss", "abusee", "allice", "passs", "yess"] {
+        let word = typed(&config, keys);
+        assert_eq!(word.composed, keys, "{keys} is letters under VNI");
+        let decision = smart.decide(&word, &context);
+        assert_ne!(decision.choice, Choice::Undone, "{keys} has no undo");
+        assert_eq!(shown(&smart, &word, &context), keys, "{keys} stays");
+    }
+}
+
+/// A flip learned while reading Telex keys means "not Vietnamese" under VNI:
+/// the text is the keys, not a letter taken out of them.
+#[test]
+fn vni_reads_a_learned_undo_as_the_keys() {
+    let config = vni_config();
+    let mut smart = vni_smart();
+    smart.learn("tesst", Choice::Undone);
+    let word = typed(&config, "tesst");
+    let decision = smart.decide(&word, &Context::new());
+    assert_eq!(decision.choice, Choice::AsTyped);
+    assert_eq!(decision.text(&word), Some("tesst"));
+}
+
+/// VNI still does its work: the digits are the marks, and a Vietnamese word is
+/// Vietnamese.
+#[test]
+fn vni_still_reads_vietnamese() {
+    let config = vni_config();
+    let smart = vni_smart();
+    let context = Context::new();
+    for (keys, want) in [
+        ("tie6ng1", "tiếng"),
+        ("ngu7o7i2", "người"),
+        ("kho6ng", "không"),
+        ("na8m", "năm"),
+        ("cua3", "của"),
+        ("qua1", "quá"),
+        ("za6y5", "zậy"),
+        ("anh3", "ảnh"),
+    ] {
+        let word = typed(&config, keys);
+        assert_eq!(word.composed, want, "{keys} composes to {want} under VNI");
+        assert_eq!(shown(&smart, &word, &context), want, "{keys} is {want}");
+    }
+}
+
+/// The letters of an acronym are letters under VNI too, and a `đ` typed with
+/// the digit is still the `đ` word.
+#[test]
+fn vni_keeps_acronyms_and_the_digit_d() {
+    let config = vni_config();
+    let smart = vni_smart();
+    let context = vietnamese_context();
+    for keys in ["DDOS", "API", "PR", "UX", "OS", "SAAS"] {
+        let word = typed(&config, keys);
+        assert_eq!(shown(&smart, &word, &context), keys, "{keys} is an acronym");
+    }
+    for (keys, want) in [("d9t", "đt"), ("D9L", "ĐL")] {
+        let word = typed(&config, keys);
+        assert_eq!(word.composed, want, "{keys} composes to {want}");
+        assert_eq!(shown(&smart, &word, &context), want, "{keys} is {want}");
+    }
+}
+
+/// The default is the method the crate shipped with: no caller changes.
+#[test]
+fn the_default_method_is_telex() {
+    assert_eq!(Smart::new().method(), Method::Telex);
+    assert_eq!(vni_smart().method(), Method::Vni);
 }
 
 /// The other direction stays: a number or a letter inside a lower-case sentence

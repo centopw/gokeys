@@ -170,7 +170,7 @@ const KEY_LABELS = Object.fromEntries(
 );
 const MODIFIER_KEYS = new Set(["Control", "Alt", "Meta", "Shift", "CapsLock"]);
 
-/* `⌃⌥⇧⌘` then the key, then `+B` for the beep — the same words
+/* `⌃⌥⇧⌘` then the key; the beep has its own checkbox — the same words
  * `gokeys_daemon::hotkey::Chord::label` prints in the menu. */
 function chordLabel(packed) {
   const parts = [];
@@ -180,7 +180,6 @@ function chordLabel(packed) {
   if (packed & 0x400) parts.push("⌘");
   const key = KEY_LABELS[packed & 0xff];
   if (key !== undefined) parts.push(key === " " ? "Space" : key);
-  if (packed & 0x8000) parts.push("+B");
   return parts.join("");
 }
 

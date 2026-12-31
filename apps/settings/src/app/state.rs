@@ -37,7 +37,7 @@ pub struct Shared {
     socket: PathBuf,
     notice: Mutex<Option<String>>,
     commands: Mutex<Sender<LinkCommand>>,
-    page: Mutex<String>,
+    page: Mutex<(String, u64)>,
     /// Save counter. The poll reads it before asking the daemon for a config,
     /// so a document the daemon had *before* a save landed cannot take the save
     /// back on screen.
@@ -87,7 +87,7 @@ impl Shared {
             socket,
             notice: Mutex::new(notice),
             commands: Mutex::new(sender),
-            page: Mutex::new(page),
+            page: Mutex::new((page, 1)),
             revision: AtomicU64::new(0),
             saving: Mutex::new(()),
             seen_engine: AtomicBool::new(false),
@@ -102,27 +102,33 @@ impl Shared {
     /// The page the window should show: `""` for the shell's own panel, else a
     /// key from [`crate::PAGES`]. A second launch overrides it, which is how
     /// the daemon's menu opens an already-open window on another page.
-    pub fn page(&self) -> String {
+    pub fn page(&self) -> (String, u64) {
         lock(&self.page).clone()
     }
 
-    /// Show `page` next; true when it names a page this window routes.
+    /// Show `page` next; true when it names a page this window routes. Every
+    /// accepted request gets a new number, even when it names the page already
+    /// shown, so the window can tell a repeated request from no request.
     pub fn set_page(&self, page: &str) -> bool {
         let known = crate::page_key(page);
         if let Some(key) = known {
-            *lock(&self.page) = key.to_string();
+            let mut page = lock(&self.page);
+            let request = page.1 + 1;
+            *page = (key.to_string(), request);
         }
         known.is_some()
     }
 
     /// The whole render: config, daemon, where the config lives.
     pub fn view(&self) -> UiView {
+        let (page, page_request) = self.page();
         UiView::new(
             lock(&self.config).clone(),
             lock(&self.daemon).clone(),
             self.path.display().to_string(),
             lock(&self.notice).clone(),
-            self.page(),
+            page,
+            page_request,
         )
     }
 
@@ -486,6 +492,34 @@ mod tests {
             String::new(),
         );
         assert!(!shared.setup_needed(), "a later process reads the record");
+        let _ = std::fs::remove_dir_all(fixture.path.parent().unwrap());
+    }
+
+    /// Asking for the page already on screen is still a request: it gets a new
+    /// number, which is how the window tells "open Gõ tắt again" from no news.
+    #[test]
+    fn asking_for_the_same_page_again_is_a_new_request() {
+        let fixture = Fixture::new("page-request", Config::default());
+        let (start, start_request) = fixture.shared.page();
+        assert_eq!(start, "");
+        assert!(start_request >= 1);
+
+        assert!(fixture.shared.set_page("go-tat"));
+        let (first_page, first_request) = fixture.shared.page();
+        assert_eq!(first_page, "go-tat");
+        assert!(first_request > start_request);
+
+        assert!(fixture.shared.set_page("go-tat"));
+        let (again_page, again_request) = fixture.shared.page();
+        assert_eq!(again_page, "go-tat");
+        assert!(
+            again_request > first_request,
+            "the same page asked twice is two requests"
+        );
+
+        let view = fixture.shared.view();
+        assert_eq!(view.page, "go-tat");
+        assert_eq!(view.page_request, again_request);
         let _ = std::fs::remove_dir_all(fixture.path.parent().unwrap());
     }
 

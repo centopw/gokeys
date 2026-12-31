@@ -365,18 +365,39 @@ pub fn register(path: &Path, run: Runner<'_>) -> Result<(), LaunchdError> {
         }
     }
     // Already registered, or a service that was disabled: ask it to run now.
-    let kicked = run(&["launchctl", "kickstart", &target]);
-    match &kicked {
+    launchctl(run, "kickstart", &["launchctl", "kickstart", &target])
+}
+
+/// Run one `launchctl` command, with what it said when it refuses.
+fn launchctl(run: Runner<'_>, step: &'static str, args: &[&str]) -> Result<(), LaunchdError> {
+    match run(args) {
         Ok(output) if output.status.success() => Ok(()),
         Ok(output) => Err(LaunchdError {
-            step: "kickstart",
+            step,
             message: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
         }),
         Err(error) => Err(LaunchdError {
-            step: "kickstart",
+            step,
             message: error.to_string(),
         }),
     }
+}
+
+/// Restart the loaded job: kill this instance, start a fresh one.
+///
+/// `-k` is the whole point: unlike [`register`], which must never kill the
+/// daemon that is typing, this restart is deliberate and the running instance is
+/// the one being replaced. A new process is the only way to clear an answer
+/// macOS caches per process (the Input Monitoring refusal), so the person's fix
+/// takes effect without them quitting goKeys.
+///
+/// The job's copy is `run --launchd`, so the new instance waits for the daemon
+/// lock instead of stepping aside, and launchd's `KeepAlive` keeps it covered
+/// afterwards.
+pub fn restart(run: Runner<'_>) -> Result<(), LaunchdError> {
+    let uid = unsafe { getuid() };
+    let target = format!("gui/{uid}/{LABEL}");
+    launchctl(run, "kickstart", &["launchctl", "kickstart", "-k", &target])
 }
 
 /// Stop the loaded job, so nothing restarts the daemon after a *deliberate*
@@ -389,17 +410,7 @@ pub fn register(path: &Path, run: Runner<'_>) -> Result<(), LaunchdError> {
 pub fn bootout(run: Runner<'_>) -> Result<(), LaunchdError> {
     let uid = unsafe { getuid() };
     let target = format!("gui/{uid}/{LABEL}");
-    match run(&["launchctl", "bootout", &target]) {
-        Ok(output) if output.status.success() => Ok(()),
-        Ok(output) => Err(LaunchdError {
-            step: "bootout",
-            message: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
-        }),
-        Err(error) => Err(LaunchdError {
-            step: "bootout",
-            message: error.to_string(),
-        }),
-    }
+    launchctl(run, "bootout", &["launchctl", "bootout", &target])
 }
 
 /// Remove both plists, and the job with them: the uninstall step.
@@ -516,6 +527,25 @@ mod tests {
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
                 .clone()
         }
+    }
+
+    #[test]
+    fn a_restart_kills_this_instance_and_starts_the_job_again() {
+        // The Input Monitoring recovery: a fresh process is the only way past
+        // the answer macOS cached here, so the job must be told `-k`; without
+        // it launchd would consider the old instance still running.
+        let commands = Commands::default();
+        restart(&commands.runner()).expect("restart");
+        let uid = unsafe { getuid() };
+        assert_eq!(
+            commands.seen(),
+            vec![vec![
+                "launchctl".to_owned(),
+                "kickstart".to_owned(),
+                "-k".to_owned(),
+                format!("gui/{uid}/{LABEL}"),
+            ]]
+        );
     }
 
     #[test]

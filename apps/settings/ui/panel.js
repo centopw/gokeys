@@ -103,16 +103,24 @@ function targetApp() {
 
 /* ---- markup -------------------------------------------------------------- */
 const go = `<svg viewBox="0 0 12 12" width="12" height="12"><path d="M4.500 2.500L8 6l-3.500 3.500" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const pencil = `<svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 3.8l3.7 3.7L7 16.7l-4 .8.8-4z"/></svg>`;
+const ICONS = {
+  khi: `<svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5h8M3 10h5.5M3 14.5h4"/><path d="M12 13.6l2 2 3.6-4.2"/></svg>`,
+  tat: pencil,
+  app: `<svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="5.5" height="5.5" rx="1.2"/><rect x="11.5" y="3" width="5.5" height="5.5" rx="1.2"/><rect x="3" y="11.5" width="5.5" height="5.5" rx="1.2"/><rect x="11.5" y="11.5" width="5.5" height="5.5" rx="1.2"/></svg>`,
+  phim: `<svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 7.5h5v5h-5z"/><path d="M7.5 7.5V5.8a2.3 2.3 0 1 0-2.3 2.3h2.3M12.5 7.5V5.8a2.3 2.3 0 1 1 2.3 2.3h-2.3M7.5 12.5v1.7a2.3 2.3 0 1 1-2.3-2.3h2.3M12.5 12.5v1.7a2.3 2.3 0 1 0 2.3-2.3h-2.3"/></svg>`,
+  may: `<svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h8M14 6h3M3 14h3M9 14h8"/><circle cx="12.5" cy="6" r="1.6"/><circle cx="7" cy="14" r="1.6"/></svg>`,
+};
 
 /* A row of choices as our own buttons: no native radio is left on either page,
  * and the chosen one is painted from the config (`paintChoices`). */
-function opts(name, options, value, big) {
+function opts(field, name, options, value, big) {
   return `<div class="opts${big ? " big" : ""}" role="radiogroup" aria-label="${esc(name)}">${options
     .map(
       ([key, text, detail]) =>
-        `<button type="button" role="radio" class="opt" data-choice="${esc(name)}" data-value="${esc(key)}" data-tip="${esc(
+        `<button type="button" role="radio" class="opt" data-choice="${esc(field)}" data-value="${esc(key)}" data-tip="${esc(
           detail || text,
-        )}" aria-checked="${key === value}">${esc(text)}</button>`,
+        )}" aria-checked="${key === value}" tabindex="${key === value ? 0 : -1}">${esc(text)}</button>`,
     )
     .join("")}</div>`;
 }
@@ -143,13 +151,13 @@ const GROUPS = {
 const PANEL_MODES = T.appModes.map(([value, label]) => [value, label]);
 
 function nav(id, text, value) {
-  return `<button class="rw" data-p="${id}"><span>${esc(text)}</span><span class="quiet">${esc(value)}</span>${go}</button>`;
+  return `<button class="rw" data-p="${id}">${ICONS[id] ?? ""}<span>${esc(text)}</span><span class="quiet">${esc(value)}</span>${go}</button>`;
 }
 
 const NAME = {
   khi: T.h_khi,
   tat: T.h_tat,
-  app: T.h_app,
+  app: T.pages.app,
   phim: T.h_phim,
   may: T.h_may,
 };
@@ -195,6 +203,7 @@ function rowOf(node) {
 const PAGES = {
   home() {
     const granted = view.daemon.connected && view.daemon.permission === "granted";
+    const removal = view.daemon.connected && view.daemon.permission === "partial";
     const old = view.daemon.paused_by_engine;
     const notices = [];
     if (old) {
@@ -222,30 +231,42 @@ const PAGES = {
     // Never "Tất cả ứng dụng": with per-app memory off, or the app unknown, the
     // title is the panel's own name for what it sets.
     const title = targetApp();
-    return `${notices.join("")}<div class="top"><h1>${esc(title)}</h1><span class="quiet">${esc(
-      T.panel.switchLabel,
-    )}</span><button class="hk" data-hk="0" data-tip="${esc(T.phim[0][1])}" aria-label="${esc(T.hotkey.switch_key_status)}">${esc(
-      storedChordLabel(view.config.switch_key_status),
-    )}</button></div>${opts("language", T.language, view.config.language, true)}<h2>${esc(
+    return `${notices.join("")}<div class="top"><div class="headtext"><small>${esc(
+      granted ? T.panel.typingIn : removal ? T.panel.waitingRemove : T.panel.waiting,
+    )}</small><h1>${esc(title)}</h1></div><button class="hk" data-hk="0" data-tip="${esc(
+      T.phim[0][1],
+    )}" aria-label="${esc(T.hotkey.switch_key_status)}">${esc(storedChordLabel(view.config.switch_key_status)    )}</button></div>${opts(
+      "language",
+      T.panel.languageLabel,
+      T.language,
+      view.config.language,
+      true,
+    )}<div class="rows"><div class="row"><span class="name">${esc(
       T.panel.methodHeading,
-    )}</h2>${opts("method", T.method, view.config.method)}<div style="padding-top:8px"><div class="rw nb"><span>${esc(
+    )}</span><button class="gk-box" id="f-method" type="button"></button></div><div class="row"><span class="name">${esc(
       T.panel.encodingLabel,
-    )}</span><button class="gk-box" id="f-encoding" type="button"></button></div>${nav(
+    )}</span><button class="gk-box" id="f-encoding" type="button"></button></div></div><div class="links">${nav(
       "khi",
       T.h_khi,
       "",
-    )}${nav("tat", T.h_tat, T.panel.rows.tat(macros.length))}${nav("app", T.h_app, T.panel.rows.app(apps.filter((entry) => entry.name).length))}${nav(
-      "phim",
-      T.h_phim,
-      "",
-    )}${nav("may", T.h_may, "")}<button class="rw" data-win><span>${esc(T.panel.allSettings)}</span><span class="hk">⌘,</span></button></div>`;
+    )}${nav("tat", T.h_tat, T.panel.rows.tat(macros.length))}${nav(
+      "app",
+      T.pages.app,
+      T.panel.rows.app(apps.filter((entry) => entry.name).length),
+    )}${nav("phim", T.h_phim, "")}${nav("may", T.h_may, "")}</div><div class="foot"><span class="brand"><img class="logo" src="logo.svg" alt="" width="26" height="26">goKeys</span><button class="panelLink" data-win>${esc(
+      T.panel.allSettings,
+    )}${go}</button></div>`;
   },
   khi() {
-    return `<h2 style="padding-top:0">${esc(T.toneHeading || "Đặt dấu")}</h2>${opts(
+    return `<h2 style="padding-top:0">${esc(T.panel.toneLabel)}</h2>${opts(
       "tone",
+      T.panel.toneLabel,
       T.tone,
       view.config.modern_orthography ? "modern" : "old",
-    )}<h2>${esc(T.h_khi)}</h2>${ticks(T.khi)}<h2>${esc(T.h_nhanh)}</h2>${ticks(T.nhanh)}`;
+    )}<h2>${esc(T.h_khi)}</h2>${ticks(T.khi)}<h2>${esc(T.advancedHeading)}</h2>${ticks([
+      ...T.advanced,
+      ...T.nhanh,
+    ])}`;
   },
   tat() {
     return `<form data-add><input id="m-key" autocomplete="off" spellcheck="false" placeholder="hn" data-tip="${esc(
@@ -306,14 +327,25 @@ function paintChoices() {
       view.config.modern_orthography ? "modern" : "old",
     ],
   ]) {
-    for (const button of $$(`[data-choice="${field}"]`)) {
-      button.setAttribute("aria-checked", button.dataset.value === value ? "true" : "false");
+    const buttons = $$(`[data-choice="${field}"]`);
+    for (const button of buttons) {
+      const chosen = button.dataset.value === value;
+      button.setAttribute("aria-checked", chosen ? "true" : "false");
+      button.tabIndex = chosen ? 0 : -1;
     }
+    if (buttons.length && !buttons.some((button) => button.tabIndex === 0)) buttons[0].tabIndex = 0;
   }
 }
 
-/* The encoding box and the per-app mode boxes are our own listboxes. */
+/* The method and encoding boxes and the per-app mode boxes are our own
+ * listboxes. */
 function paintMenus() {
+  Menu.set($("#f-method"), {
+    label: T.panel.methodHeading,
+    options: T.method.map(([value, label, detail]) => ({ value, label, detail })),
+    value: view.config.method,
+    onChange: (value) => persistField("method", value),
+  });
   Menu.set($("#f-encoding"), {
     label: T.panel.encodingLabel,
     options: T.encoding.map(([value, label, detail]) => ({ value, label, detail })),
@@ -343,8 +375,8 @@ function paintMenus() {
 function focusSnapshot() {
   const active = document.activeElement;
   if (!active || active === document.body || !$("#pg").contains(active)) return null;
-  const { field, p, hk, app, id } = active.dataset;
-  return { field, p, hk, app, id, value: active.value };
+  const { field, p, hk, app, id, choice } = active.dataset;
+  return { field, p, hk, app, id, choice, value: active.value, picked: active.dataset.value };
 }
 
 function restoreFocus(snapshot) {
@@ -353,6 +385,12 @@ function restoreFocus(snapshot) {
   const match =
     all.find((node) => snapshot.field && node.dataset.field === snapshot.field && node.value === snapshot.value) ??
     all.find((node) => snapshot.field && node.dataset.field === snapshot.field) ??
+    all.find(
+      (node) =>
+        snapshot.choice &&
+        node.dataset.choice === snapshot.choice &&
+        node.dataset.value === snapshot.picked,
+    ) ??
     all.find((node) => snapshot.p && node.dataset.p === snapshot.p) ??
     all.find((node) => snapshot.hk !== undefined && node.dataset.hk === snapshot.hk) ??
     all.find((node) => snapshot.app && node.dataset.app === snapshot.app) ??
@@ -393,9 +431,14 @@ function fit() {
   clearTimeout(fitTimer);
   fitTimer = setTimeout(() => {
     if (!invoke) return;
-    // The page box is as tall as its content (`align-self:start`), so its own
-    // border box is the height to ask for — `scrollHeight` only ever grows.
-    const height = Math.ceil($("#pg").getBoundingClientRect().height + 2);
+    // The page box is as tall as its content (`align-self:start`), but no taller
+    // than the window (`max-height:100%`): once the content is cut, its border
+    // box reports the window's height, so the panel could shrink and never grow
+    // (`person: 348x450, a scroll bar, the page cut below Phím tắt`).
+    // `scrollHeight` is the content's own height whatever the window does;
+    // the larger of the two shrinks with the content and grows past the window.
+    const box = $("#pg");
+    const height = Math.ceil(Math.max(box.getBoundingClientRect().height, box.scrollHeight) + 2);
     // The home page's height is remembered by the Rust side: the tray click
     // opens the panel with it instead of with whatever page was last tall.
     invoke("resize_panel", { height, home: page === "home" }).catch((error) =>
@@ -439,6 +482,19 @@ document.addEventListener("keydown", (event) => {
     if (page !== "home") open("home");
     else invoke?.("hide_panel").catch((error) => report(`hide_panel: ${error}`));
   }
+});
+
+/* The panel's radio pairs take arrow keys and Home/End, with one tab stop:
+ * the same behaviour as the window's language pair. */
+document.addEventListener("keydown", (event) => {
+  const group = event.target.closest?.(".opts");
+  if (!group) return;
+  const buttons = $$(".opt", group);
+  const target = radioTarget(event, buttons);
+  if (!target) return;
+  for (const button of buttons) button.tabIndex = button === target ? 0 : -1;
+  target.focus();
+  target.click();
 });
 
 /* ---- the page's controls ------------------------------------------------- */

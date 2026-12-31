@@ -158,6 +158,45 @@ function privacyArt(extra,granted){
  <rect x="-37" y="-37" width="74" height="74" rx="22" fill="url(#milk)" stroke="white" stroke-width="2"/>
  <g class="sealGlyph" transform="translate(-22 -22) scale(1.83)" fill="none" stroke="#2254df" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round">${sealGlyph(extra)}</g></g></g>`,`data-monitor="${extra}" data-unlocked="${granted}"`)
 }
+/* The permission as the place it is granted: the System Settings list with the
+ * goKeys tile dropping into it, and the switch that finishes the job. `phase`
+ * points at the half of the gesture that is next — `remove` for the old entry
+ * in Giám sát đầu vào, where the row is there and the "–" button takes it out —
+ * and the drawing with no motion is the finished one, so reduced motion loses
+ * nothing. */
+function systemArt(phase){
+  const ghost=(y,w1,w2)=>`<rect x="150" y="${y}" width="${w1}" height="8" rx="4" fill="#cfdcf4"/>
+   <rect x="150" y="${y+15}" width="${w2}" height="6" rx="3" fill="#e4ebf8"/>`;
+  return illustration('system',`
+ <g filter="url(#cast)"><rect x="26" y="40" width="318" height="240" rx="18" fill="url(#milk)"/></g>
+ <rect x="26" y="40" width="318" height="240" rx="18" fill="none" stroke="url(#edge)"/>
+ <g fill="#d9e2f5"><circle cx="48" cy="62" r="4"/><circle cx="62" cy="62" r="4"/><circle cx="76" cy="62" r="4"/></g>
+ <rect x="152" y="57" width="66" height="10" rx="5" fill="#e6ecfa"/>
+ <path d="M26 78h318" stroke="#e6ecfa" stroke-width="1.6"/>
+ <rect x="44" y="94" width="86" height="172" rx="10" fill="#eff4ff"/>
+ <rect x="56" y="106" width="52" height="7" rx="3.5" fill="#b9caec"/>
+ <rect x="56" y="124" width="62" height="7" rx="3.5" fill="#dbe5f8"/>
+ <rect x="56" y="140" width="46" height="7" rx="3.5" fill="#dbe5f8"/>
+ <rect x="56" y="156" width="56" height="7" rx="3.5" fill="#dbe5f8"/>
+ <rect x="142" y="94" width="186" height="26" rx="7" fill="#e3ebfb"/>
+ <rect x="152" y="103" width="42" height="8" rx="4" fill="#bfd0ef"/>
+ <rect x="142" y="128" width="186" height="50" rx="10" fill="#fff" stroke="#cfdcf4"/>
+ <rect class="slot" x="150" y="138" width="30" height="30" rx="8" fill="#eaf1ff" stroke="#9fb8ea" stroke-width="1.6" stroke-dasharray="4 3"/>
+ <rect x="190" y="143" width="56" height="8" rx="4" fill="#cddbef"/>
+ <rect x="190" y="157" width="34" height="6" rx="3" fill="#e4ebf8"/>
+ <rect x="142" y="184" width="186" height="38" rx="9" fill="#f4f8ff"/>${ghost(192,48,30)}
+ <rect x="142" y="230" width="186" height="38" rx="9" fill="#f4f8ff"/>${ghost(238,62,36)}
+ <g class="switch"><rect class="track" x="288" y="143" width="30" height="18" rx="9" fill="#c7d2e6"/>
+   <circle class="knob" cx="297" cy="152" r="7" fill="#fff"/></g>
+ <g class="minus"><rect class="ring" x="284" y="138" width="38" height="28" rx="10" stroke="#2759e6" stroke-width="1.6" fill="none" opacity="0"/>
+   <rect x="288" y="141" width="30" height="22" rx="7" fill="#eef3ff" stroke="#2759e6" stroke-width="1.6"/>
+   <path d="M297 152h12" stroke="#2759e6" stroke-width="2.2" stroke-linecap="round"/></g>
+ <g class="tile"><rect x="150" y="138" width="30" height="30" rx="8" fill="url(#enamel)"/>
+   <path d="M157 153c1.8-2.9 3.8-2.9 5.6 0s3.8 2.9 5.6 0" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></g>
+ <rect class="ringSlot" x="142" y="128" width="186" height="50" rx="10" fill="none" stroke="#2759e6" stroke-width="2" opacity="0"/>
+`, `data-phase="${phase}"`);
+}
+
 function desktopArt(vn){
  const wallpaper=bay().replace('class="bay"','x="28" y="77" width="308" height="161"');
  return illustration('monitorArt',`
@@ -298,6 +337,23 @@ function desktopArt(vn){
           },
         },
         { granted: Boolean(granted), monitor: Boolean(monitor) },
+      );
+    },
+    /* The permission while Accessibility is missing: the list the tile is
+     * dragged into, and the switch that ends it. `phase` is the half of the
+     * gesture the page is pointing at right now. */
+    system(host, { phase = "drag" } = {}) {
+      return mount(
+        host,
+        "system",
+        {
+          build: (state) => systemArt(state.phase),
+          update(el, state) {
+            const picture = el.querySelector("svg.art");
+            if (picture) picture.dataset.phase = ["switch", "remove"].includes(state.phase) ? state.phase : "drag";
+          },
+        },
+        { phase: ["switch", "remove"].includes(phase) ? phase : "drag" },
       );
     },
     /* Ready: the monitor wakes and the loupe points at the menu-bar letter. */

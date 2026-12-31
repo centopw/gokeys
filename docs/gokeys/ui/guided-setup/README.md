@@ -86,7 +86,7 @@ final state must be usable with animations disabled.
 | Behavior | Two app windows separate. The accent moves between vowels, language memory changes the rear window and startup changes the power badge. |
 | Permissions | The lock closes. Explain local processing and show what is still missing. Deferring keeps local typing available. |
 | Mac guide | The goKeys banner points to the drop zone. Drag or activate the icon, then highlight the **off** switch. After enabling, unlock the badge and put **Quay lại goKeys** in the banner. |
-| Missing or partial access | Name the missing grant and offer recovery from Settings and the panel. Only ask for Input Monitoring when required. In the product, recheck the daemon's report on return. |
+| Missing or partial access | Missing: name the missing grant and offer recovery from Settings and the panel. Partial: an OLD goKeys entry in Giám sát đầu vào keeps the letters away while its switch already sits on, so the state is a removal — "Còn một mục cũ cần xoá", press **–**, never add it back, and no screen asks for that permission as a grant. In the product, recheck the daemon's report on return. |
 | Ready | The monitor wakes and points to the V/E menu-bar item. Let the user test the shortcut. |
 | Optional support | Enter after Ready or reopen via **Ủng hộ goKeys** in Settings. GitHub gets sparks, feedback gets typing dots, coffee gets hearts. Keep skipping easy. Return to the original Settings tab and draft. |
 | Donation | The cup settles, the heart pours and steam rises. Leave the code still. The **sample QR cannot transfer money**. Amount entry belongs in the banking app. |
@@ -94,8 +94,8 @@ final state must be usable with animations disabled.
 
 ## Verification
 
-Run from the repository root with Node 20+ and Chrome. Set `CHROME` to an
-alternate executable path if needed.
+Run from the repository root on macOS with Node 20+ and the Xcode command line
+tools. The pages run in WebKit, off screen; no browser is needed.
 
 ```sh
 node apps/settings/check-design.mjs
@@ -111,8 +111,10 @@ light and reduced-motion windows. `--static` runs just the source checks.
 
 For direct inspection append `?option=A&screen=prefs&theme=dark` to the local
 preview URL. Try `mac`, `listed`, `enabled`, `partial`, `monitor`, `monitor-on`,
-`missing` and `denied-panel` for permission states. Use **Also require Input
-Monitoring** to exercise both grants in order. Compare open and closed menus
+`missing` and `denied-panel` for permission states. **Partial** is the removal
+of an old Input Monitoring entry (`–`), not a second grant; the **Also require
+Input Monitoring** switch belongs to the reference, not to the product. The
+monitor states are reviewed for the banner and the reference only. Compare open and closed menus
 at the same size. Inspect start, midpoint and end of changed motion and read
 text over gradients by eye. Lowchrome checks resting states. Investigate
 findings without hiding them or adding a baseline.
@@ -124,7 +126,6 @@ node --test apps/settings/ui/rules.test.js
 bash apps/settings/check-layout.sh
 bash apps/settings/check-actions.sh
 bash apps/settings/check-controls.sh
-bash apps/settings/check-webkit.sh
 ```
 
 The preview uses the repository's fonts, app icon and shortcut helpers.

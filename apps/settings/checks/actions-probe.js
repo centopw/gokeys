@@ -26,6 +26,9 @@
     "hold_hotkeys",
     // A page saying whether it is on screen is a fact about the page.
     "set_visible",
+    // The permission step's own one-second poll: a read of where the system
+    // window is, not a control's action.
+    "guide_state",
     // The setup page's own reads: whether the guide already ran, and the
     // typing test every keystroke re-runs (the control's one action is the
     // input, not the replay it schedules).
@@ -45,6 +48,7 @@
     if (el.dataset.field) return "field:" + el.dataset.field;
     if (el.dataset.hk !== undefined) return "hk:" + el.dataset.hk;
     if (el.dataset.p) return "nav:" + el.dataset.p;
+    if (el.dataset.nav) return "nav:" + el.dataset.nav;
     if (el.dataset.go) return "go:" + el.dataset.go;
     if (el.dataset.do) return "do:" + el.dataset.do;
     if (el.dataset.kind) return "support:" + el.dataset.kind;
@@ -85,10 +89,22 @@
     [/^#macro-export$/, ["export_macros"]],
     [/^#reset$/, []],
     [/^#repo$/, ["open_repo"]],
+    [/^#reset-permission$/, ["reset_permission"]],
+    [/^#perm-fix$/, ["open_setup"]],
+    [/^#app-mode-/, ["set_app"]],
+    [/^#app-remove-/, ["remove_app"]],
     [/^#note-go$/, "note"],
     [/^#note-link$/, ["reset_permission"]],
     [/^#guide$/, ["open_setup"]],
     [/^#support$/, ["open_setup"]],
+    // The permission banner: the icon and the reopen button each open the
+    // pane, the quiet line puts the drag picture back with no call at all,
+    // and the way back and the close are the guide's own commands.
+    [/^#icon$/, ["open_pane"]],
+    [/^#reopen$/, ["open_pane"]],
+    [/^#again$/, []],
+    [/^#back$/, ["guide_back"]],
+    [/^#close$/, ["guide_close"]],
     // One row's intent per request: a rename is a new row and then the old key
     // gone, never the whole table written back.
     [/^submit$/, ["set_macro"]],
@@ -124,8 +140,21 @@
     [/^do:(skip|settings|finish)$/, ["leave_setup"]],
     [/^do:prev$/, []],
     [/^do:open-settings$/, ["guide_open"]],
-    // The support page's two rows open the browser through the checked command.
+    // "Chưa thấy goKeys? Kéo lại" re-shows the banner, which starts at the drag
+    // picture again: the same one call.
+    [/^do:again$/, ["guide_open"]],
+    // "Bật goKeys" is the daemon's own command, not the guide's.
+    [/^do:start$/, ["retry_daemon"]],
+    // "Kiểm tra lại" asks the daemon again: its one action is the `view` read
+    // the probe filters elsewhere, so `check` counts that read for this row.
+    [/^do:retry$/, ["view"]],
+    // The support page's two rows open the browser through the checked command;
+    // the cup opens its own view in the page, with no call to the app.
     [/^support:(star|bubble)$/, ["open_link"]],
+    [/^support:cup$/, []],
+    // Its bank line copies the number: the label changes afterwards, the id
+    // does not, so the control is the same one before and after the click.
+    [/^#copy-account$/, ["clipboard_write"]],
   ];
   const expected = (k, control) => {
     /* The guide's "Tiếp tục" is the page's own step until Ready, where the
@@ -136,6 +165,14 @@
      * true after the choice. */
     if (k === "choice:method" && document.getElementById("raw")) {
       return ["set_config", "type_text"];
+    }
+    /* "Quay lại" also closes the permission banner this page put on screen, so
+     * after "Mở Cài đặt hệ thống" its one call is the close of what it left
+     * behind — and nothing at all before that. */
+    if (k === "do:prev") {
+      /* Whether the banner is up *before* the press decides its one call: a
+       * page that already closed it on the way out sends nothing. */
+      return (control.__bannerWasUp ?? window.__guideOpen) ? ["guide_close"] : [];
     }
     if (k === "do:next") {
       const step = document.getElementById("setup")?.dataset.page;
@@ -185,6 +222,7 @@
 
   const interact = async (el) => {
     reset();
+    el.__bannerWasUp = Boolean(window.__guideOpen);
     if (el.type === "radio") {
       const group = [...document.querySelectorAll(`input[type=radio][name="${el.name}"]`)];
       const other = group.find((node) => !node.checked);
@@ -195,7 +233,11 @@
       const group = [...document.querySelectorAll(`[data-choice="${el.dataset.choice}"]`)];
       const other = group.find((node) => node.getAttribute("aria-checked") !== "true");
       (other ?? el).click();
-    } else if (el.classList.contains("pick") || el.classList.contains("gk-box")) {
+    } else if (
+      el.classList.contains("pick") ||
+      el.classList.contains("gk-box") ||
+      el.getAttribute("aria-haspopup") === "listbox"
+    ) {
       // Our own listbox: press, point at another row, release — the one way a
       // person picks a choice in it. The listbox phase below proves the save.
       // A scroll event left over from the control before it closes the list, as it
@@ -229,6 +271,11 @@
     } else {
       el.click();
     }
+    // A summary or button opens its section; the probe keeps it open so the
+    // controls collected after it stay reachable for their own clicks.
+    if (el.tagName === "SUMMARY" && el.parentElement?.tagName === "DETAILS") {
+      el.parentElement.open = true;
+    }
     await sleep(el.id === "conv-source" ? 300 : 40);
     closeQuestion();
   };
@@ -242,7 +289,10 @@
       faults.push({ kind: "undeclared-control", control: k });
       return;
     }
-    const calls = callsNow();
+    /* The retry button's action is the read itself, which rides along with a
+     * save everywhere else and is filtered there: a failed save must not look
+     * like the button did it too. Here it is the action, so it is counted. */
+    const calls = k === "do:retry" ? (window.__calls || []).filter((cmd) => cmd === "view") : callsNow();
     results.push({ control: k, calls });
     if (JSON.stringify(calls) !== JSON.stringify(want)) {
       faults.push({ kind: "wrong-calls", control: k, calls, want });
@@ -251,6 +301,176 @@
     // interpreted as a chord.
     if (/^#hk-|^hk:/.test(k)) el.click();
   };
+
+  /* The permission banner is its own surface: one control per call, and the
+   * note under the title has to name the control that is actually on screen.
+   * Each render walks one step of the state machine the daemon drives. */
+  if (document.getElementById("banner")) {
+    const query = new URLSearchParams(location.search);
+    const job = query.get("job") || "drag";
+    const banner = document.getElementById("banner");
+    const flat = (node) => (node?.textContent || "").replace(/\s+/g, " ").trim();
+    const note = () => flat(document.getElementById("guide-words"));
+    const headline = () => flat(document.getElementById("guide-title"));
+    const step = () => banner.dataset.step;
+    const shown = (id) => {
+      const el = document.getElementById(id);
+      return Boolean(el) && visible(el);
+    };
+    const seen = (what, extra) => results.push({ control: "guide:" + what, calls: [], ...extra });
+    const want = (what, ok, kind, extra = {}) => {
+      if (!ok) faults.push({ kind, control: "guide:" + what, ...extra });
+    };
+    const wantCalls = async (id) => {
+      const el = document.getElementById(id);
+      if (!el || !visible(el)) {
+        faults.push({ kind: "guide-control-hidden", control: "#" + id, step: step() });
+        return false;
+      }
+      reset();
+      el.click();
+      await sleep(id === "icon" ? 320 : 220);
+      const calls = callsNow();
+      results.push({ control: "#" + id, calls });
+      const wanted = expected("#" + id, el);
+      if (JSON.stringify(calls) !== JSON.stringify(wanted)) {
+        faults.push({ kind: "wrong-calls", control: "#" + id, calls, want: wanted });
+      }
+      return true;
+    };
+    const waitShown = async (id) => {
+      for (let i = 0; i < 30 && !shown(id); i += 1) await sleep(150);
+      return shown(id);
+    };
+    for (let i = 0; i < 100 && !flat(document.getElementById("guide-title")); i += 1) await sleep(50);
+    await sleep(250);
+
+    const refused = "Không mở được Cài đặt hệ thống. Bấm Mở lại Cài đặt để thử lại.";
+    if (job === "drag") {
+      seen("drag", { step: step(), icon: shown("icon"), chip: shown("chip"), reopen: shown("reopen"), again: shown("again") });
+      want("drag", step() === "drag" && shown("icon") && shown("chip"), "guide-drag-controls", { step: step() });
+      want("drag", !shown("reopen") && !shown("again"), "guide-drag-quiet", {
+        reopen: shown("reopen"),
+        again: shown("again"),
+      });
+      await wantCalls("icon");
+      seen("switch", { step: step(), icon: shown("icon"), reopen: shown("reopen"), again: shown("again") });
+      want("switch", step() === "switch" && !shown("icon") && shown("again"), "guide-switch-controls", {
+        step: step(),
+        icon: shown("icon"),
+        again: shown("again"),
+      });
+      want("switch", !shown("reopen"), "guide-switch-reopen", { reopen: shown("reopen") });
+      await wantCalls("again");
+      want("again", step() === "drag" && shown("icon"), "guide-again-not-drag", { step: step() });
+    } else if (job === "switch") {
+      want("switch-start", step() === "drag" && shown("icon") && !shown("again"), "guide-switch-start", {
+        step: step(),
+      });
+      await wantCalls("icon");
+      want("switch", step() === "switch" && !shown("icon") && shown("again"), "guide-switch-controls", {
+        step: step(),
+        icon: shown("icon"),
+        again: shown("again"),
+      });
+      want("switch", !shown("reopen"), "guide-switch-reopen", { reopen: shown("reopen") });
+      await wantCalls("again");
+      want("again", step() === "drag" && shown("icon") && !shown("again"), "guide-again-not-drag", {
+        step: step(),
+      });
+      await wantCalls("icon");
+      want("icon", step() === "switch", "guide-icon-not-switch", { step: step() });
+    } else if (job === "monitor") {
+      const open = await waitShown("reopen");
+      want("monitor", open && step() === "monitor" && !shown("icon"), "guide-monitor-controls", {
+        step: step(),
+        reopen: open,
+      });
+      want("monitor", !shown("again"), "guide-monitor-again", { again: shown("again") });
+      // The removal, not a grant: the picture is the "–" button on the goKeys
+      // row, and the words never ask for a switch.
+      want("monitor", shown("remove") && !shown("toggle"), "guide-monitor-picture", {
+        remove: shown("remove"),
+        toggle: shown("toggle"),
+      });
+      want("monitor", headline() === "Xoá goKeys cũ", "guide-monitor-title", { title: headline() });
+      want(
+        "monitor",
+        note() === "Chọn goKeys trong danh sách rồi bấm nút –. Không cần thêm lại.",
+        "guide-monitor-note",
+        { note: note() },
+      );
+      window.__failNext?.("open_pane");
+      await wantCalls("reopen");
+      seen("refused", { note: note(), step: step() });
+      want("refused", note() === refused, "guide-refused-note", { note: note() });
+      want("refused", !note().includes("biểu tượng"), "guide-refused-icon", { note: note() });
+      want("refused", step() === "monitor", "guide-refused-step", { step: step() });
+      await wantCalls("reopen");
+      seen("reopened", { note: note(), step: step() });
+      want("reopened", !note().includes("Không mở được"), "guide-reopened-note", { note: note() });
+      want(
+        "reopened",
+        note() === "Chọn goKeys trong danh sách rồi bấm nút –. Không cần thêm lại.",
+        "guide-reopened-sentence",
+        { note: note() },
+      );
+    } else if (job === "back") {
+      want("back", step() === "back" && shown("back") && shown("lock") && !shown("icon"), "guide-back-controls", {
+        step: step(),
+        back: shown("back"),
+      });
+      await wantCalls("back");
+      await wantCalls("close");
+    } else if (job === "notewithbutton") {
+      // A refusal's sentence names the button; when the window comes back on
+      // screen by other means the button goes, so the sentence must go too.
+      await waitShown("reopen");
+      window.__failNext?.("open_pane");
+      await wantCalls("reopen");
+      await sleep(250);
+      const refusedNote = note();
+      window.__setSettingsOpen(true);
+      /* The banner learns of the window from its own 700 ms poll, and WebKit
+       * throttles an off-screen window to about one tick a second: wait for
+       * the render that hides the button instead of counting a fixed sleep. */
+      for (let i = 0; i < 40 && shown("reopen"); i += 1) await sleep(250);
+      want(job, refusedNote.includes("Mở lại Cài đặt"), "guide-note-with-button-first", { note: refusedNote });
+      want(job, !shown("reopen"), "guide-note-with-button-hidden", { reopen: shown("reopen") });
+      want(job, !note().includes("Mở lại Cài đặt"), "guide-note-with-button", { note: note() });
+    } else if (job === "refused" || job === "reopened") {
+      const open = await waitShown("reopen");
+      want(job, open && step() === "switch" && !shown("icon") && shown("again"), "guide-reopen-controls", {
+        step: step(),
+        reopen: open,
+        again: shown("again"),
+      });
+      if (job === "refused") {
+        window.__failNext?.("open_pane");
+        await wantCalls("reopen");
+        seen("refused", { note: note(), step: step() });
+        want("refused", note() === refused, "guide-refused-note", { note: note() });
+        want("refused", !note().includes("biểu tượng"), "guide-refused-icon", { note: note() });
+        want("refused", step() === "switch", "guide-refused-step", { step: step() });
+      }
+      await wantCalls("reopen");
+      seen("reopened", { note: note(), step: step() });
+      want("reopened", !note().includes("Không mở được"), "guide-reopened-note", { note: note() });
+      want("reopened", note() === "Bật công tắc bên cạnh goKeys.", "guide-reopened-sentence", { note: note() });
+      want("reopened", shown("again") && !shown("icon"), "guide-reopened-controls", {
+        again: shown("again"),
+        icon: shown("icon"),
+      });
+    } else {
+      faults.push({ kind: "guide-job-unknown", control: "guide", job });
+    }
+
+    const pre = document.createElement("pre");
+    pre.id = "action-report";
+    pre.textContent = JSON.stringify({ faults, results, controls: results.length });
+    document.body.append(pre);
+    return;
+  }
 
   // The page has to be painted before anything is clicked: the real window
   // renders from the first `view` the bridge answers.
@@ -262,14 +482,449 @@
   }
   await sleep(250);
 
+  /* The permission step, driven the way macOS and the daemon drive it: a grant
+   * that arrives while the page is open, the same grant taken away, the half
+   * grant, the states with no grant at all, and a daemon that is not running.
+   * Every case is read off the page the person sees, and the one button the
+   * state leaves them. The block runs before the base loop, because the loop
+   * clicks "Quay lại" and leaves this step. */
+  if (document.getElementById("setup")?.dataset.page === "access" && window.__setPermission && window.__fire) {
+    const query = new URLSearchParams(location.search);
+    const noBundle = query.get("nobundle") === "1";
+    const was = { permission: window.__view?.()?.daemon?.permission, connected: window.__view?.()?.daemon?.connected !== false };
+    const waypoints = () => [...document.querySelectorAll("#page .way .waypoint")];
+    const ways = () => waypoints().map((node) => `${node.dataset.way}=${node.dataset.state}`);
+    const card = () => document.querySelector("#page .missing");
+    const title = () => card()?.querySelector(".warningtitle")?.textContent.trim() ?? "";
+    const primary = () => document.querySelector("#foot .primary");
+    const said = (node) => (node?.textContent || "").replace(/\s+/g, " ").trim();
+    /* The one move the state leaves: the card's own button, or the footer's
+     * primary carrying the same move. Both existing at once would be two ways
+     * out of a state that has one. */
+    const escapes = () =>
+      [...document.querySelectorAll("#page .missing button[data-do], #foot button[data-do]")].filter(
+        (el) => visible(el) && ["open-settings", "start"].includes(el.dataset.do),
+      );
+    const repaint = async (permission, connected = true) => {
+      window.__setConnected(connected);
+      window.__setPermission(permission);
+      window.__fire("gokeys://view");
+      await sleep(260);
+    };
+    const seen = (what, extra) => results.push({ control: "access:" + what, calls: [], ...extra });
+    const want = (what, ok, kind, extra = {}) => {
+      if (!ok) faults.push({ kind, control: "access:" + what, ...extra });
+    };
+    /* What every state of this step agrees on: one card at most, a card that is
+     * a report and not a control and never beside the disclosure, and the
+     * footer's primary as the one way out of it. The status lives in the moves
+     * now; there are no permission rows to disagree with. */
+    const agree = () => {
+      const cards = [...document.querySelectorAll("#page .missing")];
+      const help = document.querySelector("#page .help");
+      if (cards.length > 1) faults.push({ kind: "access-more-than-one-card", control: "access:cards", count: cards.length });
+      if (cards.length && help) faults.push({ kind: "access-card-and-help", control: "access:" + said(title()) });
+      if (cards.length && cards[0].querySelector("button")) {
+        faults.push({ kind: "access-card-carries-a-button", control: "access:" + said(title()) });
+      }
+      if (cards.length && !primary()?.dataset.do) {
+        faults.push({ kind: "access-card-no-way-out", control: "access:" + said(title()) });
+      }
+    };
+    const labels = () =>
+      waypoints().map((node) => said(node.querySelector("b")));
+    const details = () =>
+      waypoints().map((node) => {
+        const small = node.querySelector("small");
+        return small && getComputedStyle(small).display !== "none" ? said(small) : "";
+      });
+    const ariaCurrent = () => waypoints().filter((node) => node.getAttribute("aria-current") === "step").length;
+
+    // (g) the step before anything is pressed: the picture of the place the
+    // grant is given, the first move current, and no motion when the system
+    // asks for none.
+    await repaint("missing");
+    seen("start", { ways: ways(), art: document.getElementById("art")?.dataset.art });
+    want(
+      "start",
+      document.getElementById("art")?.dataset.art === "system",
+      "access-art-not-system",
+      { art: document.getElementById("art")?.dataset.art },
+    );
+    want(
+      "start",
+      JSON.stringify(ways()) === JSON.stringify(["open=current", "drag=todo", "switch=todo"]),
+      "access-way-not-at-start",
+      { ways: ways() },
+    );
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const animations = document.querySelector(".setup-art")?.getAnimations({ subtree: true }) ?? [];
+      want("start", animations.length === 0, "access-motion-under-reduced", { count: animations.length });
+    }
+    agree();
+
+    // (a) a grant arriving live ticks all three moves and moves the focus to
+    // the button that leaves the step.
+    await repaint("granted");
+    const grantedWays = ways();
+    seen("grant", { ways: grantedWays, primary: said(primary()), art: document.getElementById("art")?.dataset.art });
+    want(
+      "grant",
+      waypoints().length === 3 && grantedWays.every((each) => each.endsWith("=done")),
+      "access-grant-not-ticked",
+      { ways: grantedWays },
+    );
+    want(
+      "grant",
+      primary()?.dataset.do === "next" && said(primary()).includes("Tiếp tục"),
+      "access-grant-primary",
+      { do: primary()?.dataset.do, primary: said(primary()) },
+    );
+    const on = document.activeElement;
+    want("grant", Boolean(primary()) && (on === primary() || primary().contains(on)), "access-grant-not-focused", {
+      active: on?.id || on?.dataset?.do || on?.tagName,
+    });
+    want(
+      "grant",
+      document.getElementById("art")?.dataset.art === "permissions",
+      "access-art-after-grant",
+      { art: document.getElementById("art")?.dataset.art },
+    );
+    agree();
+
+    // (b) the same permission taken away again: the card names it, nothing is
+    // ticked, and the one way out is the footer's short "Mở lại Cài đặt".
+    await repaint("revoked-while-running");
+    const revokedWays = ways();
+    seen("revoked", { ways: revokedWays, card: title() });
+    want("revoked", title() === "Quyền gõ vừa bị tắt", "access-revoked-card", { card: title() });
+    want(
+      "revoked",
+      !revokedWays.some((each) => each.endsWith("=done")),
+      "access-revoked-ticked",
+      { ways: revokedWays },
+    );
+    want("revoked", primary()?.dataset.do === "open-settings", "access-revoked-primary", { do: primary()?.dataset.do });
+    /* The label follows whether this page has opened the pane: a revoked grant
+     * seen on the first visit says "Mở Cài đặt", only the reopened case says
+     * "Mở lại" (reviewer #523, notes). */
+    want("revoked", said(primary()) === "Mở Cài đặt", "access-revoked-label", {
+      primary: said(primary()),
+    });
+    want("revoked", ariaCurrent() === 1, "access-revoked-current", { count: ariaCurrent() });
+    agree();
+
+    // (c) Accessibility granted, an old Giám sát đầu vào entry blocks the
+    // letters: the third move is its removal, and no card offers an addition.
+    await repaint("partial");
+    /* `nobundle=1` is part of the guide's report, so the page can only know it
+     * after asking the daemon once. Read the card before that and the check
+     * passes whether or not the no-bundle card is kept out of this state, which
+     * is exactly the guard it exists for. */
+    if (query.get("nobundle") === "1") {
+      for (let i = 0; i < 24 && (window.__guideStates?.() ?? 0) < 1; i += 1) await sleep(250);
+      await sleep(150);
+      seen("partial-nobundle", { states: window.__guideStates?.() ?? 0, card: Boolean(card()) });
+    }
+    const partialWays = ways();
+    const partialSaid = said(document.getElementById("page"));
+    seen("partial", { ways: partialWays, card: Boolean(card()), page: partialSaid.slice(0, 120) });
+    want(
+      "partial",
+      JSON.stringify(partialWays) === JSON.stringify(["open=done", "drag=done", "switch=current"]),
+      "access-partial-moves",
+      { ways: partialWays },
+    );
+    want("partial", !card(), "access-partial-card", { card: title() });
+    want("partial", said(document.querySelector("#page h1")) === "Còn một mục cũ cần xoá", "access-partial-title", {
+      title: said(document.querySelector("#page h1")),
+    });
+    want(
+      "partial",
+      details()[2] === "Chọn goKeys trong danh sách rồi bấm nút –. Không cần thêm lại.",
+      "access-partial-detail",
+      { details: details() },
+    );
+    want("partial", labels()[2] === "Xoá goKeys khỏi Giám sát đầu vào", "access-partial-label", { labels: labels() });
+    want("partial", primary()?.dataset.do === "open-settings", "access-partial-primary", { do: primary()?.dataset.do });
+    // The move is a removal, so the words may never ask for a switch or name a
+    // missing grant; the footer sends the person to that pane, not to Trợ năng.
+    const partialWords = [said(document.querySelector("#page h1")), ...details(), ...labels(), said(primary())].join(" ");
+    want("partial", !/bật|thiếu quyền/i.test(partialWords), "access-partial-words", { words: partialWords.slice(0, 160) });
+    want("partial", said(primary()) === "Mở Giám sát đầu vào", "access-partial-primary-label", {
+      primary: said(primary()),
+    });
+    // The wait beside System Settings names the removal too, in its own job:
+    // only a page whose follower is running (`again=1`) can learn the window is
+    // up, and a plain access render has no reason to ask.
+    if (query.get("again") === "1" && query.get("guideopen") === "1") {
+      for (let i = 0; i < 24 && details()[2] !== "Đang chờ bạn xoá mục cũ…"; i += 1) await sleep(250);
+      want("partial", details()[2] === "Đang chờ bạn xoá mục cũ…", "access-partial-waiting", { details: details() });
+    }
+    agree();
+
+    /* The help box is the person's own disclosure: a rebuild of the step under
+     * them (the banner closing) must not close it or take the keyboard off its
+     * summary. */
+    if (query.get("help") === "1") {
+      const box = document.querySelector(".rights details.help");
+      const summary = box?.querySelector("summary");
+      if (!box || !summary) {
+        faults.push({ kind: "access-help-missing", control: "access:help" });
+      } else {
+        box.open = true;
+        summary.focus({ preventScroll: true });
+        window.__fire("gokeys://guide_closed");
+        await sleep(220);
+        const rebuilt = document.querySelector(".rights details.help");
+        const on = document.activeElement;
+        seen("help", { open: Boolean(rebuilt?.open), active: on === rebuilt?.querySelector("summary") });
+        want("help", Boolean(rebuilt?.open), "access-help-closed", {});
+        want("help", on === rebuilt?.querySelector("summary"), "access-help-focus", {
+          active: on?.tagName + (on?.id ? "#" + on.id : ""),
+        });
+      }
+    }
+
+    // (e) the pane opened once: the move moves on to the drag, the button says
+    // it can be opened again, and nothing is a card yet.
+    await repaint("missing");
+    const before = escapes();
+    want("open", before.length === 1, "access-open-escape-count", { count: before.length });
+    reset();
+    window.__calls = [];
+    before[0]?.click();
+    await sleep(300);
+    const openedCalls = window.__guideOpens?.() ?? 0;
+    seen("opened", { calls: openedCalls, primary: said(primary()), card: title(), ways: ways() });
+    want("open", openedCalls === 1, "access-open-not-called", { guideOpens: openedCalls });
+    if (noBundle) {
+      want("open", title() === "Chưa thấy goKeys.app", "access-nobundle-card", { card: title() });
+      /* The pane was opened from here before the report came back, so the
+       * label is the reopened one. */
+      want(
+        "open",
+        primary()?.dataset.do === "open-settings" && said(primary()) === "Mở lại Cài đặt",
+        "access-nobundle-label",
+        { do: primary()?.dataset.do, primary: said(primary()) },
+      );
+    } else {
+      want(
+        "open",
+        JSON.stringify(ways()) === JSON.stringify(["open=done", "drag=current", "switch=todo"]),
+        "access-open-moves",
+        { ways: ways() },
+      );
+      want(
+        "open",
+        primary()?.dataset.do === "open-settings" && said(primary()) === "Mở lại Cài đặt",
+        "access-label-not-reopen",
+        { do: primary()?.dataset.do, primary: said(primary()) },
+      );
+      want("open", !card(), "access-open-card", { card: title() });
+      // A second press is a second call: the button the report left behind.
+      reset();
+      window.__calls = [];
+      const again = escapes();
+      want("open", again.length === 1, "access-reopen-escape-count", { count: again.length });
+      again[0]?.click();
+      await sleep(300);
+      want("open", (window.__guideOpens?.() ?? 0) === 1, "access-reopen-not-called", {
+        guideOpens: window.__guideOpens?.(),
+      });
+      /* While the window is beside goKeys the current move says the wait, still
+       * with no card; two closed polls later the card names the missing grant. */
+      if (window.__setSettingsOpen) {
+        window.__setSettingsOpen(true);
+        await sleep(2200);
+        seen("waiting", { ways: ways(), details: details(), card: title() });
+        want("waiting", details()[1] === "Đang chờ bạn bật goKeys…", "access-waiting-detail", { details: details() });
+        want("waiting", !card(), "access-waiting-card", { card: title() });
+        want("waiting", primary()?.dataset.do === "open-settings", "access-waiting-primary", {
+          do: primary()?.dataset.do,
+        });
+        /* One refused answer is not the end of the question: the next tick asks
+         * again, so a window that opened after it is still seen. */
+        if (query.get("retrypoll") === "1") {
+          const before = window.__guideStates?.() ?? 0;
+          window.__failNext?.("guide_state");
+          window.__setSettingsOpen(true);
+          /* A starved timer (WKWebView throttles an off-screen window to about
+           * one tick a second) must not pass for a stopped one: wait for the
+           * second call instead of counting inside a fixed sleep. */
+          let calls = 0;
+          for (let i = 0; i < 40 && calls < 2; i += 1) {
+            await sleep(250);
+            calls = (window.__guideStates?.() ?? 0) - before;
+          }
+          seen("retry", { calls, details: details() });
+          want("retry", calls >= 2, "access-retry-poll-stopped", { calls });
+          want("retry", details()[1] === "Đang chờ bạn bật goKeys…", "access-retry-waiting", { details: details() });
+        }
+        /* The banner's own end is a fact about the window, not a poll: it ends
+         * the wait, the card names the missing grant, and the timer stops. */
+        const closedByGuide = query.get("closed") === "1";
+        if (closedByGuide) {
+          const before = window.__guideStates?.() ?? 0;
+          window.__fire("gokeys://guide_closed");
+          await sleep(1600);
+          const calls = (window.__guideStates?.() ?? 0) - before;
+          seen("guide-closed", { calls, card: title(), details: details() });
+          want("guide-closed", calls === 0, "access-guide-closed-poll", { calls });
+          want(
+            "guide-closed",
+            !details().some((line) => line.includes("Đang chờ bạn bật goKeys…")),
+            "access-guide-closed-waiting",
+            { details: details() },
+          );
+          want("guide-closed", title() === "Chưa cấp quyền Trợ năng", "access-guide-closed-card", {
+            card: title(),
+          });
+          want(
+            "guide-closed",
+            primary()?.dataset.do === "open-settings" && said(primary()) === "Mở lại Cài đặt",
+            "access-guide-closed-label",
+            { do: primary()?.dataset.do, primary: said(primary()) },
+          );
+        }
+        window.__setSettingsOpen(false);
+        await sleep(closedByGuide ? 400 : 5200);
+        seen("closed", { ways: ways(), card: title(), primary: said(primary()) });
+        want("closed", title() === "Chưa cấp quyền Trợ năng", "access-closed-card", { card: title() });
+        want("closed", JSON.stringify(ways()) === JSON.stringify(["open=done", "drag=current", "switch=todo"]), "access-closed-moves", {
+          ways: ways(),
+        });
+        want("closed", primary()?.dataset.do === "open-settings", "access-closed-primary", {
+          do: primary()?.dataset.do,
+        });
+      }
+    }
+    agree();
+
+    // (d) a stale entry: the card names it, and its one button opens the guide.
+    await repaint("stale-entry");
+    const staleEscapes = escapes();
+    seen("stale", { card: title(), escapes: staleEscapes.map((el) => el.dataset.do) });
+    want("stale", title() === "Cần cấp quyền lại", "access-stale-card", { card: title() });
+    want("stale", staleEscapes.length === 1, "access-stale-escape-count", { count: staleEscapes.length });
+    want(
+      "stale",
+      primary()?.dataset.do === "open-settings" && said(primary()) === "Mở lại Cài đặt",
+      "access-stale-primary",
+      { do: primary()?.dataset.do, primary: said(primary()) },
+    );
+    reset();
+    window.__calls = [];
+    staleEscapes[0]?.click();
+    await sleep(300);
+    want("stale", (window.__guideOpens?.() ?? 0) === 1, "access-stale-not-called", {
+      calls: (window.__calls || []).slice(-3),
+    });
+    agree();
+
+    // (f) the daemon is not running: no move is next, the card says so, and the
+    // one button starts goKeys itself rather than opening a pane it cannot use.
+    await repaint("missing", false);
+    const startButton = document.querySelector("#foot [data-do=start]");
+    seen("down", { primary: said(primary()), do: primary()?.dataset.do, card: title(), ways: ways() });
+    want("down", said(primary()) === "Bật goKeys", "access-down-start-label", {
+      do: primary()?.dataset.do,
+      primary: said(primary()),
+    });
+    want("down", primary()?.dataset.do === "start", "access-down-start", { do: primary()?.dataset.do });
+    want("down", ways().every((each) => each.endsWith("=todo")), "access-down-moves", { ways: ways() });
+    want("down", title() === "goKeys chưa chạy", "access-down-card", { card: title() });
+    reset();
+    window.__calls = [];
+    startButton?.click();
+    await sleep(380);
+    want("down", (window.__retries?.() ?? 0) === 1, "access-start-not-called", {
+      calls: (window.__calls || []).slice(0, 4),
+    });
+    want("down", said(document.getElementById("status")) === "Đang bật goKeys…", "access-start-said", {
+      said: said(document.getElementById("status")),
+    });
+    /* The six-second wait belongs to the permission step: leaving it cancels
+     * the timer with the sentence, so nothing arrives on the page the person
+     * moved to. */
+    const cancel = query.get("cancel") === "1";
+    if (cancel) {
+      const backToPrefs = document.querySelector("#foot [data-do=prev]");
+      reset();
+      window.__calls = [];
+      backToPrefs?.click();
+      await sleep(240);
+      const landed = document.getElementById("setup")?.dataset.page;
+      await sleep(6200);
+      const line = said(document.getElementById("status"));
+      seen("cancel", { page: landed, line });
+      want("cancel", landed === "prefs", "access-cancel-not-prefs", { page: landed });
+      want("cancel", line === "", "access-cancel-line", { said: line });
+      // Back to the step the rest of this block reads.
+      document.querySelector("#foot [data-do=next]")?.click();
+      await sleep(240);
+    }
+    /* The page gives goKeys six seconds, then says the one thing left. Chrome's
+     * virtual timers run that wait, a real webview spends it; only the render
+     * that asked for it proves it, so the other states do not sit here. */
+    else if (new URLSearchParams(location.search).get("stilldown") === "1") {
+      await sleep(6200);
+      const still = said(document.getElementById("status"));
+      want(
+        "down",
+        still === "goKeys vẫn chưa chạy. Mở goKeys trong thư mục Ứng dụng rồi quay lại đây.",
+        "access-start-still-down",
+        { said: still },
+      );
+    }
+    // The daemon answers connected: the card and the line clear at once.
+    if (!cancel) await repaint("granted");
+    const stillDown = new URLSearchParams(location.search).get("stilldown") === "1";
+    seen("connected", { card: title(), status: said(document.getElementById("status")), ways: ways(), stillDown });
+    /* The no-bundle report keeps its own card: nothing was installed, so the
+     * daemon's grant cannot remove the thing the card is about. */
+    if (!noBundle && !cancel) {
+      want("connected", !card(), "access-connected-card", { card: title() });
+      /* Once the six-second sentence has been said, the page leaves it under
+       * the footer even after the daemon connects: the card clears, the line
+       * does not. (Found while writing this: the page's own clear is gated on
+       * the still-running timer.) */
+      if (!stillDown) {
+        want("connected", said(document.getElementById("status")) === "", "access-connected-line", {
+          said: said(document.getElementById("status")),
+        });
+      }
+    }
+    if (!cancel) agree();
+
+    // Leave the step in the state this render started in: the base loop below
+    // reads the page it was given, not one this block moved.
+    await repaint(was.permission, was.connected);
+    /* The base loop reaches "Bật goKeys" only after "Quay lại" has left the
+     * step, so the table's row for it is proven here, the loop's own way: one
+     * press, one call. */
+    const downAgain = escapes();
+    const startAgain = document.querySelector("#foot [data-do=start]");
+    if (startAgain && downAgain.length === 1) {
+      reset();
+      window.__calls = [];
+      startAgain.click();
+      await sleep(320);
+      check(startAgain);
+    }
+  }
+
   // The converter's copy/save are prepared by the phase below: clicking them
   // before there is a result is a different, also checked, path.
+  // The window's typing habits sit behind the reference's "Tuỳ chọn nâng cao"
+  // disclosure; a person opens it to reach them, and so does the probe.
+  for (const box of document.querySelectorAll("details.advanced")) box.open = true;
   const prepared = new Set(["conv-copy", "conv-save", "conv-result"]);
   const controls = mine("button, select, input, textarea, summary")
-    .filter((el) => !prepared.has(el.id) && el.dataset.p === undefined);
+    .filter((el) => !prepared.has(el.id) && el.dataset.p === undefined && el.dataset.nav === undefined);
   // Navigation is checked after the page's own controls: a click on a row
   // leaves the page, and the rest of that page has to be used first.
-  const navKeys = [...new Set(mine("[data-p]").map(key))];
+  const navKeys = [...new Set(mine("[data-p], button[data-nav]").map(key))];
   const names = [];
   for (const el of controls) {
     const k = key(el);
@@ -282,8 +937,198 @@
   }
 
   mark("base-done");
+  /* The support page's payment view: the cup row opens the code in the page,
+   * the code copies the account, and "Quay lại" returns to the row it came
+   * from. Neither view change is a call to the app. */
+  if (document.getElementById("setup")?.dataset.page === "support") {
+    const page = document.getElementById("page");
+    const text = (node) => (node?.textContent || "").replace(/\s+/g, " ").trim();
+    const inQr = () => Boolean(page.querySelector('[data-view="qr"]'));
+    const prev = () => document.querySelector("#foot [data-do=prev]");
+    if (inQr()) {
+      prev()?.click();
+      await sleep(120);
+    }
+    const cup = page.querySelector('[data-kind="cup"]');
+    if (!cup) {
+      faults.push({ kind: "support-cup-missing", control: "support:cup" });
+    } else {
+      reset();
+      cup.click();
+      await sleep(140);
+      const view = page.querySelector('[data-view="qr"]');
+      results.push({ control: "support:cup (opens the code)", calls: callsNow() });
+      if (callsNow().length) {
+        faults.push({ kind: "support-cup-called", control: "support:cup", calls: callsNow() });
+      }
+      if (!view) {
+        faults.push({ kind: "support-cup-no-view", control: "support:cup" });
+      } else {
+        const heading = view.querySelector("h1");
+        if (document.activeElement !== heading) {
+          faults.push({ kind: "support-title-not-focused", control: "support:cup" });
+        }
+        const img = view.querySelector("figure.bankSample[data-qr] div.matrix img");
+        if (!img) {
+          faults.push({ kind: "support-qr-image-missing", control: "support:cup" });
+        } else {
+          const src = img.getAttribute("src") || "";
+          const width = img.getBoundingClientRect().width;
+          const loaded = img.complete && img.naturalWidth > 0;
+          results.push({ control: "support:qrcode", calls: [], src, width: Math.round(width), loaded });
+          if (!src.endsWith("vietqr.svg")) {
+            faults.push({ kind: "support-qr-src", control: "support:cup", src });
+          }
+          if (!loaded) {
+            faults.push({ kind: "support-qr-not-loaded", control: "support:cup", src });
+          }
+          if (width < 196) {
+            faults.push({ kind: "support-qr-too-small", control: "support:cup", width: Math.round(width) });
+          }
+        }
+        const bank = view.querySelector(".supportBank");
+        const line = text(bank?.firstElementChild);
+        if (line !== "MB Bank · 995993979") {
+          faults.push({ kind: "support-qr-bank", control: "support:cup", line });
+        }
+        const copy = view.querySelector("#copy-account");
+        if (!copy) {
+          faults.push({ kind: "support-copy-missing", control: "#copy-account" });
+        } else {
+          reset();
+          window.__calls = [];
+          window.__args = [];
+          copy.click();
+          await sleep(160);
+          const copied = window.__clipboard?.() ?? [];
+          results.push({ control: "#copy-account", calls: callsNow(), copied });
+          if (JSON.stringify(copied) !== JSON.stringify(["995993979"])) {
+            faults.push({ kind: "support-copy-text", control: "#copy-account", copied });
+          }
+          if (!text(copy).includes("Đã sao chép")) {
+            faults.push({ kind: "support-copy-said", control: "#copy-account", text: text(copy) });
+          }
+        }
+        reset();
+        window.__calls = [];
+        const back = prev();
+        back?.click();
+        await sleep(160);
+        const listed = page.querySelector('[data-view="list"]');
+        const row = page.querySelector('[data-kind="cup"]');
+        results.push({ control: "support:back", calls: callsNow() });
+        if (callsNow().length) {
+          faults.push({ kind: "support-back-called", control: "support:back", calls: callsNow() });
+        }
+        if (!listed || inQr()) {
+          faults.push({ kind: "support-back-no-list", control: "support:back" });
+        }
+        if (!row || document.activeElement !== row) {
+          faults.push({ kind: "support-back-focus", control: "support:back", active: document.activeElement?.tagName });
+        }
+      }
+    }
+  }
   // The app popover and the converter's result actions need a state prepared.
   if (!panel) {
+    // A live update that draws the same app list must not take the keyboard
+    // focus off a name, a mode or the remove button.
+    const firstApp = mine("#app-list .app-row")[0];
+    if (firstApp) {
+      const appId = firstApp.dataset.appId;
+      for (const [kind, selector] of [
+        ["name", ".app-name"],
+        ["mode", ".gk-box"],
+        ["remove", ".x"],
+      ]) {
+        const find = () =>
+          mine("#app-list .app-row")
+            .find((row) => row.dataset.appId === appId)
+            ?.querySelector(selector);
+        const el = find();
+        if (!el) continue;
+        el.focus();
+        window.__fire?.("gokeys://view");
+        await sleep(120);
+        const after = find();
+        const active = document.activeElement;
+        results.push({ control: "focus:" + kind, calls: [] });
+        if (!after || active !== after) {
+          faults.push({
+            kind: "focus-lost-live-update",
+            control: "focus:" + kind,
+            what: active?.id || active?.tagName,
+          });
+        }
+      }
+      // A refused mode change returns the box to the stored mode: Menu moves its
+      // own box before the save, so the repaint must restate the stored value
+      // (`verifier #526`).
+      if (window.__failNext) {
+        const box = firstApp.querySelector(".gk-box");
+        if (box) {
+          const was = (box.textContent || "").trim();
+          // Open the listbox the one way a person does, then pick another row.
+          let rows = [];
+          for (let tries = 0; tries < 5 && !rows.length; tries += 1) {
+            box.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+            await sleep(60);
+            rows = [...document.querySelectorAll("#gk-list .gk-opt")];
+          }
+          const other = rows.find((row) => row.getAttribute("aria-selected") !== "true");
+          reset();
+          if (other) {
+            window.__failNext("set_app");
+            other.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+            await sleep(30);
+            other.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, button: 0 }));
+            await sleep(240);
+          }
+          const calls = callsNow();
+          const shown = (firstApp.querySelector(".gk-box")?.textContent || "").trim();
+          results.push({ control: "app:refused-mode", calls, was, shown, opened: rows.length });
+          if (!other) {
+            faults.push({ kind: "refused-mode-not-opened", control: "app:refused-mode", rows: rows.length });
+          }
+          if (!calls.includes("set_app")) {
+            faults.push({ kind: "refused-mode-not-saved", control: "app:refused-mode", calls });
+          }
+          if (shown !== was) {
+            faults.push({ kind: "refused-mode-kept", control: "app:refused-mode", was, shown });
+          }
+        }
+      }
+    }
+    // A refused arrow-key choice keeps the stored language marked (`verifier #526`).
+    const lang = mine('[data-choice="language"][aria-checked="true"]')[0];
+    if (lang && window.__failNext) {
+      const was = lang.dataset.value;
+      // Move to the other language: an arrow that clamps at the end cannot show
+      // whether a refused save is repainted.
+      const key = was === "vietnamese" ? "ArrowRight" : "ArrowLeft";
+      const asked = was === "vietnamese" ? "english" : "vietnamese";
+      reset();
+      lang.focus();
+      window.__failNext("set_config");
+      lang.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      const arrowing = mine('[data-choice="language"][aria-checked="true"]')[0]?.dataset.value;
+      await sleep(240);
+      const marked = mine('[data-choice="language"][aria-checked="true"]')[0];
+      results.push({
+        control: "lang:refused-arrow",
+        calls: callsNow(),
+        asked,
+        arrowing,
+        marked: marked?.dataset.value,
+        was,
+      });
+      if (arrowing !== asked) {
+        faults.push({ kind: "arrow-did-not-move", control: "lang:refused-arrow", arrowing, asked });
+      }
+      if (marked?.dataset.value !== was) {
+        faults.push({ kind: "refused-arrow-marked", control: "lang:refused-arrow", was, marked: marked?.dataset.value });
+      }
+    }
     const app = mine("[data-app]")[0];
     if (app) {
       reset();
@@ -302,7 +1147,7 @@
       document.getElementById("ask").close?.();
     }
     const source = document.getElementById("conv-source");
-    if (source) {
+    if (source && visible(source)) {
       source.value = "tieengs";
       source.dispatchEvent(new Event("input", { bubbles: true }));
       await sleep(300);
@@ -321,7 +1166,7 @@
   // change, and the page saves exactly once.
   {
     const box = document.getElementById("f-encoding") || document.getElementById("pick-method");
-    if (box) {
+    if (box && visible(box)) {
       reset();
       box.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
       await sleep(120);
@@ -501,6 +1346,18 @@
     if (!sent.some((each) => each.home === true)) {
       faults.push({ kind: "home-height-not-named", value: sent.slice(-3) });
     }
+    // A page taller than its window asks for its content, not for the box it is
+    // drawn in: `#pg` is capped at the window (`max-height:100%`), so a height
+    // read from its border box alone is the window's own, and a panel opened
+    // shorter than the page could never grow (`person: 348x450, a scroll bar,
+    // the page cut below Phím tắt`). The short render is the window's own
+    // created height (348x360 in `tauri.conf.json`).
+    const box = document.getElementById("pg");
+    const content = box.scrollHeight;
+    const view = document.documentElement.clientHeight;
+    if (content > view + 2 && (back === undefined || back < content - 2)) {
+      faults.push({ kind: "panel-height-capped", value: { back, content, view } });
+    }
   }
   mark("reset-done");
   // No native control is left: our own listbox and tip are the only ones
@@ -640,7 +1497,7 @@
       ? [...document.querySelectorAll("#pg .rw > span")].filter(
           (span) => !span.textContent.trim() && span.closest(".rw")?.querySelector("[data-app]"),
         )
-      : [...document.querySelectorAll("#apps [data-app]")].filter((button) => !button.textContent.trim());
+      : [...document.querySelectorAll("#app-list [data-app]")].filter((button) => !button.textContent.trim());
     if (nameless.length) {
       faults.push({ kind: "nameless-app-drawn", control: "apps", count: nameless.length });
     }
@@ -858,26 +1715,64 @@
     }
   }
   // Every row that opens a page opens the page it names, and a back button
-  // returns; neither writes anything.
-  for (const k of navKeys) {
-    const el = mine("[data-p]").find((node) => key(node) === k);
-    if (!el) continue;
-    const page = document.getElementById("pg");
-    const before = page.innerHTML;
-    reset();
-    el.click();
-    await sleep(90);
-    const calls = callsNow();
-    results.push({ control: k, calls });
-    if (calls.length) faults.push({ kind: "wrong-calls", control: k, calls, want: [] });
-    if (page.innerHTML === before) faults.push({ kind: "navigation-did-nothing", control: k });
-    if (k !== "nav:home") {
-      const back = mine("[data-p]").find((node) => node.dataset.p === "home");
-      if (back) {
-        back.click();
+  // returns; neither writes anything. The window's sidebar pages are checked
+  // the same way, and each visit returns to the page the render started on, so
+  // the phases after this one still see their own controls.
+  if (!panel) {
+    const start = document.querySelector("button[data-nav][aria-current]")?.dataset.nav;
+    // The sidebar is outside the page these checks are scoped to.
+    for (const el of document.querySelectorAll("button[data-nav]")) {
+      const k = key(el);
+      const where = el.dataset.nav;
+      reset();
+      el.click();
+      await sleep(90);
+      const calls = callsNow();
+      results.push({ control: k, calls });
+      if (calls.length) faults.push({ kind: "wrong-calls", control: k, calls, want: [] });
+      if (where !== start) {
+        const showing = document.querySelector(`[data-view="${where}"]:not([hidden])`);
+        if (!showing) faults.push({ kind: "navigation-did-nothing", control: k });
+        // A live update (a language switch, a stored setting) is not a request
+        // for a page: the one the person chose stays.
+        window.__fire?.("gokeys://view");
         await sleep(90);
+        if (document.querySelector(`[data-view="${where}"]`)?.hidden !== false) {
+          faults.push({ kind: "live-update-left-the-page", control: k });
+        }
+        document.querySelector(`button[data-nav="${start}"]`)?.click();
+        await sleep(60);
       }
     }
+  } else {
+    for (const k of navKeys) {
+      const el = mine("[data-p]").find((node) => key(node) === k);
+      if (!el) continue;
+      const page = document.getElementById("pg");
+      const before = page.innerHTML;
+      reset();
+      el.click();
+      await sleep(90);
+      const calls = callsNow();
+      results.push({ control: k, calls });
+      if (calls.length) faults.push({ kind: "wrong-calls", control: k, calls, want: [] });
+      if (page.innerHTML === before) faults.push({ kind: "navigation-did-nothing", control: k });
+      if (k !== "nav:home") {
+        const back = mine("[data-p]").find((node) => node.dataset.p === "home");
+        if (back) {
+          back.click();
+          await sleep(90);
+        }
+      }
+    }
+  }
+
+  // A save of something that is not a setting is one call, as declared, and
+  // still saves nothing.
+  for (const path of window.__notSettings || []) faults.push({ kind: "saved-a-non-setting", control: path });
+  // ⌃⇧ with the switch sound on: the sound is not a key.
+  if (typeof chordLabel === "function" && chordLabel(0x89fe) !== "⌃⇧") {
+    faults.push({ kind: "sound-shown-as-a-key", control: "chord", label: chordLabel(0x89fe) });
   }
 
   } catch (error) {

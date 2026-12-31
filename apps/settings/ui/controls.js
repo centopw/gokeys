@@ -833,4 +833,17 @@
     },
   };
   window.Tip = { hide: hideTip, show: showTip };
+
+  /* The radio a key moves to in a drawn radio group: arrows step and stop at
+   * the ends, Home and End jump. Null when the key is not the group's. */
+  window.radioTarget = (event, buttons) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    const jump = { Home: 0, End: buttons.length - 1 }[event.key];
+    if (!buttons.length || (step === undefined && jump === undefined)) return null;
+    event.preventDefault();
+    const at = buttons.indexOf(event.target);
+    const from =
+      at >= 0 ? at : buttons.findIndex((button) => button.getAttribute("aria-checked") === "true");
+    return buttons[jump ?? Math.min(buttons.length - 1, Math.max(0, from + step))];
+  };
 })();

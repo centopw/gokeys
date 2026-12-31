@@ -3,9 +3,9 @@
 //! Command surface (installer contract, coordinator #125):
 //!
 //! * no arguments, or `status` — print the status snapshot and exit 0;
-//! * `--check` — one line per grant (Accessibility, Input Monitoring, post
-//!   events) plus the stale-entry state, naming the System Settings pane when a
-//!   grant is missing; exit 0 only when capture and injection can both work;
+//! * `--check` — one line per grant (Accessibility, post events), whether an old
+//!   Input Monitoring entry blocks the letters, and the stale-entry state, naming
+//!   the System Settings pane to open; exit 0 only when capture and injection can both work;
 //!   starts no tap;
 //! * `run [--verbose]` — start the transport and stay in the foreground until
 //!   SIGINT/SIGTERM; `--verbose` prints one line per key (key, engine decision,
@@ -99,6 +99,7 @@ fn main() -> ExitCode {
     match command.as_deref() {
         None | Some("status") => status(),
         Some("--check" | "check") => check(),
+        Some("--letters" | "letters") => letters(),
         Some("run") => run(run_options(&rest)),
         Some("config") => client(Request::GetConfig),
         Some("reload") => client(Request::Reload),
@@ -181,17 +182,24 @@ fn main() -> ExitCode {
 fn claim_daemon_lock(
     replace: bool,
     launchd: bool,
+    successor: bool,
 ) -> Result<Option<gokeys_daemon::server::DaemonLock>, ExitCode> {
     let lock_path = gokeys_daemon::server::lock_path();
     let socket = gokeys_daemon::server::socket_path();
     match gokeys_daemon::server::acquire_lock(&lock_path) {
         Ok(Some(lock)) => Ok(Some(lock)),
         Ok(None) => {
-            match second_start(replace, launchd) {
+            match second_start(replace, launchd, successor) {
                 // The job's own copy waits for the lock and takes over the
                 // moment the running daemon dies: that is the crash recovery,
                 // with "khởi động cùng máy" on or off.
-                SecondStart::Wait => wait_for_lock(&lock_path),
+                SecondStart::Wait => wait_for_lock(&lock_path, None),
+                // The recovery's whole purpose can wait a moment longer than a
+                // key; a copy still waiting after that is a stray, and it must
+                // leave (see `SUCCESSOR_WAIT`).
+                SecondStart::WaitFor => {
+                    wait_for_lock(&lock_path, Some(Instant::now() + SUCCESSOR_WAIT))
+                }
                 // Any other copy steps aside and says so on the line: nobody
                 // asked it a question, and a modal alert on a copy no person
                 // started is the bug `#142` item 1 found.
@@ -221,17 +229,26 @@ fn claim_daemon_lock(
 enum SecondStart {
     /// Wait for the lock: the copy launchd started, which is the successor.
     Wait,
+    /// Wait for the lock for a few seconds only: the recovery's successor,
+    /// which nobody can boot out, so it must leave on its own.
+    WaitFor,
     /// Print the line and leave: a plain second start.
     StepAside,
     /// Stop the running daemon and take its place (`--take-over`).
     Replace,
 }
 
-/// The decision, on its two flags, so `--take-over` cannot be ignored silently.
+/// The decision, on its three flags, so `--take-over` cannot be ignored silently.
+///
+/// A launchd copy always wins the wait: it is the job's own, and its wait has no
+/// end because launchd is what stops it. A recovery successor comes next: it
+/// waits for the daemon it replaced, never for a person's answer.
 #[cfg(unix)]
-fn second_start(replace: bool, launchd: bool) -> SecondStart {
+fn second_start(replace: bool, launchd: bool, successor: bool) -> SecondStart {
     if launchd {
         SecondStart::Wait
+    } else if successor {
+        SecondStart::WaitFor
     } else if replace {
         SecondStart::Replace
     } else {
@@ -277,15 +294,26 @@ const TAKEOVER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 /// How often the launchd successor looks at the daemon lock.
 const SUCCESSOR_POLL: std::time::Duration = std::time::Duration::from_millis(100);
 
-/// Wait for the daemon lock as launchd's successor, and take it when it frees.
+/// How long the recovery's successor waits for the lock before leaving.
+///
+/// The lock is handed over in milliseconds; anything still waiting after this is
+/// a stray. A stray has no job to boot it out (it is deliberately not
+/// `--launchd`), so it would bring typing back after a `Quit` and could steal a
+/// `--take-over`. Leaving is the only safe end for a copy nobody owns.
+const SUCCESSOR_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Wait for the daemon lock as a successor, and take it when it frees.
 ///
 /// Nothing else happens before the lock: no tap, no menu bar, no socket, so a
-/// waiting successor is a second process with no surface and no work. It leaves
-/// when launchd stops the job (`bootout` at `Quit`, at a takeover, or at an
-/// uninstall), which arrives as `SIGTERM`.
+/// waiting successor is a second process with no surface and no work. launchd's
+/// copy (`deadline` none) leaves when launchd stops the job (`bootout` at
+/// `Quit`, at a takeover, or at an uninstall), which arrives as `SIGTERM`. The
+/// recovery's successor has a deadline instead: past it, nobody is going to
+/// stop the old daemon, so it leaves rather than sit outside anyone's job.
 #[cfg(unix)]
 fn wait_for_lock(
     lock_path: &std::path::Path,
+    deadline: Option<Instant>,
 ) -> Result<Option<gokeys_daemon::server::DaemonLock>, ExitCode> {
     println!("gokeysd: waiting for the running daemon to stop");
     loop {
@@ -297,12 +325,19 @@ fn wait_for_lock(
                 println!("gokeysd: took over from the daemon that stopped");
                 return Ok(Some(lock));
             }
-            Ok(None) => std::thread::sleep(SUCCESSOR_POLL),
+            Ok(None) => {}
             Err(error) => {
                 eprintln!("gokeysd: cannot take {}: {error}", lock_path.display());
                 return Err(ExitCode::FAILURE);
             }
         }
+        if let Some(deadline) = deadline {
+            if Instant::now() >= deadline {
+                println!("gokeysd: the running daemon did not stop; leaving it alone");
+                return Ok(None);
+            }
+        }
+        std::thread::sleep(SUCCESSOR_POLL);
     }
 }
 
@@ -368,7 +403,8 @@ fn status() -> ExitCode {
 
 /// `--check`: one line per permission, no tap started.
 ///
-/// Exit 0 only when capture and injection can both work (all three grants):
+/// Exit 0 only when capture and injection can both work (both grants, letters
+/// not blocked):
 /// that is the condition the installer's verifier needs, and the same condition
 /// `run` requires before it starts the tap.
 fn check() -> ExitCode {
@@ -381,9 +417,33 @@ fn check() -> ExitCode {
     }
 }
 
-/// Print Accessibility, Input Monitoring, post-event access and the stale state.
+/// `--letters`: whether Input Monitoring withholds letters from a tap here.
 ///
-/// Returns whether every grant is present (the exit-code rule for `--check`).
+/// One line, no tap, no prompt, no state written. This is the question a running
+/// daemon has to ask *another* process: macOS caches its own answer per process,
+/// so after the person removes the old entry the daemon still hears "blocked"
+/// until it restarts ([`gokeys_daemon::letters`]).
+fn letters() -> ExitCode {
+    #[cfg(target_os = "macos")]
+    {
+        let probe = gokeys_macos::MacPermission::new();
+        if probe.signals().letters_blocked {
+            println!("blocked");
+        } else {
+            println!("not blocked");
+        }
+        ExitCode::SUCCESS
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        println!("unsupported");
+        ExitCode::FAILURE
+    }
+}
+
+/// Print Accessibility, post-event access, blocked letters and the stale state.
+///
+/// Returns whether goKeys can type (the exit-code rule for `--check`).
 fn print_permission_block() -> bool {
     #[cfg(target_os = "macos")]
     {
@@ -394,14 +454,17 @@ fn print_permission_block() -> bool {
             "Privacy & Security > Accessibility",
         );
         print_grant(
-            "input monitoring",
-            report.input_monitoring,
-            "Privacy & Security > Input Monitoring",
-        );
-        print_grant(
             "post events",
             report.post_events,
             "Privacy & Security > Accessibility",
+        );
+        println!(
+            "letters            {}",
+            if report.letters_blocked {
+                "blocked (remove goKeys from Privacy & Security > Input Monitoring)"
+            } else {
+                "not blocked"
+            }
         );
         println!(
             "stale entry        {}",
@@ -416,7 +479,6 @@ fn print_permission_block() -> bool {
     #[cfg(not(target_os = "macos"))]
     {
         println!("accessibility      unsupported on this platform");
-        println!("input monitoring   unsupported on this platform");
         println!("post events        unsupported on this platform");
         println!("stale entry        no");
         false
@@ -425,8 +487,7 @@ fn print_permission_block() -> bool {
 
 /// Name the grants capture is still waiting for, and the panes they live in.
 ///
-/// `run` requires Accessibility (tap + posting) and Input Monitoring (reading
-/// keys typed into other apps); a missing one is the only reason capture does
+/// `run` requires Accessibility (tap + posting); a missing one is the only reason capture does
 /// not start, so the line says which.
 #[cfg(target_os = "macos")]
 fn missing_grants_line() -> Option<String> {
@@ -435,17 +496,17 @@ fn missing_grants_line() -> Option<String> {
     if !report.accessibility {
         missing.push("accessibility (Privacy & Security > Accessibility)");
     }
-    if !report.input_monitoring {
-        missing.push("input monitoring (Privacy & Security > Input Monitoring)");
-    }
     if !report.post_events {
         missing.push("post events (Privacy & Security > Accessibility)");
+    }
+    if report.letters_blocked {
+        missing.push("letters (remove goKeys from Privacy & Security > Input Monitoring)");
     }
     if missing.is_empty() {
         None
     } else {
         Some(format!(
-            "capture needs all three grants; missing: {}",
+            "capture cannot type yet; missing: {}",
             missing.join(", ")
         ))
     }
@@ -477,13 +538,12 @@ fn missing_grants_line() -> Option<String> {
 /// Rule 5's deep link: the alert opens this pane, not the top of System
 /// Settings, because "Privacy & Security" has three pages and the person cannot
 /// tell which one is theirs. It takes the report, so the choice is testable
-/// without the real grants: a missing Input Monitoring must open its own pane,
-/// not Accessibility (`#142` item 6).
+/// without the real grants.
 #[cfg(target_os = "macos")]
 fn missing_pane_in(report: gokeys_macos::PermissionReport) -> Option<gokeys_macos::SettingsPane> {
     if !report.accessibility || !report.post_events {
         Some(gokeys_macos::SettingsPane::Accessibility)
-    } else if !report.input_monitoring {
+    } else if report.letters_blocked {
         Some(gokeys_macos::SettingsPane::InputMonitoring)
     } else {
         None
@@ -500,11 +560,14 @@ fn missing_grants_sentence(report: gokeys_macos::PermissionReport) -> String {
     if !report.accessibility {
         missing.push("quyền Trợ năng (Accessibility)");
     }
-    if !report.input_monitoring {
-        missing.push("quyền Theo dõi bàn phím (Input Monitoring)");
-    }
     if !report.post_events {
         missing.push("quyền Gửi sự kiện (Accessibility)");
+    }
+    // Only when the other two grants are in place: otherwise the sentence would
+    // name the Input Monitoring removal while the button opens Accessibility,
+    // and an update from a build signed with another key can leave both.
+    if report.letters_blocked && report.accessibility && report.post_events {
+        return "Mục goKeys cũ trong Giám sát đầu vào đang chặn phím: xoá mục đó đi.".to_owned();
     }
     if missing.is_empty() {
         "Chưa bắt được phím vì lý do khác.".to_owned()
@@ -597,6 +660,9 @@ struct RunOptions {
     /// launchd started this copy (the plist passes it), so no person is
     /// waiting for it: it never shows an alert.
     launchd: bool,
+    /// The restart after an Input Monitoring change started this copy: wait for
+    /// the lock a few seconds, and leave if it does not free.
+    successor: bool,
 }
 
 /// Parse `run`'s arguments.
@@ -609,12 +675,16 @@ fn run_options(arguments: &[String]) -> RunOptions {
         // LaunchAgent retry never has to answer a modal alert.
         take_over: arguments.iter().any(|argument| argument == "--take-over"),
         launchd: arguments.iter().any(|argument| argument == "--launchd"),
+        successor: arguments.iter().any(|argument| argument == "--successor"),
     }
 }
 
 fn run(options: RunOptions) -> ExitCode {
     let RunOptions {
-        verbose, take_over, ..
+        verbose,
+        take_over,
+        successor,
+        ..
     } = options;
     // Only the plist's own argument marks a launchd copy: `XPC_SERVICE_NAME` is
     // inherited by every child (the settings window, a shell), so trusting it
@@ -626,7 +696,7 @@ fn run(options: RunOptions) -> ExitCode {
     // and the menu bar item all belong to the lock holder. The kernel drops the
     // lock on any exit, including SIGKILL, so a crash never leaves a stale lock.
     #[cfg(unix)]
-    let _daemon_lock = match claim_daemon_lock(take_over, launchd) {
+    let _daemon_lock = match claim_daemon_lock(take_over, launchd, successor) {
         Ok(Some(lock)) => lock,
         Ok(None) => return ExitCode::SUCCESS,
         Err(code) => return code,
@@ -777,6 +847,21 @@ fn run(options: RunOptions) -> ExitCode {
         }
     };
 
+    // A refused Input Monitoring entry can be removed while this process runs,
+    // and macOS keeps answering the refusal for this process: watch the fix from
+    // a fresh process and restart onto it (`letters`). Its own thread, so the
+    // ask never lands on the main thread or the key path.
+    #[cfg(target_os = "macos")]
+    {
+        let watcher = Arc::clone(&daemon);
+        if let Err(error) = std::thread::Builder::new()
+            .name("gokeysd-letters".to_owned())
+            .spawn(move || supervise_letters(watcher))
+        {
+            eprintln!("gokeysd: cannot watch Input Monitoring: {error}");
+        }
+    }
+
     // The status item must live on the main thread. When AppKit can create it,
     // the capture loop moves to a worker; otherwise the loop stays here and the
     // daemon still captures, it is just not visible.
@@ -877,6 +962,222 @@ fn import_legacy(
     // documents were saved. Marking it now meant a failed import (an unwritable
     // settings path) was recorded as done and never retried (`verifier #92` 3).
     import
+}
+
+/// How often the letter watcher looks at this process's cached answer.
+#[cfg(target_os = "macos")]
+const LETTERS_TICK: Duration = Duration::from_millis(500);
+
+/// Watch for a stale Input Monitoring refusal and restart onto a fresh process.
+///
+/// macOS answers `IOHIDCheckAccess` per process: after the person removes the old
+/// goKeys entry while this daemon runs, this process keeps hearing "denied" —
+/// every letter is withheld and the status stays `Partial` — until it ends. This
+/// thread asks a fresh process (`gokeysd --letters`) while the cached answer
+/// still says blocked, and when that answer says the letters flow it restarts
+/// the daemon: through the launchd job first, and with a bounded successor when
+/// no job answers. It is a thread of its own — never the key path, never the
+/// main thread — and asks one process at a time. A restart that cannot be made
+/// ends the watch instead of looping, and a daemon the recovery itself started
+/// never runs the watch at all (see [`started_by_recovery`]).
+#[cfg(target_os = "macos")]
+fn supervise_letters(daemon: Arc<std::sync::Mutex<Daemon<gokeys_macos::MacTransport>>>) {
+    use gokeys_daemon::letters::{FreshCheck, Recovery, Step};
+
+    // One person's fix, one restart: the only way a restart loop could run
+    // across processes is for a daemon the recovery started to restart itself
+    // again, so it does not. The mark covers one start (see `started_by_recovery`),
+    // and a later start, or a person's next fix, gets a fresh watch.
+    if started_by_recovery() {
+        println!(
+            "gokeysd: this start follows the Input Monitoring recovery; it will not restart itself again"
+        );
+        return;
+    }
+
+    // The transport has its own probe; this one is only the cached answer, and
+    // the recovery never changes it.
+    let cached = gokeys_macos::MacPermission::new();
+    let fresh = SelfCheck::new();
+    let mut recovery = Recovery::new();
+    loop {
+        let step = match recovery.tick(cached.signals().letters_blocked, Instant::now()) {
+            Step::Ask => recovery.settle(fresh.letters_blocked()),
+            other => other,
+        };
+        if step == Step::Restart {
+            match restart_for_letters() {
+                Ok(()) => {
+                    // The lock goes first so the successor takes it at once;
+                    // the socket and the menu bar are the new process's.
+                    lock_daemon(&daemon).stop();
+                    println!(
+                        "gokeysd: Input Monitoring no longer blocks letters; restarted with the fresh answer"
+                    );
+                    std::process::exit(0);
+                }
+                Err(error) => {
+                    eprintln!("gokeysd: cannot restart after the Input Monitoring change: {error}");
+                    recovery.gave_up();
+                    return;
+                }
+            }
+        }
+        std::thread::sleep(LETTERS_TICK);
+    }
+}
+
+/// Make this daemon a new process, so the OS answers it afresh.
+///
+/// The job is asked first whichever copy this is: in the installed app even a
+/// hand-run daemon registered the job at startup, and launchd's own copy is the
+/// only successor a `Quit` can boot out. Only when no job answers does a
+/// successor get started, and it is deliberately **not** `--launchd`: that wait
+/// has no end and outlives the job's bootout, so a stray would bring typing back
+/// after a `Quit` or steal a `--take-over` (the same reason the settings window
+/// spawns a plain `run`, `apps/settings/src/app/link.rs`).
+///
+/// Returns only on failure: success means the job's new instance is starting, or
+/// a bounded successor is waiting for the lock this process is about to drop.
+/// Never leaves the keyboard dead — a failed start keeps the old daemon running,
+/// visibly `Partial`, and says why.
+#[cfg(target_os = "macos")]
+fn restart_for_letters() -> Result<(), String> {
+    mark_restarted();
+    if gokeys_daemon::login_item::restart(&gokeys_daemon::login_item::system_runner).is_ok() {
+        return Ok(());
+    }
+    let binary =
+        std::env::current_exe().map_err(|error| format!("cannot find gokeysd: {error}"))?;
+    successor_command(&binary)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| {
+            // No successor will run, so the next start must not think the
+            // recovery restarted it.
+            clear_restarted();
+            format!("cannot start {}: {error}", binary.display())
+        })
+}
+
+/// The recovery successor's command, in one place so its arguments are pinned.
+///
+/// Exactly `run --successor`: not `--launchd` (see [`restart_for_letters`]) and
+/// not `--take-over` (the successor waits for our lock, it does not ask us to
+/// stop).
+#[cfg(target_os = "macos")]
+fn successor_command(binary: &std::path::Path) -> std::process::Command {
+    let mut command = std::process::Command::new(binary);
+    command
+        .arg("run")
+        .arg("--successor")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    command
+}
+
+/// The file that marks the next daemon as one the recovery started.
+#[cfg(target_os = "macos")]
+fn restart_mark_path() -> std::path::PathBuf {
+    config_file::state_dir().join("letters-restart")
+}
+
+/// Record that the next daemon is the one this recovery starts.
+///
+/// A restart loop across processes needs two processes to disagree for ever
+/// (this one's cached answer "blocked", a fresh process's "not blocked"). The
+/// mark bounds that to one restart per person's fix: the daemon that follows a
+/// recovery restart does not restart itself for the refusal it inherited, and
+/// arms once its own answer says the letters flow.
+#[cfg(target_os = "macos")]
+fn mark_restarted() {
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    if let Err(error) = std::fs::write(restart_mark_path(), format!("{seconds}\n")) {
+        eprintln!("gokeysd: cannot mark the restart: {error}");
+    }
+}
+
+/// Forget the mark: the restart it announced will not happen.
+#[cfg(target_os = "macos")]
+fn clear_restarted() {
+    let _ = std::fs::remove_file(restart_mark_path());
+}
+
+/// Whether this start is the daemon a recovery restart made, consuming the mark.
+///
+/// The mark is removed either way, so a stale one cannot silence a later start:
+/// only the start right after the restart is covered, and only within
+/// [`gokeys_daemon::letters::QUIET_AFTER_RESTART`] — a mark left behind by a
+/// crash is no reason to stop watching.
+#[cfg(target_os = "macos")]
+fn started_by_recovery() -> bool {
+    let path = restart_mark_path();
+    let mark = std::fs::read_to_string(&path).ok();
+    if mark.is_some() {
+        clear_restarted();
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    gokeys_daemon::letters::restart_suppresses(mark.as_deref(), now)
+}
+
+/// The fresh process the recovery asks: this same binary, `--letters`.
+#[cfg(target_os = "macos")]
+struct SelfCheck {
+    binary: std::path::PathBuf,
+    timeout: Duration,
+}
+
+#[cfg(target_os = "macos")]
+impl SelfCheck {
+    fn new() -> Self {
+        Self {
+            binary: std::env::current_exe().unwrap_or_default(),
+            timeout: gokeys_daemon::letters::FRESH_TIMEOUT,
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl gokeys_daemon::letters::FreshCheck for SelfCheck {
+    fn letters_blocked(&self) -> Option<bool> {
+        use std::io::Read;
+
+        let mut child = std::process::Command::new(&self.binary)
+            .arg("--letters")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .ok()?;
+        let deadline = Instant::now() + self.timeout;
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) if status.success() => break,
+                // A helper that failed is no answer, never "not blocked".
+                Ok(Some(_)) => return None,
+                Ok(None) => {}
+                Err(_) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return None;
+                }
+            }
+            if Instant::now() >= deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let mut text = String::new();
+        child.stdout.take()?.read_to_string(&mut text).ok()?;
+        gokeys_daemon::letters::parse(&text)
+    }
 }
 
 /// The capture loop: poll, retry while permission is missing, trace, heartbeat.
@@ -1177,12 +1478,14 @@ fn print_usage() {
     println!();
     println!("  status              the running daemon's snapshot (or the local state)");
     println!("  --check             one line per grant, no tap started");
-    println!("  run [--verbose] [--take-over] [--launchd]");
+    println!("  --letters           one line: whether Input Monitoring withholds letters");
+    println!("  run [--verbose] [--take-over] [--launchd] [--successor]");
     println!("                      capture in the foreground until SIGINT/SIGTERM;");
     println!("                      --take-over replaces a daemon that is already running;");
     println!(
-        "                      --launchd is set by the agent plist: wait for the lock, no alerts"
+        "                      --launchd is set by the agent plist: wait for the lock, no alerts;"
     );
+    println!("                      --successor waits a few seconds for the lock, then leaves");
     println!("  config              print the config document");
     println!("  lang vi|en          switch Vietnamese/English");
     println!("  method telex|vni|simple-telex-1|simple-telex-2");
@@ -1273,12 +1576,36 @@ mod tests {
     fn a_second_start_decides_from_its_own_flags_only() {
         // `--take-over` is what turns "step aside" into "replace": ignoring it
         // left a wedged daemon with no way out (`#168` item 4).
-        assert_eq!(second_start(false, false), SecondStart::StepAside);
-        assert_eq!(second_start(true, false), SecondStart::Replace);
-        assert_eq!(second_start(false, true), SecondStart::Wait);
-        // The job's copy waits even when the flag is also given: it is not a
+        assert_eq!(second_start(false, false, false), SecondStart::StepAside);
+        assert_eq!(second_start(true, false, false), SecondStart::Replace);
+        assert_eq!(second_start(false, true, false), SecondStart::Wait);
+        // The job's copy waits even when the flags are also given: it is not a
         // replacement, it is the successor.
-        assert_eq!(second_start(true, true), SecondStart::Wait);
+        assert_eq!(second_start(true, true, true), SecondStart::Wait);
+        // The recovery's successor waits for a few seconds and is never a
+        // replacement: nobody can boot it out, so it must leave on its own.
+        assert_eq!(second_start(false, false, true), SecondStart::WaitFor);
+        assert_eq!(second_start(true, false, true), SecondStart::WaitFor);
+    }
+
+    #[test]
+    fn a_restart_successor_is_bounded_and_not_launchds() {
+        // `--launchd` waits for ever outside launchd's job: a leftover from it
+        // brings typing back after a Quit and can steal a takeover, which is
+        // why the settings window spawns a plain `run` too.
+        let command = successor_command(std::path::Path::new(
+            "/Applications/goKeys.app/Contents/MacOS/gokeysd",
+        ));
+        let arguments: Vec<&str> = command
+            .get_args()
+            .map(|argument| argument.to_str().expect("utf-8 arguments"))
+            .collect();
+        assert_eq!(arguments, ["run", "--successor"]);
+        let options = run_options(&["run".to_owned(), "--successor".to_owned()]);
+        assert!(options.successor);
+        assert!(!options.launchd);
+        assert!(!options.take_over);
+        assert!(SUCCESSOR_WAIT <= Duration::from_secs(10));
     }
 
     #[test]
@@ -1396,20 +1723,11 @@ mod tests {
         let all_granted = gokeys_macos::PermissionReport {
             permission: gokeys_platform::Permission::Granted,
             accessibility: true,
-            input_monitoring: true,
             post_events: true,
+            letters_blocked: false,
             stale: false,
         };
         assert_eq!(missing_pane_in(all_granted), None);
-        let no_input_monitoring = gokeys_macos::PermissionReport {
-            input_monitoring: false,
-            ..all_granted
-        };
-        assert_eq!(
-            missing_pane_in(no_input_monitoring),
-            Some(gokeys_macos::SettingsPane::InputMonitoring),
-            "the Input Monitoring pane, not Accessibility"
-        );
         let no_accessibility = gokeys_macos::PermissionReport {
             accessibility: false,
             ..all_granted
@@ -1418,9 +1736,33 @@ mod tests {
             missing_pane_in(no_accessibility),
             Some(gokeys_macos::SettingsPane::Accessibility)
         );
+        let blocked = gokeys_macos::PermissionReport {
+            letters_blocked: true,
+            ..all_granted
+        };
+        assert!(!blocked.usable());
+        assert_eq!(
+            missing_pane_in(blocked),
+            Some(gokeys_macos::SettingsPane::InputMonitoring)
+        );
+        assert!(missing_grants_sentence(blocked).contains("xoá mục đó"));
         // The sentence names the same grant, so the alert and the button agree.
-        assert!(missing_grants_sentence(no_input_monitoring).contains("Input Monitoring"));
-        assert!(!missing_grants_sentence(no_input_monitoring).contains("Trợ năng"));
+        assert!(missing_grants_sentence(no_accessibility).contains("Trợ năng"));
+        // Both missing at once (an update from a build signed with another key
+        // leaves the old entry and loses Accessibility): the button opens
+        // Accessibility, so the sentence must name that, not the removal.
+        let both = gokeys_macos::PermissionReport {
+            accessibility: false,
+            letters_blocked: true,
+            ..all_granted
+        };
+        assert_eq!(
+            missing_pane_in(both),
+            Some(gokeys_macos::SettingsPane::Accessibility)
+        );
+        let sentence = missing_grants_sentence(both);
+        assert!(sentence.contains("Trợ năng"), "{sentence}");
+        assert!(!sentence.contains("xoá mục đó"), "{sentence}");
     }
 
     #[test]
@@ -1466,14 +1808,14 @@ mod tests {
         // only place the reason can appear.
         let message = startup_failure_message(
             "tap creation refused",
-            Some("capture needs all three grants; missing: input monitoring"),
+            Some("capture cannot type yet; missing: post events"),
             2,
         );
         assert!(
             message.contains("capture did not start: tap creation refused"),
             "{message}"
         );
-        assert!(message.contains("missing: input monitoring"), "{message}");
+        assert!(message.contains("missing: post events"), "{message}");
         assert!(message.contains("thử lại mỗi 2 giây"), "{message}");
         // Nothing missing (no session, a refused tap) must not invent a grant.
         let bare = startup_failure_message("no window server", None, 2);

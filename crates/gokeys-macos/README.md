@@ -66,8 +66,10 @@ its tap.
 ## What it needs from the OS
 
 * **Accessibility** (`kTCCServiceAccessibility`) for the event tap and for
-  posting input events, plus **Input Monitoring**
-  (`kTCCServiceListenEvent`) on macOS 10.15+.
+  posting input events. **Input Monitoring** (`kTCCServiceListenEvent`) is not
+  needed, but a *denied* entry there, such as one left by a build signed with
+  another key, withholds letters even while its switch looks on. The person has
+  to remove goKeys from that list.
 * A session where nothing else holds **Secure Input** for capture and posting.
   When another app does hold it (a password prompt, `security` in Terminal, the
   lock screen), macOS delivers no keys at all: the watchdog tick reports
@@ -182,15 +184,15 @@ capture the diagnostics text from step 6 with the report.
    ```sh
    cd gokeys   # your clone
    cargo build -p gokeys-daemon
-   ./target/debug/gokeysd --check      # 3 grants + stale; exit 0 only when all 3 are granted
+   ./target/debug/gokeysd --check      # grants, blocked letters, stale; exit 0 only when it can type
    ./target/debug/gokeysd run --verbose
    ```
 
 2. **What to click.** Open System Settings → Privacy & Security → **Accessibility**,
    press `+`, and add the binary that `run` is executing (for a cargo build:
-   `target/debug/gokeysd`; for the installed app: `goKeys.app`). Then open
-   **Input Monitoring** and add the same item. You cannot do this from code: TCC
-   needs a human click, and the prompt only appears once.
+   `target/debug/gokeysd`; for the installed app: `goKeys.app`). If it is also
+   listed under **Input Monitoring**, remove it there. You cannot do this from
+   code: TCC needs a human click, and the prompt only appears once.
 
 3. **Code-signing consequence.** A TCC entry is bound to the code signature (and
    its path). An ad-hoc-signed `cargo` binary gets a *new* signature on every

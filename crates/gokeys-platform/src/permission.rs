@@ -3,9 +3,15 @@
 //! `docs/01-liveness.md` §6 rule 5 requires naming which grant is missing, and
 //! §4.7 plus the scoped-accessibility change on macOS 26/27 make "granted" a
 //! richer state than a boolean. The macOS crate collects [`Signals`] from
-//! `AXIsProcessTrusted`, `CGPreflightPostEventAccess`, `IOHIDCheckAccess` and a
+//! `AXIsProcessTrusted`, `CGPreflightPostEventAccess` and a
 //! fingerprint of the running executable; [`decide`] is pure, so the state
 //! machine that decides "stale entry, not granted" is testable on any host.
+//!
+//! Input Monitoring is not asked for: a modifying tap is gated by Accessibility.
+//! But an entry macOS counts as a refusal still withholds every letter from that
+//! tap, while clicks and modifiers keep arriving, so it looks healthy and types
+//! nothing. An entry left by a build with another signing key is such a refusal
+//! even though its switch shows ON.
 //!
 //! Why a fingerprint: TCC stores the event-tap entry against the code
 //! signature. After an update, re-sign or move, the switch in System Settings
@@ -30,9 +36,9 @@ pub struct Signals {
     pub accessibility: bool,
     /// `CGPreflightPostEventAccess()`: may this process post input events.
     pub post_events: bool,
-    /// Input Monitoring (`IOHIDCheckAccess(kIOHIDRequestTypeListenEvent)`)
-    /// where the OS requires it for a listen-only view of the keyboard.
-    pub input_monitoring: bool,
+    /// Input Monitoring holds a refusal for this app
+    /// (`IOHIDCheckAccess(kIOHIDRequestTypeListenEvent)` says denied, not unknown).
+    pub letters_blocked: bool,
     /// The grant recorded the last time every permission was usable.
     pub prior_grant: Option<Grant>,
     /// Fingerprint of the currently running binary.
@@ -44,14 +50,12 @@ pub struct Signals {
 impl Signals {
     /// The number of distinct grants that are present.
     pub fn grants_present(&self) -> usize {
-        usize::from(self.accessibility)
-            + usize::from(self.post_events)
-            + usize::from(self.input_monitoring)
+        usize::from(self.accessibility) + usize::from(self.post_events)
     }
 
     /// True when every grant is present.
     pub fn all_present(&self) -> bool {
-        self.accessibility && self.post_events && self.input_monitoring
+        self.accessibility && self.post_events && !self.letters_blocked
     }
 
     /// True when the recorded grant was made for different code.
@@ -69,29 +73,38 @@ impl Signals {
 /// absence is explained first: a changed fingerprint means the existing entry
 /// belongs to someone else's build (stale), a same-fingerprint grant that
 /// vanished while running was revoked, and anything else is a first run.
+///
+/// With Accessibility in place, a refused posting is `Missing` too (it is the
+/// same entry in the same pane), so `Partial` means exactly one thing: an old
+/// goKeys entry in Input Monitoring is withholding the letters. A state that
+/// means two things cannot give the person one action.
 pub fn decide(signals: &Signals) -> Permission {
     if signals.all_present() {
         return Permission::Granted;
     }
 
-    if signals.accessibility {
-        // The tap may run; only injection or Input Monitoring is incomplete.
-        return Permission::Partial;
+    if !signals.accessibility {
+        if signals.fingerprint_changed() {
+            return Permission::StaleEntry;
+        }
+
+        if signals.was_granted_this_run {
+            return Permission::RevokedWhileRunning;
+        }
+
+        return Permission::Missing;
     }
 
-    if signals.fingerprint_changed() {
-        return Permission::StaleEntry;
+    if !signals.post_events {
+        // The tap may run, but the edit cannot be posted: the Accessibility
+        // entry is there and its posting half is not, and that is the pane the
+        // person has to open — the same `Missing` as an absent grant.
+        return Permission::Missing;
     }
 
-    if signals.was_granted_this_run {
-        return Permission::RevokedWhileRunning;
-    }
-
-    if signals.post_events || signals.input_monitoring {
-        return Permission::Partial;
-    }
-
-    Permission::Missing
+    // Accessibility and posting are both in place, so `all_present` was false
+    // for one reason only.
+    Permission::Partial
 }
 
 #[cfg(test)]
@@ -102,7 +115,7 @@ mod tests {
         Signals {
             accessibility: false,
             post_events: false,
-            input_monitoring: false,
+            letters_blocked: false,
             prior_grant: None,
             current_fingerprint: "abc".to_owned(),
             was_granted_this_run: false,
@@ -114,18 +127,60 @@ mod tests {
         let signals = Signals {
             accessibility: true,
             post_events: true,
-            input_monitoring: true,
             ..signals()
         };
         assert_eq!(decide(&signals), Permission::Granted);
     }
 
     #[test]
-    fn one_grant_missing_is_partial_not_granted() {
+    fn posting_refused_is_missing_not_partial() {
+        // `Partial` gives the person one instruction — remove the old Input
+        // Monitoring entry. Refused posting lives in Accessibility, so it must
+        // not wear that instruction, even when the letters are blocked as well.
+        let no_posting = Signals {
+            accessibility: true,
+            post_events: false,
+            ..signals()
+        };
+        assert_eq!(decide(&no_posting), Permission::Missing);
+        let both = Signals {
+            accessibility: true,
+            post_events: false,
+            letters_blocked: true,
+            ..signals()
+        };
+        assert_eq!(decide(&both), Permission::Missing);
+    }
+
+    #[test]
+    fn partial_is_only_a_blocked_letter_stream() {
+        // The state gives the person exactly one instruction — remove the old
+        // Input Monitoring entry — so no other combination may produce it.
+        for accessibility in [false, true] {
+            for post_events in [false, true] {
+                for letters_blocked in [false, true] {
+                    let signals = Signals {
+                        accessibility,
+                        post_events,
+                        letters_blocked,
+                        ..signals()
+                    };
+                    assert_eq!(
+                        decide(&signals) == Permission::Partial,
+                        accessibility && post_events && letters_blocked,
+                        "accessibility {accessibility}, posting {post_events}, letters blocked {letters_blocked}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_refused_input_monitoring_entry_is_not_granted() {
         let signals = Signals {
             accessibility: true,
             post_events: true,
-            input_monitoring: false,
+            letters_blocked: true,
             ..signals()
         };
         assert_eq!(decide(&signals), Permission::Partial);
@@ -171,11 +226,11 @@ mod tests {
     }
 
     #[test]
-    fn input_monitoring_without_accessibility_is_partial() {
+    fn posting_without_accessibility_still_asks_for_accessibility() {
         let signals = Signals {
-            input_monitoring: true,
+            post_events: true,
             ..signals()
         };
-        assert_eq!(decide(&signals), Permission::Partial);
+        assert_eq!(decide(&signals), Permission::Missing);
     }
 }

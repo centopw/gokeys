@@ -86,6 +86,11 @@ impl SmartTyping {
         }
     }
 
+    /// Read keys the engine's way.
+    pub fn set_method(&mut self, method: gokeys_smart::Method) {
+        self.smart.set_method(method);
+    }
+
     /// Forget the sentence and the word the flip key could still change: the
     /// caret, the language or the app moved.
     pub fn clear(&mut self) {
@@ -117,12 +122,13 @@ impl SmartTyping {
         } else {
             typed.composed.clone()
         };
-        // The engine's count is the field's. When it holds more than the word's
-        // own characters (a bracket the split gave back, punctuation kept in
-        // the word) deleting that many would eat text before the word, so the
-        // word stays as it is.
+        // The word's own characters are what a replacement deletes, counted
+        // back from the caret. The engine's count may be larger — a bracket
+        // the split gave back stands in front of the word, and that one is not
+        // the word's — so a larger count is not a reason to leave the word
+        // alone; only a count too small to hold the word is.
         let back = typed.composed.chars().count();
-        let span_ok = word.on_field == back && back <= LONGEST_WORD;
+        let span_ok = word.on_field >= back && back <= LONGEST_WORD;
         // The crate is the one that knows when a word is unsure: its ties keep
         // the Vietnamese reading, and the only uncertainty left here is the
         // field's, handled above.
@@ -152,6 +158,9 @@ impl SmartTyping {
         let mut word = at_break.decided;
         word.in_history = !replaced;
         if !replaced {
+            // The refused post left the engine's word in the field, and the
+            // field's space is beside that word: the flip must rebuild from the
+            // word itself, not from the reading nobody saw.
             word.shown = word.composed.clone();
         }
         // Two readings that are the same text cannot be flipped; a key that

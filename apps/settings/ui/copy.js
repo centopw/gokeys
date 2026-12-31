@@ -13,19 +13,20 @@
  *     brackets because many Macs here run in English. */
 
 const T = {
-  /* ---- the lead sentence (window) ---------------------------------------- */
-  lead: (parts) =>
-    `Gõ ${parts.language} kiểu ${parts.method}, bảng mã ${parts.encoding}, đặt dấu ${parts.tone}.`,
+  /* ---- the six pages of the window, in the sidebar ----------------------- */
+  pages: {
+    main: "Bộ gõ",
+    tat: "Gõ tắt",
+    app: "Ứng dụng",
+    phim: "Phím tắt",
+    ma: "Chuyển mã",
+    may: "Hệ thống",
+  },
 
   /* ---- choices: label, and the second line our own list shows ------------ */
   language: [
     ["vietnamese", "Tiếng Việt", ""],
     ["english", "Tiếng Anh", "goKeys để nguyên tất cả phím"],
-  ],
-  /* The sentence says "tiếng Việt" in the middle of a clause. */
-  languageInSentence: [
-    ["vietnamese", "tiếng Việt"],
-    ["english", "tiếng Anh"],
   ],
   method: [
     ["telex", "Telex", "aa → â, s → sắc, f → huyền"],
@@ -69,17 +70,22 @@ const T = {
       "Kiểm tra chính tả",
       "Chỉ đặt dấu khi chữ đang gõ có thể là tiếng Việt: blas vẫn là blas, không thành blá",
     ],
-    [
-      "restore_if_wrong_spelling",
-      "Khôi phục từ không phải tiếng Việt",
-      "Gõ windows vẫn ra windows, không thành ưindows · Không áp dụng khi Gõ thông minh bật",
-    ],
     /* daemon-host's switch (#428): at each word break it keeps the Vietnamese
      * reading or the keys as typed. Its words are theirs, not mine. */
     [
       "smart_typing",
       "Gõ thông minh (thử nghiệm)",
       "Giữ nguyên từ tiếng Anh khi gõ tiếng Việt · Đổi lại từ vừa gõ: ⌃⌥Z · Chỉ dùng với bảng mã Unicode",
+    ],
+  ],
+
+  /* The rest of the typing habits live behind the reference's one disclosure. */
+  advancedHeading: "Tuỳ chọn nâng cao",
+  advanced: [
+    [
+      "restore_if_wrong_spelling",
+      "Khôi phục từ không phải tiếng Việt",
+      "Gõ windows vẫn ra windows, không thành ưindows · Không áp dụng khi Gõ thông minh bật",
     ],
     ["free_mark", "Bỏ dấu tự do", "Dấu nằm yên ở chữ vừa đặt. hoafn → hòan; khi tắt: hoàn"],
     ["upper_case_first_char", "Viết hoa chữ đầu câu", "Tự viết hoa sau dấu chấm và khi xuống dòng"],
@@ -130,11 +136,6 @@ const T = {
 
   /* ---- Theo ứng dụng ---------------------------------------------------- */
   h_app: "Theo ứng dụng",
-  where: {
-    vietnamese: "Gõ tiếng Việt trong",
-    english: "Gõ tiếng Anh trong",
-    excluded: "Tắt goKeys trong",
-  },
   appsEmpty: "Chưa có ứng dụng nào được đặt riêng.",
   addApp: ["Thêm ứng dụng", "Chọn cách gõ riêng cho một ứng dụng"],
   appModes: [
@@ -225,14 +226,17 @@ const T = {
     from: "từ",
     to: "sang",
     case: "chữ",
-    removeMarks: ["remove_marks", "Bỏ dấu tiếng Việt", "Tiếng Việt → Tieng Viet"],
+    fromLabel: "Bảng mã gốc",
+    toLabel: "Chuyển sang",
+    caseLabel: "Kiểu chữ",
+    removeMarks: ["convert.remove_marks", "Bỏ dấu tiếng Việt", "Tiếng Việt → Tieng Viet"],
     alert: ["alert_when_done", "Báo khi chuyển xong", ""],
     cases: [
-      ["none", "giữ nguyên chữ hoa, thường"],
-      ["upper", "VIẾT HOA TẤT CẢ"],
-      ["lower", "viết thường tất cả"],
+      ["none", "Giữ nguyên chữ hoa, thường"],
+      ["upper", "Viết hoa tất cả"],
+      ["lower", "Viết thường tất cả"],
       ["first_letter", "Viết hoa đầu câu"],
-      ["each_word", "Viết Hoa Mỗi Từ"],
+      ["each_word", "Viết hoa mỗi từ"],
     ],
     run: "Chuyển ngay",
     sameCharset: "Hãy chọn hai bảng mã khác nhau",
@@ -252,8 +256,6 @@ const T = {
     ["show_icon_on_dock", "Hiện biểu tượng trên Dock", "", "mac"],
     ["gray_icon", "Biểu tượng đơn sắc", "Cùng màu với các biểu tượng khác trên thanh menu", "mac"],
   ],
-  permissionLine: (accessibility, monitoring) =>
-    `Quyền Trợ năng (Accessibility): ${accessibility}. Giám sát đầu vào (Input Monitoring): ${monitoring}.`,
   permissionWord: { granted: "đã cấp", missing: "chưa cấp", unknown: "chưa kiểm tra" },
   technical: {
     summary: "Thông tin kỹ thuật",
@@ -279,23 +281,28 @@ const T = {
 
   /* ---- footer ----------------------------------------------------------- */
   footer: {
-    hint: "Bấm vào chữ màu xanh để thay đổi. Cài đặt được lưu và áp dụng ngay.",
-    status: { healthy: "Đang hoạt động", paused: "Tạm dừng", off: "Chưa chạy" },
+    status: {
+      healthy: "Đang hoạt động",
+      paused: "Tạm dừng",
+      off: "goKeys chưa chạy",
+      noPermission: "Chưa có quyền gõ",
+      oldEntry: "Còn một mục cũ cần xoá",
+    },
     failed: (what) => `${what} không thành công. Hãy thử lại.`,
   },
 
   /* ---- notices: title, detail, buttons ---------------------------------- */
+  permissionFix: "Cấp quyền",
   notice: {
     permission: {
       title: "goKeys chưa được phép gõ",
-      detail:
-        "Trong Cài đặt hệ thống (System Settings), mở Quyền riêng tư & Bảo mật, chọn Trợ năng (Accessibility) rồi bật goKeys. Nếu chưa thấy goKeys, kéo biểu tượng này vào danh sách.",
-      go: "Mở Cài đặt hệ thống",
+      detail: "Bật Trợ năng (Accessibility) cho goKeys trong Cài đặt hệ thống.",
+      go: "Mở hướng dẫn",
       again: "Cấp quyền lại từ đầu",
     },
     partial: {
-      title: "Còn thiếu một quyền",
-      detail: "Bật goKeys trong Giám sát đầu vào (Input Monitoring).",
+      title: "Còn một mục cũ cần xoá",
+      detail: "Chọn goKeys cũ trong Giám sát đầu vào rồi bấm nút –. Không cần thêm lại.",
       go: "Mở Cài đặt hệ thống",
     },
     stale: {
@@ -372,8 +379,9 @@ const T = {
       },
       {
         title: "Quyền truy cập",
-        detail:
-          "goKeys đọc phím để ghép dấu và nhập chữ vào ứng dụng khác. Nội dung chỉ được xử lý trên máy, không lưu lại.",
+        /* Two lines at 760x560: the three moves and the way out below need the
+         * room, and this sentence is the whole of what the permission is for. */
+        detail: "goKeys đọc phím để ghép dấu và gõ vào ứng dụng khác. Nội dung chỉ nằm trên máy.",
       },
       {
         title: "Sẵn sàng gõ",
@@ -402,27 +410,52 @@ const T = {
     },
     access: {
       accessibility: "Trợ năng",
-      monitoring: "Giám sát đầu vào",
-      granted: "Đã bật",
-      missing: "Chưa bật",
-      stale: "Cần cấp lại",
-      revoked: "Vừa bị tắt",
-      unknown: "Chưa kiểm tra",
-      needed: "Cần bật",
-      optional: "Nếu macOS yêu cầu",
-      checked: "Đã kiểm tra",
+      /* The three moves the grant takes, on the page itself, and the status
+       * with them: only the first can be known (the page opened the pane); the
+       * other two wait for the daemon's grant, so nothing here says the person
+       * has done them. `removeOld` is the move for the one state where the
+       * grant that stops typing is an OLD goKeys entry in Giám sát đầu vào: it
+       * is already on, so the person takes it out with "–" and adds nothing. */
+      way: {
+        open: { label: "Mở Cài đặt hệ thống", detail: "Quyền riêng tư & Bảo mật › Trợ năng" },
+        drag: { label: "Kéo goKeys vào danh sách", detail: "Kéo biểu tượng goKeys sang danh sách Trợ năng" },
+        switch: { label: "Bật công tắc của goKeys", detail: "Công tắc bên cạnh goKeys chuyển sang xanh" },
+        removeOld: {
+          label: "Xoá goKeys khỏi Giám sát đầu vào",
+          detail: "Chọn goKeys trong danh sách rồi bấm nút –. Không cần thêm lại.",
+        },
+      },
+      /* The move the person is on says this while System Settings is beside us:
+       * a wait, not an instruction. */
+      waiting: "Đang chờ bạn bật goKeys…",
+      waitingRemove: "Đang chờ bạn xoá mục cũ…",
+      /* The footer carries the action, not the whole name: the move above it
+       * already says "Mở Cài đặt hệ thống", and three buttons have to fit in
+       * one row at 760 wide. */
+      reopen: "Mở lại Cài đặt",
+      openMonitor: "Mở Giám sát đầu vào",
+      start: "Bật goKeys",
+      starting: "Đang bật goKeys…",
+      stillDown: "goKeys vẫn chưa chạy. Mở goKeys trong thư mục Ứng dụng rồi quay lại đây.",
+      missingList: "Chưa thấy goKeys trong danh sách? Bấm nút + rồi chọn goKeys.",
+      downTitle: "goKeys chưa chạy",
+      downDetail: "Bấm Bật goKeys để tiếp tục.",
+      /* The banner cannot take the keyboard, so the same way back to the drag
+       * picture is offered here, where the keyboard does reach. */
+      again: "Chưa thấy goKeys? Kéo lại",
+      noBundleTitle: "Chưa thấy goKeys.app",
+      noBundleDetail: "Bấm nút + trong danh sách Trợ năng rồi chọn goKeys.",
       missingTitle: "Chưa cấp quyền Trợ năng",
-      missingDetail: "Bạn vẫn có thể gõ thử tại đây. Bật goKeys trong Trợ năng để gõ trong ứng dụng khác.",
-      partialTitle: "Thiếu quyền Giám sát đầu vào",
-      partialDetail: "Máy này cần thêm quyền Giám sát đầu vào. Mở mục này và bật goKeys.",
+      partialTitle: "Còn một mục cũ cần xoá",
       staleTitle: "Cần cấp quyền lại",
-      staleDetail: "goKeys vừa được cập nhật nên quyền cũ không còn dùng được.",
+      staleDetail:
+        "goKeys vừa được cập nhật nên mục cũ không còn dùng được. Xoá mục cũ rồi kéo goKeys vào lại.",
       revokedTitle: "Quyền gõ vừa bị tắt",
       revokedDetail: "Cấp lại quyền để tiếp tục gõ tiếng Việt.",
-      open: "Mở Cài đặt hệ thống",
+      open: "Mở Cài đặt",
       help: "Đã bật nhưng vẫn chưa gõ được?",
       helpDetail:
-        "Trong Trợ năng, xoá goKeys khỏi danh sách, thêm lại từ Ứng dụng rồi bật công tắc. Kiểm tra cả Giám sát đầu vào nếu macOS yêu cầu.",
+        "Trong Trợ năng, xoá goKeys khỏi danh sách, thêm lại từ Ứng dụng rồi bật công tắc. Còn một mục goKeys cũ trong Giám sát đầu vào thì chọn nó rồi bấm nút –; không cần thêm lại.",
     },
     ready: {
       menu: "Thanh menu",
@@ -436,8 +469,8 @@ const T = {
     captions: {
       method: (method) => (method === "vni" ? "e + 6 + 1" : "e + e + s"),
       prefs: (chord) => (chord === "chưa đặt" ? "Đặt phím" : chord),
-      access: "Trợ năng",
-      partial: "Giám sát đầu vào",
+      access: "Trợ năng → Bật goKeys",
+      partial: "Giám sát đầu vào → Xoá goKeys",
       ready: "V",
       support: "Cảm ơn bạn!",
     },
@@ -449,8 +482,14 @@ const T = {
     titleKnown: (app) => `Gõ trong ${app}`,
     title: "Chế độ gõ",
     switchLabel: "Phím chuyển",
+    typingIn: "Đang gõ trong",
+    waiting: "Chờ cấp quyền",
+    waitingRemove: "Chờ xoá mục cũ",
     methodHeading: "Kiểu gõ",
     encodingLabel: "Bảng mã",
+    modeLabel: "Cách gõ",
+    languageLabel: "Ngôn ngữ",
+    toneLabel: "Đặt dấu",
     rows: {
       khi: "Chính tả và dấu",
       tat: (count) => (count === 1 ? "1 từ" : `${count} từ`),
@@ -469,7 +508,6 @@ const T = {
     macos: {
       settingsApp: "Cài đặt hệ thống",
       accessibility: "Trợ năng (Accessibility)",
-      inputMonitoring: "Giám sát đầu vào (Input Monitoring)",
       dock: "Dock",
       menuBar: "thanh menu",
     },

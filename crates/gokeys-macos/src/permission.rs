@@ -11,8 +11,10 @@
 //! needs Full Disk Access, which a keyboard app must not require).
 //!
 //! What the OS needs from a human: System Settings → Privacy & Security →
-//! Accessibility (event tap) and Input Monitoring (listen-only keyboards). This
-//! module opens both panes and runs the `tccutil reset` path for stale entries.
+//! Accessibility, which gates the event tap and posting alike. Input Monitoring
+//! is not a grant goKeys needs; an *old* goKeys entry there still withholds every
+//! letter, so this module reports that refusal and opens the pane where the entry
+//! is removed. It runs the `tccutil reset` path for stale entries.
 
 use std::ffi::CString;
 use std::fs;
@@ -252,7 +254,7 @@ impl MacPermission {
     /// Ask the OS for every grant, showing its prompts, then probe again.
     ///
     /// The accessibility prompt is the documented `AXIsProcessTrustedWithOptions`
-    /// route; Input Monitoring is requested through IOHID; posting events is
+    /// route; posting events is
     /// requested through Core Graphics. None of these terminate the process.
     pub fn request(&mut self) -> Permission {
         self.request_os();
@@ -308,7 +310,7 @@ impl MacPermission {
         Signals {
             accessibility: accessibility_trusted(),
             post_events: post_event_access(),
-            input_monitoring: input_monitoring(),
+            letters_blocked: letters_blocked(),
             prior_grant: self.remembered.clone(),
             current_fingerprint: self.fingerprint.clone(),
             was_granted_this_run: self.granted_this_run,
@@ -342,7 +344,6 @@ impl MacPermission {
                 let _ = ffi::AXIsProcessTrustedWithOptions(dictionary);
                 ffi::CFRelease(dictionary);
             }
-            let _ = ffi::IOHIDRequestAccess(ffi::K_IOHID_REQUEST_TYPE_LISTEN_EVENT);
             let _ = ffi::CGRequestPostEventAccess();
         }
     }
@@ -397,14 +398,12 @@ pub fn post_event_access() -> bool {
     unsafe { ffi::CGPreflightPostEventAccess() }
 }
 
-/// Input Monitoring (`kTCCServiceListenEvent`).
-///
-/// Uses `IOHIDCheckAccess`, which reports the listen-event grant directly; a
-/// keyboard tap needs it to read keys the user typed in other applications.
-pub fn input_monitoring() -> bool {
+/// Whether Input Monitoring holds a refusal for this app, which withholds every
+/// letter from the tap. No entry at all is "unknown", and that is fine.
+pub fn letters_blocked() -> bool {
     unsafe {
         ffi::IOHIDCheckAccess(ffi::K_IOHID_REQUEST_TYPE_LISTEN_EVENT)
-            == ffi::K_IOHID_ACCESS_TYPE_GRANTED
+            == ffi::K_IOHID_ACCESS_TYPE_DENIED
     }
 }
 
@@ -616,7 +615,7 @@ mod tests {
         let mut signals = probe.signals();
         signals.accessibility = false;
         signals.post_events = false;
-        signals.input_monitoring = false;
+        signals.letters_blocked = false;
         assert_eq!(
             gokeys_platform::permission::decide(&signals),
             Permission::StaleEntry

@@ -7,7 +7,7 @@
 //! preview can never drift from the config the window shows, and a deleted
 //! keystroke simply disappears from the next replay.
 
-use gokeys_core::{Code, Config, Edit, Engine, Key};
+use gokeys_core::{Code, Config, Edit, Engine, Key, Language};
 use serde::Serialize;
 
 /// What the composer shows after replaying its raw keys.
@@ -23,8 +23,14 @@ pub struct Typed {
 }
 
 /// Replay a raw keystroke string through a fresh engine built from `config`.
+///
+/// Always in Vietnamese: this answers "what will my typing look like", and with
+/// the switch on English it would only copy the keys and look broken.
 pub fn replay(config: &Config, keys: &str) -> Typed {
-    let mut engine = Engine::new(config.clone());
+    let mut engine = Engine::new(Config {
+        language: Language::Vietnamese,
+        ..config.clone()
+    });
     let mut out: Vec<char> = Vec::new();
     let mut typed: Vec<char> = Vec::new();
 
@@ -116,12 +122,12 @@ mod tests {
     }
 
     #[test]
-    fn english_mode_passes_the_keys_through() {
+    fn english_mode_still_shows_the_vietnamese_word() {
         let config = Config {
-            language: gokeys_core::Language::English,
+            language: Language::English,
             ..config()
         };
-        assert_eq!(replay(&config, "tieengs").output, "tieengs");
+        assert_eq!(replay(&config, "tieengs").output, "tiếng");
     }
 
     #[test]

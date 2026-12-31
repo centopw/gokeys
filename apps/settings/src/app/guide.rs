@@ -12,26 +12,37 @@
 //! grant; the drag itself is AppKit and needs a real hand (see [`drag`]).
 //!
 //! `ui-wire` owns `mod.rs`: the commands here are registered there.
+//!
+//! The banner belongs *with* the System Settings window it is talking about,
+//! not at the bottom of the display. Where that window is comes from
+//! `CGWindowListCopyWindowInfo`, which hands another application's window owner
+//! pid, layer and bounds to a process with no grant at all — what Screen
+//! Recording protects is the window *title*, and [`watch`] never reads it. The
+//! banner then follows the window five times a second while it is visible, and
+//! the follower stops the moment it is hidden.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use super::state::Shared;
+use crate::place::{Place, Rect};
 
 /// The banner's window label. Not in `tauri.conf.json`: it is only built when
 /// the person asks for the guide, and a webview loaded behind every launch
 /// would cost a stall nobody asked for.
 pub const LABEL: &str = "guide";
 
-/// The banner's size in points: one row, the 62 pt icon and this border.
-pub const WIDTH: f64 = 520.0;
-pub const HEIGHT: f64 = 96.0;
-
-/// How far the banner keeps from the bottom edge of the display's work area.
-pub const MARGIN: f64 = 24.0;
+/// The page a launch opens when nothing is wrong, and the two the guide uses.
+pub const SETTINGS_PAGE: &str = "index.html";
+pub const GUIDE_PAGE: &str = "setup.html";
+/// The guide's permission step, opened over Settings (`again=1`): its last page
+/// goes back there rather than ending a first run.
+pub const ACCESS_PAGE: &str = "setup.html?screen=access&again=1";
 
 /// The event the window listens for when the banner goes away (`guide_close`
 /// or "Quay lại goKeys"). The payload is null: the window re-reads the daemon's
@@ -63,10 +74,12 @@ impl Step {
 
 /// The step a permission state calls for.
 ///
-/// `Partial` is the daemon saying Accessibility is granted and Input Monitoring
-/// is not — the one state that asks for the second grant. Everything that is
-/// not a grant (missing, a stale entry, a revocation, or no daemon at all)
-/// starts at the Accessibility list, which is the only list goKeys needs first.
+/// `Partial` is the daemon saying Accessibility is granted while an OLD goKeys
+/// entry in Giám sát đầu vào keeps the letters away — the one state that asks
+/// for a removal (`–` on that row), never for a grant: its switch is already
+/// on. Everything that is not that (missing, a stale entry, a revocation, or no
+/// daemon at all) starts at the Accessibility list, which is the only list
+/// goKeys needs first.
 pub fn step(permission: &str) -> Step {
     match permission {
         "granted" => Step::Back,
@@ -85,6 +98,127 @@ pub fn pane(permission: &str) -> &'static str {
     }
 }
 
+/// Whether a permission code names a grant the person has to give.
+///
+/// A whitelist, not "not granted": `unknown` is a window with no daemon to
+/// ask, and offline, granted and anything a future daemon might report must
+/// never send the person to a permission list that would not help.
+pub fn needs_grant(permission: &str) -> bool {
+    matches!(
+        permission,
+        "missing" | "partial" | "stale-entry" | "revoked-while-running"
+    )
+}
+
+/// The page a launched window opens on.
+///
+/// A first run owes the guide and gets it from its first page. A launch after
+/// that — the typical one after an update, whose entry no longer matches the
+/// code signature — lands on the permission step when the daemon has actually
+/// answered that a grant is missing, so the one thing that stops typing is the
+/// first thing on screen. A working grant, and a daemon that did not answer
+/// (`None`, shown as `unknown`), land in Settings as before.
+pub fn start(setup_owed: bool, permission: Option<&str>) -> &'static str {
+    if setup_owed {
+        return GUIDE_PAGE;
+    }
+    match permission {
+        Some(code) if needs_grant(code) => ACCESS_PAGE,
+        _ => SETTINGS_PAGE,
+    }
+}
+
+/// How long a waiting launch gives the daemon to answer.
+///
+/// Not unbounded: a daemon that comes up minutes later must not move a person
+/// who has been working in Settings all that time. Fifteen seconds covers the
+/// daemon starting up, and launchd restarting it after an update.
+pub const WAIT: Duration = Duration::from_secs(15);
+
+/// Whether the window is still where a waiting launch put it: on Settings, or on
+/// a page that has not loaded yet.
+///
+/// `path` is the URL's path, not the page name: Tauri serves the app's root as
+/// `tauri://localhost/`, so Settings is `/` and only a named page is
+/// `/index.html` (verifier #505 measured this in real launches). `about:blank`
+/// is `blank`, and a window built a moment ago has the empty path; the
+/// navigation the answer triggers replaces either.
+pub fn on_settings(path: &str) -> bool {
+    // The app has exactly three Settings spellings: the root Tauri serves, the
+    // named page, and no page at all. Anything else is a page the person chose.
+    matches!(path, "/" | "" | "blank") || path == "/index.html" || path == SETTINGS_PAGE
+}
+
+/// A launch whose window was built before its daemon answered.
+///
+/// A window launch asks the daemon once while it builds (see [`start`]); a cold
+/// start gets no answer then, because the daemon this launch just started is
+/// not listening yet. So the launch keeps waiting — for [`WAIT`] — and the first
+/// answer in that time, the one that arrives through the window event, may still
+/// decide the page, once.
+pub struct Pending {
+    awaiting: bool,
+    /// When the wait began. Only read while `awaiting`.
+    since: Option<Instant>,
+}
+
+impl Pending {
+    /// Waiting: the build asked and nothing answered, and no guide was owed.
+    pub fn waiting() -> Self {
+        Self::waiting_at(Instant::now())
+    }
+
+    /// Waiting since `since`: the deadline is then a pure comparison.
+    pub fn waiting_at(since: Instant) -> Self {
+        Self {
+            awaiting: true,
+            since: Some(since),
+        }
+    }
+
+    /// Settled: a first run, a launch that is not the window's, or an answer
+    /// that came while the window was built.
+    pub const fn settled() -> Self {
+        Self {
+            awaiting: false,
+            since: None,
+        }
+    }
+
+    /// Whether an answer is still owed.
+    pub fn is_waiting(&self) -> bool {
+        self.is_waiting_at(Instant::now())
+    }
+
+    /// Whether an answer is still owed at `now`: none has come, and the wait is
+    /// younger than [`WAIT`].
+    pub fn is_waiting_at(&self, now: Instant) -> bool {
+        self.since
+            .is_some_and(|since| self.awaiting && now.saturating_duration_since(since) < WAIT)
+    }
+
+    /// Take the answer the daemon just gave: true when the window must go to the
+    /// permission step. Any answer settles the launch, so a later `missing`
+    /// never moves a window the person has since been working in, and an answer
+    /// that comes after [`WAIT`] settles it without moving anyone.
+    ///
+    /// `in_place` is whether the window is still where the launch put it: see
+    /// [`on_settings`].
+    pub fn answer(&mut self, in_place: bool, permission: &str) -> bool {
+        self.answer_at(Instant::now(), in_place, permission)
+    }
+
+    /// The same answer, at a stated moment: the deadline is a pure comparison,
+    /// so it can be tested either side of it.
+    pub fn answer_at(&mut self, now: Instant, in_place: bool, permission: &str) -> bool {
+        let waiting = self.is_waiting_at(now);
+        // Whatever it said, the answer settles the launch: one move at most, and
+        // no wait left behind.
+        self.awaiting = false;
+        waiting && in_place && needs_grant(permission)
+    }
+}
+
 /// What the page polls: the daemon's permission code and the grant it implies.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Report {
@@ -98,10 +232,14 @@ pub struct Report {
     pub bundle: String,
     /// Whether `bundle` exists: no bundle means no drag to offer.
     pub installed: bool,
+    /// Whether a System Settings window is on screen beside the banner: false
+    /// when it was never opened, when it is minimised, and when it was closed
+    /// while the grant is still missing. A page can offer to open it again.
+    pub settings_open: bool,
 }
 
 /// The report for a permission code.
-pub fn report(permission: &'static str, bundle: Option<&Path>) -> Report {
+pub fn report(permission: &'static str, bundle: Option<&Path>, settings_open: bool) -> Report {
     Report {
         permission,
         step: step(permission).code(),
@@ -110,6 +248,7 @@ pub fn report(permission: &'static str, bundle: Option<&Path>) -> Report {
             .map(|path| path.display().to_string())
             .unwrap_or_default(),
         installed: bundle.is_some(),
+        settings_open,
     }
 }
 
@@ -137,20 +276,80 @@ pub fn installed_bundle() -> Option<PathBuf> {
     installed.is_dir().then_some(installed)
 }
 
-/// Where the banner sits: centred along the bottom of the display's work area,
-/// [`MARGIN`] above its edge, in physical pixels.
+/// How often the banner re-reads where the Settings window is: five times a
+/// second, fast enough to sit on a window being dragged into place, and the
+/// follower stops the instant the banner is hidden, so nothing polls with no
+/// banner on screen.
+const FOLLOW: Duration = Duration::from_millis(200);
+
+/// The application whose window the banner sits under. Matched by bundle
+/// identifier: the name a person reads is localized.
+const SETTINGS_BUNDLE: &str = "com.apple.systempreferences";
+
+/// How long a System Settings window may be missing before the report stops
+/// saying it is open. One check is 200 ms, and a window that is still opening or
+/// changing pane is a missed read or two; the page shows a "you closed it" card
+/// from the report, and flashing that at the person is worse than a second of
+/// silence.
+pub const STALE: Duration = Duration::from_secs(1);
+
+/// What the banner believes about the System Settings window, over the
+/// follower's checks.
 ///
-/// A fixed spot, not a window-relative one: the window the person is about to
-/// work in belongs to System Settings, and reading it would need exactly the
-/// grant this banner is about.
-pub fn spot(work: crate::place::Rect, scale: f64) -> (i32, i32) {
-    let width = (WIDTH * scale).round() as i32;
-    let height = (HEIGHT * scale).round() as i32;
-    let margin = (MARGIN * scale).round() as i32;
-    let x = work.x + ((work.width as i32 - width) / 2).max(0);
-    let y = work.y + (work.height as i32 - height - margin).max(0);
-    (x, y)
+/// Nothing has been seen when a banner opens; the moment a check finds the
+/// window it is open, and it stays open through a miss shorter than [`STALE`].
+/// A window that comes back resets the absence, so a pane change never reads as
+/// a close.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Settings {
+    seen: bool,
+    absent: Duration,
 }
+
+impl Settings {
+    /// A banner that has not looked yet: nothing has been seen.
+    pub const fn new() -> Self {
+        Self {
+            seen: false,
+            absent: Duration::ZERO,
+        }
+    }
+
+    /// One check: whether the window was there, and how long since the last one.
+    pub fn tick(&mut self, found: bool, since: Duration) {
+        if found {
+            self.seen = true;
+            self.absent = Duration::ZERO;
+        } else if self.seen {
+            self.absent = self.absent.saturating_add(since);
+        }
+    }
+
+    /// Whether the report should say the window is on screen: once it has been
+    /// seen, until it has been missing for [`STALE`] without a break.
+    pub fn open(&self) -> bool {
+        self.seen && self.absent < STALE
+    }
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// The banner is on screen: the follower is wanted.
+static VISIBLE: AtomicBool = AtomicBool::new(false);
+/// One follower at a time.
+static FOLLOWING: AtomicBool = AtomicBool::new(false);
+/// One check at a time: the main thread may be busy for seconds, and a queue of
+/// checks behind it would all run at once, repeating what one would have said.
+static CHECKING: AtomicBool = AtomicBool::new(false);
+/// Whether a System Settings window is beside the banner, smoothed over a miss.
+static SETTINGS: Mutex<Settings> = Mutex::new(Settings::new());
+/// Where the banner was last put, so a check that finds the same place moves
+/// nothing.
+static SPOT: Mutex<Option<Place>> = Mutex::new(None);
 
 /// The banner's window, built once and kept hidden between uses.
 fn window(app: &AppHandle) -> Result<WebviewWindow, String> {
@@ -159,7 +358,7 @@ fn window(app: &AppHandle) -> Result<WebviewWindow, String> {
     }
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("guide.html".into()))
         .title("goKeys")
-        .inner_size(WIDTH, HEIGHT)
+        .inner_size(crate::place::BANNER_WIDTH, crate::place::BANNER_HEIGHT)
         .resizable(false)
         .maximizable(false)
         .minimizable(false)
@@ -181,25 +380,188 @@ fn window(app: &AppHandle) -> Result<WebviewWindow, String> {
     Ok(window)
 }
 
-/// Put the banner on the display under the pointer, where the person is
-/// looking when they press the guide.
-fn place(app: &AppHandle, window: &WebviewWindow) {
-    let Ok(cursor) = app.cursor_position() else {
+/// The place beside the Settings window, when it has one on screen.
+///
+/// Points, not pixels: the window list is in Cocoa screen points, a display's
+/// work area is in physical pixels, and the two are converted once here by the
+/// display's own scale. Nothing is copied: the window list is read, the one
+/// matching window is picked, and it is released.
+fn settings_place(app: &AppHandle) -> Option<Place> {
+    #[cfg(target_os = "macos")]
+    {
+        let window = watch::window(SETTINGS_BUNDLE)?;
+        let work = work_area(app, Some(window))?;
+        Some(crate::place::banner(work, Some(window)))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        None
+    }
+}
+
+/// The place the banner opens at: beside the Settings window when it is there,
+/// else the bottom of the display the person is looking at. Read once, at an
+/// open — a follower that kept re-reading the pointer would drag the banner
+/// around the desk while there is no window to sit under.
+fn open_place(app: &AppHandle) -> Option<(Place, bool)> {
+    if let Some(place) = settings_place(app) {
+        return Some((place, true));
+    }
+    work_area(app, None).map(|work| (crate::place::banner(work, None), false))
+}
+
+/// The work area, in points, of the display holding `window`; with no window,
+/// of the display under the pointer, which is where the person is looking.
+fn work_area(app: &AppHandle, window: Option<Rect>) -> Option<Rect> {
+    let monitors = app.available_monitors().ok()?;
+    let points = |monitor: &tauri::Monitor| {
+        let area = monitor.work_area();
+        let scale = monitor.scale_factor();
+        Rect {
+            x: (area.position.x as f64 / scale).round() as i32,
+            y: (area.position.y as f64 / scale).round() as i32,
+            width: (area.size.width as f64 / scale).round() as u32,
+            height: (area.size.height as f64 / scale).round() as u32,
+        }
+    };
+    if let Some(window) = window {
+        let (x, y) = window.centre();
+        if let Some(area) = monitors.iter().map(points).find(|area| area.holds(x, y)) {
+            return Some(area);
+        }
+    }
+    let cursor = app.cursor_position().ok()?;
+    let monitor = app.monitor_from_point(cursor.x, cursor.y).ok()??;
+    Some(points(&monitor))
+}
+
+/// Forget where the banner was put: the next open always applies its place.
+fn forget_spot() {
+    *spot() = None;
+}
+
+/// Put the banner where the Settings window is now; true when it moved.
+///
+/// With no such window the banner stays where it is: a window that is closed,
+/// minimised or not open yet leaves the last place on screen, not a banner
+/// hopping after the pointer — and the report keeps saying it is open for
+/// [`STALE`], so a pane change does not read as a close.
+fn settle(app: &AppHandle, window: &WebviewWindow) -> bool {
+    let found = settings_place(app);
+    // One check, whatever it found: the belief above smooths a miss.
+    settings().tick(found.is_some(), FOLLOW);
+    let Some(place) = found else {
+        return false;
+    };
+    move_to(window, place)
+}
+
+/// The lock on `SPOT`, ignoring poisoning: a panic elsewhere is no reason to
+/// stop placing the banner.
+fn spot() -> MutexGuard<'static, Option<Place>> {
+    match SPOT.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    }
+}
+
+/// The lock on [`SETTINGS`], ignoring poisoning: one panic is no reason to
+/// report a close that never happened.
+fn settings() -> MutexGuard<'static, Settings> {
+    match SETTINGS.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    }
+}
+
+/// Move the banner to `place`, unless it is already there.
+fn move_to(window: &WebviewWindow, place: Place) -> bool {
+    if *spot() == Some(place) {
+        return false;
+    }
+    // A point position, never a pixel one: Tauri divides a physical position by
+    // the scale of the display the window is *leaving*, which is the wrong
+    // number for a banner moving to another display, while a point position is
+    // the same on every display.
+    match window.set_position(tauri::LogicalPosition::new(place.x as f64, place.y as f64)) {
+        Ok(()) => {
+            // Only a place the window actually took is remembered: a refusal
+            // is retried at the next check instead of being taken as done.
+            *spot() = Some(place);
+            true
+        }
+        Err(error) => {
+            eprintln!("gokeys: cannot place the guide banner: {error}");
+            false
+        }
+    }
+}
+
+/// Whether a follower check goes on: the banner is still wanted, and its window
+/// is still on screen.
+///
+/// The window is half of it because three paths hide the banner — [`hide`],
+/// `commands::guide_close_silently` when the page leaves the guide, and the
+/// window's own close — and only the first clears [`VISIBLE`]. Trusting the flag
+/// alone left a hidden banner reading itself five times a second until quit
+/// (verifier #500).
+fn following(wanted: bool, visible: Option<bool>) -> bool {
+    wanted && visible == Some(true)
+}
+
+/// Follow the Settings window while the banner is up: one thread, one check
+/// every [`FOLLOW`], and a position set only when the place actually changed.
+fn follow(app: &AppHandle, window: &WebviewWindow) {
+    VISIBLE.store(true, Ordering::Release);
+    if FOLLOWING.swap(true, Ordering::AcqRel) {
         return;
-    };
-    let Ok(Some(monitor)) = app.monitor_from_point(cursor.x, cursor.y) else {
-        return;
-    };
-    let area = monitor.work_area();
-    let work = crate::place::Rect {
-        x: area.position.x,
-        y: area.position.y,
-        width: area.size.width,
-        height: area.size.height,
-    };
-    let (x, y) = spot(work, monitor.scale_factor());
-    if let Err(error) = window.set_position(tauri::PhysicalPosition::new(x, y)) {
-        eprintln!("gokeys: cannot place the guide banner: {error}");
+    }
+    let app = app.clone();
+    let banner = window.clone();
+    let thread = app.clone();
+    let spawned = std::thread::Builder::new()
+        .name("guide-follow".into())
+        .spawn(move || {
+            while VISIBLE.load(Ordering::Acquire) {
+                std::thread::sleep(FOLLOW);
+                if !VISIBLE.load(Ordering::Acquire) {
+                    break;
+                }
+                // AppKit and Tauri both want the main thread, so the check is
+                // handed to it. Nothing waits for it here: the next tick skips
+                // while one is still in flight, or fifteen of them would run at
+                // once after a three-second main-thread stall (verifier #498).
+                if CHECKING.swap(true, Ordering::AcqRel) {
+                    continue;
+                }
+                let app = thread.clone();
+                let window = banner.clone();
+                let queued = thread.run_on_main_thread(move || {
+                    // A hidden window stops the check even when nothing cleared
+                    // the flag (`following`), and so does a window that is gone.
+                    if following(VISIBLE.load(Ordering::Acquire), window.is_visible().ok()) {
+                        settle(&app, &window);
+                    } else {
+                        VISIBLE.store(false, Ordering::Release);
+                    }
+                    CHECKING.store(false, Ordering::Release);
+                });
+                if queued.is_err() {
+                    // The app is going away: no check will run to clear it.
+                    CHECKING.store(false, Ordering::Release);
+                }
+            }
+            FOLLOWING.store(false, Ordering::Release);
+            // Reopened between the last check and this store: nothing is
+            // following the banner any more, so start again.
+            if VISIBLE.load(Ordering::Acquire) {
+                follow(&app, &banner);
+            }
+        });
+    if spawned.is_err() {
+        FOLLOWING.store(false, Ordering::Release);
+        eprintln!("gokeys: cannot follow the System Settings window");
     }
 }
 
@@ -219,12 +581,30 @@ pub fn guide_open(app: AppHandle, state: State<'_, Arc<Shared>>) -> Result<Repor
     }
     let window = window(&app)?;
     // Every open: the person may have moved to another display since the window
-    // was built, and the banner must appear where they are looking.
-    place(&app, &window);
+    // was built, the Settings window may be anywhere, and the banner must appear
+    // beside it rather than where it was left.
+    forget_spot();
+    // A new banner has seen nothing yet: a window that was open last time is not
+    // evidence of one now, so the first check decides, and this one is taken
+    // here rather than 200 ms later.
+    *settings() = Settings::new();
+    let opened = open_place(&app);
+    settings().tick(opened.is_some_and(|(_, found)| found), Duration::ZERO);
+    if let Some((place, _)) = opened {
+        move_to(&window, place);
+    }
+    #[cfg(target_os = "macos")]
+    if let Err(error) = mac::stay_in_background(&window) {
+        eprintln!("gokeys: the guide banner will bring goKeys forward: {error}");
+    }
     window
         .show()
         .map_err(|error| format!("cannot show the guide banner: {error}"))?;
-    Ok(report(permission, bundle.as_deref()))
+    // Then keep up with it: the pane opens a moment before System Settings has
+    // its window on screen, and the person may drag or resize it.
+    follow(&app, &window);
+    let open = settings().open();
+    Ok(report(permission, bundle.as_deref(), open))
 }
 
 /// Hide the banner. Nothing else changes: the grant, the daemon and the window
@@ -245,7 +625,14 @@ pub fn guide_back(app: AppHandle) {
 /// so whatever drew the guide button redraws from the daemon's next answer. The
 /// setup page calls `guide_close` when it finishes, and that is not a banner
 /// closing: nobody is woken for a banner that was not on screen.
-fn hide(app: &AppHandle) {
+///
+/// The one place that hides it. `commands::leave_setup` calls this too: hiding
+/// the window behind the follower's back left it reading the window list five
+/// times a second until the app quit (verifier #498).
+pub(crate) fn hide(app: &AppHandle) {
+    // Hidden is what stops the follower: it checks this before every read, so
+    // nothing looks at the window list with no banner on screen.
+    VISIBLE.store(false, Ordering::Release);
     let Some(window) = app.get_webview_window(LABEL) else {
         return;
     };
@@ -266,7 +653,8 @@ fn hide(app: &AppHandle) {
 pub fn guide_state(state: State<'_, Arc<Shared>>) -> Report {
     let permission = state.view().daemon.permission;
     let bundle = installed_bundle();
-    report(permission, bundle.as_deref())
+    let open = settings().open();
+    report(permission, bundle.as_deref(), open)
 }
 
 /// What the page says when the drag could not start. AppKit's own errors name
@@ -309,6 +697,148 @@ pub fn guide_drag(app: AppHandle, x: f64, y: f64, width: f64, height: f64) -> Re
     {
         let _ = (&window, &bundle, x, y, width, height);
         Err("Kéo goKeys vào danh sách chỉ có trên macOS.".to_string())
+    }
+}
+
+/// Which window belongs to System Settings, without asking for a permission.
+///
+/// `CGWindowListCopyWindowInfo` hands any process, granted or not, every
+/// on-screen window's owner pid, layer and bounds. What the Screen Recording
+/// grant protects is the window *title*, a different key (`kCGWindowName`) that
+/// is never read here. Proved from a launchd-submitted process whose
+/// `CGPreflightScreenCaptureAccess()` was 0: all layer-0 bounds came back and
+/// every title key was absent (`shots/mac-io/windows.c`).
+#[cfg(target_os = "macos")]
+mod watch {
+    use std::ffi::{c_char, c_void, CString};
+
+    use objc2_app_kit::NSRunningApplication;
+    use objc2_foundation::NSString;
+
+    use crate::place::Rect;
+
+    /// `kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements`:
+    /// a minimized window, a hidden one and one on another Space are not on
+    /// screen, which is exactly "there is no window beside the banner".
+    const ON_SCREEN: u32 = 1 | 16;
+    /// `kCFStringEncodingUTF8`.
+    const UTF8: u32 = 0x0800_0100;
+    /// `CFNumberType`: a `CFIndex`, which is a 64-bit `isize` here and not an
+    /// `i32` (CFNumber.h line 31). Declared `i32` once: it read correctly and
+    /// was still undefined behaviour (verifier #498).
+    type CFNumberType = isize;
+    /// `kCFNumberSInt64Type`.
+    const SINT64: CFNumberType = 4;
+    /// `kCFNumberDoubleType`.
+    const DOUBLE: CFNumberType = 13;
+
+    type CF = *const c_void;
+
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        static kCGWindowOwnerPID: CF;
+        static kCGWindowLayer: CF;
+        static kCGWindowBounds: CF;
+
+        fn CGWindowListCopyWindowInfo(option: u32, relative: u32) -> CF;
+    }
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        fn CFArrayGetCount(array: CF) -> isize;
+        fn CFArrayGetValueAtIndex(array: CF, index: isize) -> CF;
+        fn CFDictionaryGetValue(dict: CF, key: CF) -> CF;
+        fn CFNumberGetValue(number: CF, kind: CFNumberType, value: *mut c_void) -> bool;
+        fn CFStringCreateWithCString(allocator: CF, text: *const c_char, encoding: u32) -> CF;
+        fn CFRelease(value: CF);
+    }
+
+    /// The window of the application `bundle` the banner sits under, in screen
+    /// points: its largest layer-0 window (see [`crate::place::panel`] — a sheet
+    /// is layer 0 too and is listed before its parent).
+    pub fn window(bundle: &str) -> Option<Rect> {
+        unsafe {
+            let list = CGWindowListCopyWindowInfo(ON_SCREEN, 0);
+            if list.is_null() {
+                return None;
+            }
+            let found = windows(list, bundle);
+            CFRelease(list);
+            found
+        }
+    }
+
+    /// Every on-screen window of that application with its layer, handed to
+    /// [`crate::place::panel`] without an intermediate list.
+    unsafe fn windows(list: CF, bundle: &str) -> Option<Rect> {
+        let count = unsafe { CFArrayGetCount(list) };
+        crate::place::panel((0..count).filter_map(|index| {
+            let info = unsafe { CFArrayGetValueAtIndex(list, index) };
+            if info.is_null() {
+                return None;
+            }
+            let layer = unsafe { number(info, kCGWindowLayer) }?;
+            let pid = i32::try_from(unsafe { number(info, kCGWindowOwnerPID) }?).ok()?;
+            // Another application's windows are neither measured nor kept.
+            if !is_bundle(pid, bundle) {
+                return None;
+            }
+            Some((layer, unsafe { bounds(info) }?))
+        }))
+    }
+
+    /// One integer of a window dictionary.
+    unsafe fn number(info: CF, key: CF) -> Option<i64> {
+        let value = unsafe { CFDictionaryGetValue(info, key) };
+        if value.is_null() {
+            return None;
+        }
+        let mut out: i64 = 0;
+        let read = unsafe { CFNumberGetValue(value, SINT64, (&raw mut out).cast()) };
+        read.then_some(out)
+    }
+
+    /// The window's rectangle, in screen points.
+    unsafe fn bounds(info: CF) -> Option<Rect> {
+        let dict = unsafe { CFDictionaryGetValue(info, kCGWindowBounds) };
+        if dict.is_null() {
+            return None;
+        }
+        let (x, y) = (unsafe { part(dict, "X") }?, unsafe { part(dict, "Y") }?);
+        let (width, height) = (unsafe { part(dict, "Width") }?, unsafe {
+            part(dict, "Height")
+        }?);
+        (width > 0.0 && height > 0.0).then(|| Rect {
+            x: x.round() as i32,
+            y: y.round() as i32,
+            width: width.round() as u32,
+            height: height.round() as u32,
+        })
+    }
+
+    /// One value of the bounds dictionary, by its key.
+    unsafe fn part(dict: CF, key: &str) -> Option<f64> {
+        let name = CString::new(key).ok()?;
+        let cf = unsafe { CFStringCreateWithCString(std::ptr::null(), name.as_ptr(), UTF8) };
+        if cf.is_null() {
+            return None;
+        }
+        let value = unsafe { CFDictionaryGetValue(dict, cf) };
+        unsafe { CFRelease(cf) };
+        if value.is_null() {
+            return None;
+        }
+        let mut out: f64 = 0.0;
+        let read = unsafe { CFNumberGetValue(value, DOUBLE, (&raw mut out).cast()) };
+        read.then_some(out)
+    }
+
+    /// Whether `pid` runs `bundle`. The name a person sees is localized, the
+    /// identifier is not, so every match is by identifier.
+    fn is_bundle(pid: i32, bundle: &str) -> bool {
+        NSRunningApplication::runningApplicationWithProcessIdentifier(pid)
+            .and_then(|app| app.bundleIdentifier())
+            .is_some_and(|id| id.isEqualToString(&NSString::from_str(bundle)))
     }
 }
 
@@ -521,6 +1051,34 @@ mod mac {
         Ok(event)
     }
 
+    /// Whether a window can be told not to activate its app (a private setter,
+    /// so asked for rather than assumed).
+    pub fn can_stay_in_background() -> bool {
+        unsafe {
+            send!(
+                class(c"NSWindow"),
+                c"instancesRespondToSelector:",
+                sel(c"_setPreventsActivation:") => Sel;
+                bool
+            )
+        }
+    }
+
+    /// Pressing the banner must not make goKeys the active app: the banner cannot
+    /// become key, so AppKit would raise the main window instead, on top of the
+    /// very list the person is dragging into. This is what a non-activating
+    /// `NSPanel` is to the window server; the banner is a plain Tauri window.
+    pub fn stay_in_background(window: &WebviewWindow) -> Result<(), String> {
+        let native = window
+            .ns_window()
+            .map_err(|error| format!("no window: {error}"))?;
+        if !can_stay_in_background() {
+            return Err("this macOS has no _setPreventsActivation:".into());
+        }
+        unsafe { send!(native, c"_setPreventsActivation:", true => bool; ()) };
+        Ok(())
+    }
+
     /// Begin dragging `bundle` out of `window`, with its rectangle already in
     /// AppKit's bottom-left coordinates.
     pub fn drag(
@@ -639,14 +1197,15 @@ mod tests {
     fn granted_permission_offers_the_way_back() {
         assert_eq!(step("granted"), Step::Back);
         assert_eq!(pane("granted"), "");
-        assert_eq!(report("granted", None).step, "back");
+        assert_eq!(report("granted", None, false).step, "back");
     }
 
     #[test]
-    fn partial_asks_for_input_monitoring_and_nothing_else_does() {
-        // The daemon says "partial" only when Accessibility is granted and
-        // Input Monitoring is not (`gokeys_macos::PermissionReport`), which is
-        // the one state that asks for the second pane.
+    fn partial_asks_for_the_old_entry_and_nothing_else_does() {
+        // The daemon says "partial" when Accessibility is granted and an OLD
+        // goKeys entry in Giám sát đầu vào still keeps the letters away
+        // (`gokeys_macos::PermissionReport`): the one state whose move is to
+        // remove that entry, so it is the one state that opens that pane.
         assert_eq!(step("partial"), Step::Monitor);
         assert_eq!(pane("partial"), "input-monitoring");
         for code in [
@@ -679,27 +1238,38 @@ mod tests {
         );
     }
 
+    /// What a launch opens, one case per way the daemon can answer. The banner's
+    /// geometry is `place`'s own tests; this is the decision that puts a person
+    /// in front of the missing grant.
     #[test]
-    fn the_banner_sits_centred_above_the_bottom_edge() {
-        // A 2× display's work area is its points doubled: 1512×944 pt is
-        // 3024×1888 px.
-        let work = crate::place::Rect {
-            x: 0,
-            y: 0,
-            width: 3024,
-            height: 1888,
-        };
-        // The window is 520×96 points, so 1040×192 pixels, and 24 points of
-        // margin is 48 pixels.
-        assert_eq!(spot(work, 2.0), (992, 1648));
-        // A display narrower than the banner never puts it off the left edge.
-        let narrow = crate::place::Rect {
-            x: 100,
-            y: -50,
-            width: 300,
-            height: 40,
-        };
-        assert_eq!(spot(narrow, 1.0), (100, -50));
+    fn a_launch_opens_the_permission_step_only_for_a_missing_grant() {
+        // The first run owes the guide: it starts at the guide's own first page
+        // whatever the daemon says.
+        assert_eq!(start(true, Some("granted")), GUIDE_PAGE);
+        assert_eq!(start(true, Some("missing")), GUIDE_PAGE);
+
+        // After that, a state that names a grant the person must give lands on
+        // the permission step, over Settings.
+        for code in ["missing", "partial", "stale-entry", "revoked-while-running"] {
+            assert_eq!(start(false, Some(code)), ACCESS_PAGE, "{code}");
+            assert!(needs_grant(code), "{code}");
+        }
+
+        // A working grant, a daemon that did not answer, and anything this
+        // build does not know are Settings, exactly as before.
+        for code in ["granted", "unknown", "offline", ""] {
+            assert_eq!(start(false, Some(code)), SETTINGS_PAGE, "{code}");
+            assert!(!needs_grant(code), "{code}");
+        }
+        assert_eq!(start(false, None), SETTINGS_PAGE);
+    }
+
+    /// Without it a press on the banner raises the main window over System
+    /// Settings, in the middle of the drag.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_banner_can_be_kept_from_activating_the_app() {
+        assert!(mac::can_stay_in_background());
     }
 
     /// macOS only. The drag's message sends are declared by hand, so the one
@@ -722,14 +1292,154 @@ mod tests {
         assert_eq!(built.mask, 1);
     }
 
+    /// The page shows a card when the report says the window is gone, and a
+    /// window that is opening or changing pane is a missed read or two: the
+    /// report only says closed after a whole second of continuous absence.
+    #[test]
+    fn a_settings_window_is_closed_only_after_a_second_of_absence() {
+        // Nothing seen: not open, however long it is missing.
+        let mut settings = Settings::new();
+        settings.tick(false, FOLLOW);
+        settings.tick(false, Duration::from_secs(5));
+        assert!(!settings.open());
+
+        // Seen: open at once, and one missed read is not a close.
+        settings.tick(true, FOLLOW);
+        assert!(settings.open());
+        settings.tick(false, FOLLOW);
+        assert!(settings.open());
+
+        // Still not after three more misses (800 ms of absence)...
+        for _ in 0..3 {
+            settings.tick(false, FOLLOW);
+        }
+        assert!(settings.open());
+
+        // ...and a whole second of continuous absence is.
+        settings.tick(false, FOLLOW);
+        assert!(!settings.open());
+
+        // A window that comes back is open again, and a miss straight after it
+        // starts the count over rather than closing at once.
+        settings.tick(true, FOLLOW);
+        assert!(settings.open());
+        settings.tick(false, FOLLOW);
+        assert!(settings.open());
+
+        // A new banner has seen nothing: the last banner's window is not
+        // evidence of one now.
+        let fresh = Settings::new();
+        assert!(!fresh.open());
+        assert_ne!(fresh, settings);
+    }
+
+    /// What counts as the launch's own page, from the URL the webview reports.
+    /// Tauri serves `WebviewUrl::App("index.html")` as `tauri://localhost/`, so
+    /// the path is `/`: without that, the divert never fired in a real launch
+    /// (verifier #505, 16 scenarios, 0 diverted).
+    #[test]
+    fn the_launch_page_is_settings_however_its_url_is_spelled() {
+        // Still where the launch put it.
+        assert!(on_settings("/"), "tauri://localhost/");
+        assert!(on_settings("/index.html"), "a named page");
+        assert!(on_settings("blank"), "about:blank");
+        assert!(on_settings(""), "a window with no URL yet");
+        // Somewhere the person went.
+        assert!(!on_settings("/setup.html"));
+        assert!(!on_settings("/panel.html"));
+        assert!(!on_settings("/settings/index.html"));
+    }
+
+    /// The wait has a deadline: a daemon that first answers after it settles the
+    /// launch without moving a person who has been working in Settings.
+    #[test]
+    fn a_wait_that_ran_out_settles_without_moving_anyone() {
+        let start = Instant::now();
+        let just = WAIT - Duration::from_millis(1);
+        assert!(Pending::waiting_at(start).is_waiting_at(start + just));
+        assert!(Pending::waiting_at(start).answer_at(start + just, true, "missing"));
+        // At the deadline, and after it.
+        assert!(!Pending::waiting_at(start).is_waiting_at(start + WAIT));
+        assert!(!Pending::waiting_at(start).answer_at(start + WAIT, true, "missing"));
+        assert!(!Pending::waiting_at(start).answer_at(
+            start + WAIT + Duration::from_millis(1),
+            true,
+            "missing"
+        ));
+        // A settled launch is not waiting at any moment.
+        assert!(!Pending::settled().is_waiting_at(start));
+        assert!(!Pending::settled().answer_at(start, true, "missing"));
+    }
+
+    /// A cold start: the window was built before the daemon answered, so its one
+    /// answer still decides, and settles the launch whatever it says.
+    #[test]
+    fn a_cold_start_takes_the_first_answer_once() {
+        // Nothing answered at build time, so the window opened Settings; the
+        // daemon comes up and says "missing": one move, to the permission step.
+        let mut launch = Pending::waiting();
+        assert!(launch.is_waiting());
+        assert!(launch.answer(true, "missing"));
+        // That answer settled the launch, whatever it said: a second "missing"
+        // while the person types in Settings moves nothing.
+        assert!(!launch.is_waiting());
+        assert!(!launch.answer(true, "missing"));
+        assert!(!launch.answer(true, "stale-entry"));
+
+        // A daemon that answers "granted" first moves nothing, and settles the
+        // same: a grant that goes missing later in the session is the window's
+        // own notice to show, not a page taken over.
+        let mut launch = Pending::waiting();
+        assert!(!launch.answer(true, "granted"));
+        assert!(!launch.answer(true, "missing"));
+
+        // A settled launch never moves: a first run, a launch that is not the
+        // window's, or an answer that came while the window was built.
+        assert!(!Pending::settled().is_waiting());
+        assert!(!Pending::settled().answer(true, "missing"));
+
+        // Only while the window is still where the launch put it: someone who
+        // opened the guide or the panel first stays there.
+        assert!(!Pending::waiting().answer(false, "missing"));
+
+        // The same four answers the launch's own page opens for.
+        for code in ["missing", "partial", "stale-entry", "revoked-while-running"] {
+            assert!(Pending::waiting().answer(true, code), "{code}");
+        }
+        for code in ["granted", "unknown", "offline", ""] {
+            assert!(!Pending::waiting().answer(true, code), "{code}");
+        }
+    }
+
     #[test]
     fn a_report_carries_the_bundle_only_when_there_is_one() {
         let bundle = Path::new("/Applications/goKeys.app");
-        let installed = report("missing", Some(bundle));
+        let installed = report("missing", Some(bundle), true);
         assert!(installed.installed);
         assert_eq!(installed.bundle, "/Applications/goKeys.app");
-        let missing = report("missing", None);
+        assert!(installed.settings_open);
+        let missing = report("missing", None, false);
         assert!(!missing.installed);
         assert_eq!(missing.bundle, "");
+        // A closed System Settings window is part of the report, so the page can
+        // offer to open it again.
+        assert!(!missing.settings_open);
+        assert!(report("granted", None, true).settings_open);
+    }
+
+    /// The follower stops on the window, not on the flag: `leave_setup` hides
+    /// the banner through `guide_close_silently`, which never clears `VISIBLE`,
+    /// and a banner that kept checking after that read the window list five
+    /// times a second until quit (verifier #500).
+    #[test]
+    fn a_hidden_or_closed_banner_stops_the_follower() {
+        assert!(following(true, Some(true)));
+        // Hidden by a path that did not clear the flag.
+        assert!(!following(true, Some(false)));
+        // Gone: the window is destroyed, or the question cannot be answered.
+        assert!(!following(true, None));
+        // Told to stop, whatever the window says.
+        assert!(!following(false, Some(true)));
+        assert!(!following(false, None));
     }
 }

@@ -557,7 +557,10 @@ pub fn finish_setup(state: State<'_, Arc<Shared>>) {
 #[tauri::command]
 pub fn leave_setup(app: tauri::AppHandle, state: State<'_, Arc<Shared>>) -> Result<(), String> {
     state.finish_setup();
-    guide_close_silently(&app);
+    // The one hide, so the follower stops here too: this path used to hide the
+    // window behind the follower's back, which then read the window list until
+    // the app quit (verifier #498).
+    super::guide::hide(&app);
     // Loading Settings again is a fresh document, so the page itself keeps the
     // scroll position and the drafts it had (`ui/app.js`, sessionStorage) and
     // puts them back on its first paint.
@@ -599,16 +602,6 @@ fn navigate(app: &tauri::AppHandle, page: &str) -> Result<(), String> {
         .join(page)
         .map_err(|error| error.to_string())?;
     window.navigate(url).map_err(|error| error.to_string())
-}
-
-/// Hide the permission banner without taking the window's turn: a guide that
-/// was opened from Settings has no banner, and that is not a failure.
-fn guide_close_silently(app: &tauri::AppHandle) {
-    if let Some(window) = app.get_webview_window(super::guide::LABEL) {
-        if let Err(error) = window.hide() {
-            eprintln!("gokeys: cannot hide the guide banner: {error}");
-        }
-    }
 }
 
 /// Open one of this product's own pages in the browser: the source, its issue

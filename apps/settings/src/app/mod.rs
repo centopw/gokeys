@@ -21,12 +21,25 @@ mod picker;
 mod single;
 mod state;
 
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 
-use tauri::Manager;
+use tauri::{Listener, Manager};
 
 use crate::config_store;
 use state::Shared;
+
+/// Whether the process was started to show its window, for the one build of it
+/// a launch gets: `--background` (the listener behind a menu-bar click) never
+/// is, so a hidden launch can never take the person to the guide. Consumed by
+/// [`build_window`], so the permission step is decided once per launch.
+static LAUNCHED_WITH_WINDOW: AtomicBool = AtomicBool::new(false);
+
+/// The launch, while its window waits for the daemon's first answer: a cold
+/// start builds the window before the daemon it starts is listening, so the page
+/// was chosen without an answer and one answer may still decide it
+/// ([`guide::Pending`]).
+static PENDING: Mutex<guide::Pending> = Mutex::new(guide::Pending::settled());
 
 /// The event the window listens on; the payload is a [`crate::view::UiView`].
 pub const VIEW_EVENT: &str = "gokeys://view";
@@ -70,6 +83,10 @@ fn run_window(
     // A window launch starts the engine if nothing is; a background launch was
     // itself started by the engine, so starting another copy is noise.
     let starts_engine = matches!(launch, crate::Launch::Page(_));
+    // The window this launch opens is the only one a missing grant may take
+    // over (see `LAUNCHED_WITH_WINDOW`); a launch that opens none — the
+    // listener started at login or by a menu-bar click — leaves the flag alone.
+    LAUNCHED_WITH_WINDOW.store(starts_engine, Ordering::Release);
     let path = config_store::path();
     let loaded = config_store::load(&path);
 
@@ -108,7 +125,12 @@ fn run_window(
             // process only exists to show the window it opens.
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-            if let crate::Launch::Page(_) = launch {
+            // Before the window is built: a cold start's daemon answers moments
+            // after the window opens, through this very event, and that answer
+            // is the one the launch may still act on (`settle_launch`).
+            let handle = app.handle().clone();
+            app.listen(VIEW_EVENT, move |event| settle_launch(&handle, &event));
+            if starts_engine {
                 show(app.handle());
             }
             Ok(())
@@ -253,14 +275,42 @@ pub fn show(app: &tauri::AppHandle) {
 fn build_window(app: &tauri::AppHandle) -> tauri::Result<tauri::WebviewWindow> {
     use tauri::{WebviewUrl, WebviewWindowBuilder};
 
-    // A first run opens the guide; everyone else lands in Settings, where a
-    // missing grant has its own notice and the guide one click away
-    // (`Shared::setup_needed`).
-    let start = if app.state::<Arc<Shared>>().setup_needed() {
-        "setup.html"
+    let shared = app.state::<Arc<Shared>>();
+    // The permission is asked for exactly when this is the launch's own window:
+    // a later open (a menu click, a reopen) must show what it asked for, and the
+    // flag is gone after the first build.
+    let launch_window = LAUNCHED_WITH_WINDOW.swap(false, Ordering::AcqRel);
+    // Armed before anything is read. `link.rs` publishes a view only when it
+    // changed, so an answer that lands between the reads below and an arming
+    // after them would reach a settled launch and never come again. Armed first,
+    // it finds this launch waiting — or, while the window is still being built,
+    // nothing at all, and the one re-check after `build` below catches that.
+    *pending() = if launch_window {
+        guide::Pending::waiting()
     } else {
-        "index.html"
+        guide::Pending::settled()
     };
+    let permission = if launch_window {
+        // A cold start's daemon may answer between the socket request and this
+        // build — and right after an update launchd is restarting it, so the
+        // first answers may be connection errors for a few seconds. The answer
+        // `link.rs` stored decides the page here rather than being waited for.
+        launch_permission().or_else(|| {
+            let daemon = shared.view().daemon;
+            daemon.connected.then_some(daemon.permission)
+        })
+    } else {
+        None
+    };
+    let owed = shared.setup_needed();
+    let start = guide::start(owed, permission);
+    // The read decided, no guide is owed, or this is not the launch's own
+    // window: settled now, and nothing later moves it. Only a launch that got no
+    // answer from either path keeps waiting, on Settings.
+    let waiting = launch_window && permission.is_none() && !owed;
+    if !waiting {
+        *pending() = guide::Pending::settled();
+    }
     let builder = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App(start.into()))
         .title("")
         .inner_size(crate::place::WIDTH, crate::place::HEIGHT)
@@ -273,7 +323,124 @@ fn build_window(app: &tauri::AppHandle) -> tauri::Result<tauri::WebviewWindow> {
         .hidden_title(true);
     let window = builder.build()?;
     panel::configure_settings_window(&window);
+    // The answer can land while the webview is being built: an event that
+    // arrives before this window exists is not an answer anyone can act on
+    // (`settle` returns), and `link.rs` emits only on a change, so it would
+    // never come again. With the window in hand, the stored answer is tried
+    // once here, subject to the same wait and the same at-most-once flag.
+    if pending().is_waiting() {
+        let daemon = shared.view().daemon;
+        settle(app, daemon.connected, daemon.permission);
+    }
     Ok(window)
+}
+
+/// The one lock on [`PENDING`], poisoned or not: a panic elsewhere must not stop
+/// a launch from settling.
+fn pending() -> MutexGuard<'static, guide::Pending> {
+    match PENDING.lock() {
+        Ok(pending) => pending,
+        Err(poisoned) => poisoned.into_inner(),
+    }
+}
+
+/// The daemon's half of the view event `link.rs` publishes: everything the
+/// launch's first-answer check reads.
+#[derive(serde::Deserialize)]
+struct Answer {
+    daemon: AnswerDaemon,
+}
+
+/// The [`crate::view::DaemonView`] fields the check reads.
+#[derive(serde::Deserialize)]
+struct AnswerDaemon {
+    connected: bool,
+    permission: String,
+}
+
+/// Read an answer out of a view event's payload.
+fn answer_of(payload: &str) -> Option<Answer> {
+    match serde_json::from_str(payload) {
+        Ok(answer) => Some(answer),
+        Err(error) => {
+            eprintln!("gokeys: cannot read the view event: {error}");
+            None
+        }
+    }
+}
+
+/// Act on the first answer the daemon gives a launch that was waiting for one.
+///
+/// The answer arrives as the window event `link.rs` publishes after a poll, so
+/// its payload is read rather than asked for again. A window told that the
+/// daemon is not there yet has not been answered and keeps waiting; the first
+/// answer that is an answer settles the launch — and, when the grant it names is
+/// missing and the window is still where the launch put it, opens the permission
+/// step over it, once.
+fn settle_launch(app: &tauri::AppHandle, event: &tauri::Event) {
+    if !pending().is_waiting() {
+        return;
+    }
+    let Some(answer) = answer_of(event.payload()) else {
+        return;
+    };
+    settle(app, answer.daemon.connected, &answer.daemon.permission);
+}
+
+/// Act on one answer from the daemon, when the launch was waiting for it.
+///
+/// Nothing answered yet — the daemon is not there, as it is for the few seconds
+/// launchd spends restarting it after an update — is not an answer and keeps the
+/// wait. The answer that does come settles the launch, and, when the grant it
+/// names is missing while the window is still where the launch put it, opens the
+/// permission step over it, once.
+fn settle(app: &tauri::AppHandle, connected: bool, permission: &str) {
+    if !connected {
+        return;
+    }
+    let Some(window) = app.get_webview_window("settings") else {
+        return;
+    };
+    let Ok(url) = window.url() else {
+        return;
+    };
+    // The one decision, with the lock taken and released here: the navigation
+    // below must not run under it.
+    let go = pending().answer(guide::on_settings(url.path()), permission);
+    if !go {
+        return;
+    }
+    // The page Settings offers, with `again=1`, so its last page comes back to
+    // the window behind it rather than ending a first run that already ended.
+    match url.join(guide::ACCESS_PAGE) {
+        Ok(page) => {
+            if let Err(error) = window.navigate(page) {
+                eprintln!("gokeys: cannot open the permission step: {error}");
+            }
+        }
+        Err(error) => eprintln!("gokeys: cannot address the permission step: {error}"),
+    }
+}
+
+/// What the daemon answers about the permission right now, if anything does.
+///
+/// One status request, once per launch: the daemon is already running in the
+/// case this is for (a grant that went stale with an update, while the engine
+/// itself keeps running). A cold start, where this launch is what starts the
+/// daemon, answers nothing here; the window opens Settings and the launch waits
+/// for the daemon's first real answer (`settle_launch`).
+fn launch_permission() -> Option<&'static str> {
+    use gokeys_daemon::ipc::{Request, Response};
+
+    match link::request(&link::socket_path(), &Request::Status) {
+        Ok(Response::Status(status)) => Some(status.permission.code()),
+        Ok(other) => {
+            eprintln!("gokeys: the daemon answered a status request with {other:?}");
+            None
+        }
+        // Nobody listening: `unknown`, never a guess about a grant.
+        Err(_) => None,
+    }
 }
 
 /// Put the window on the display under the mouse pointer.
@@ -354,3 +521,30 @@ pub(crate) fn activate() {
 
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn activate() {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A cold start's one chance reads two fields out of the view event. A
+    /// rename on either side would leave the window on Settings and never show
+    /// the missing grant, so the names are pinned to a real render rather than a
+    /// hand-written payload.
+    #[test]
+    fn the_view_event_carries_the_daemon_answer_it_is_read_for() {
+        let view = crate::view::UiView::new(
+            gokeys_core::Config::default(),
+            crate::view::DaemonView::offline(),
+            String::new(),
+            None,
+            String::new(),
+            1,
+        );
+        let json = serde_json::to_string(&view).expect("a render serializes");
+        let answer = answer_of(&json).expect("the daemon's answer is readable");
+        // A daemon that has not answered: the launch goes on waiting.
+        assert!(!answer.daemon.connected);
+        // The key `guide::Pending` reads, spelled as `view.rs` spells it.
+        assert_eq!(answer.daemon.permission, "unknown");
+    }
+}

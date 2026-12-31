@@ -6,15 +6,41 @@
 <link rel="stylesheet" href="look.css">
 <link rel="stylesheet" href="guide.css">
 <body>
-<main id="banner" data-step="drag" aria-labelledby="guide-title">
-  <button id="icon" class="grab" type="button" aria-label="goKeys: kéo vào danh sách Trợ năng, hoặc bấm để mở Cài đặt hệ thống">
-    <img src="goKeys.png" alt="goKeys" width="62" height="62" draggable="false">
-  </button>
+<main id="banner" data-step="drag" data-installed="0" aria-labelledby="guide-title">
+  <span id="notch" aria-hidden="true"></span>
+  <div class="figure">
+    <button id="icon" class="grab" type="button" aria-label="goKeys: kéo vào danh sách Trợ năng, hoặc bấm để mở Cài đặt hệ thống">
+      <img src="goKeys.png" alt="" width="54" height="54" draggable="false">
+      <span id="chip" class="chip" aria-hidden="true">Kéo</span>
+    </button>
+    <span id="toggle" class="toggle" aria-hidden="true"><span class="fill"></span><span class="knob"></span></span>
+    <span id="remove" class="remove" aria-hidden="true" hidden>
+      <svg viewBox="0 0 54 40" width="54" height="40" fill="none" aria-hidden="true">
+        <rect x="0.5" y="6.5" width="53" height="27" rx="7" fill="#fff" stroke="#cfdcf4"/>
+        <rect x="5" y="13" width="13" height="13" rx="4" fill="#2759e6"/>
+        <path d="M8 19.5c1.3-1.9 2.6-1.9 3.7 0s2.4 1.9 3.7 0" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>
+        <rect x="22" y="16" width="12" height="4" rx="2" fill="#c6d2e6"/>
+        <rect x="22" y="23" width="7" height="3" rx="1.5" fill="#e0e8f5"/>
+        <g class="minus">
+          <rect class="ring" x="36.5" y="11.5" width="16.5" height="17" rx="6" stroke="#2759e6" stroke-width="1.6" opacity="0"/>
+          <rect x="38" y="13" width="13" height="13" rx="4" fill="#eef3ff" stroke="#2759e6" stroke-width="1.4"/>
+          <path d="M41.5 19.5h6" stroke="#2759e6" stroke-width="1.8" stroke-linecap="round"/>
+        </g>
+      </svg>
+    </span>
+    <span id="lock" class="lock" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width="34" height="34" fill="none" aria-hidden="true">
+        <rect x="6" y="15" width="20" height="13" rx="4" stroke="currentColor" stroke-width="2.2"/>
+        <g class="shackle"><path d="M11 15v-4a5 5 0 0 1 10 0v4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></g>
+      </svg>
+    </span>
+  </div>
   <div class="copy" aria-live="polite">
     <h1 id="guide-title"></h1>
-    <p id="guide-note"></p>
+    <p id="guide-note"><span id="guide-words"></span><button id="again" class="retry" type="button" aria-label="Chưa thấy goKeys? Quay lại bước kéo biểu tượng" hidden>Chưa thấy goKeys? Kéo lại</button></p>
   </div>
-  <button id="back" class="primary" type="button" hidden>Quay lại goKeys
+  <button id="reopen" class="primary" type="button" aria-label="Mở lại Cài đặt hệ thống để bật quyền cho goKeys" hidden>Mở lại Cài đặt</button>
+  <button id="back" class="primary" type="button" aria-label="Quay lại cửa sổ goKeys" hidden>Quay lại goKeys
     <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg>
   </button>
   <button id="close" class="close" type="button" aria-label="Đóng hướng dẫn">

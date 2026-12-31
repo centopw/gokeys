@@ -34,13 +34,13 @@ button{min-height:var(--gk-target)}
 .entry{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--rule);min-height:52px}
 .entry:focus-within{border-color:var(--on)}
 .entry input,.entry output{min-width:0;flex:1;width:0;padding:0;line-height:44px;background:none;border:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit}
-.entry input{box-shadow:inset 0 -1px 0 var(--rule)}.entry input:focus-visible{outline:none}
+.entry input:focus-visible{outline:none}
 .entry output{font-weight:500;text-align:right;color:var(--on);font-size:var(--gk-type-subtitle)}
 .entry svg{color:var(--mut);flex:none}
 .rows{display:grid}
 .row{display:flex;align-items:center;justify-content:space-between;gap:var(--gk-control-gap);min-height:var(--gk-settings-row);padding:5px 0;border-bottom:1px solid var(--rule);width:100%;text-align:left}
 .rows .row:last-child{border-bottom:0}
-.row .name{min-width:0;overflow-wrap:anywhere}.name small{display:block;margin-top:2px}
+.row .name{min-width:0;overflow-wrap:anywhere}.name small{display:block;margin-top:2px;font-size:var(--f-s);color:var(--mut)}
 .row input[type=checkbox]{appearance:none;margin:0;flex:none;width:38px;height:23px;border-radius:var(--pill);background:var(--off);cursor:pointer;padding:0;display:grid;align-items:center;transition:background-color var(--fast) var(--ease)}
 .row input[type=checkbox]:checked{background:var(--action)}
 .row input[type=checkbox]:after{content:'';display:block;width:17px;height:17px;background:var(--knob);border-radius:50%;transition:transform var(--fast) var(--ease)}
@@ -53,7 +53,6 @@ button{min-height:var(--gk-target)}
 .pick{position:relative;height:var(--gk-target);padding-inline:2px;color:var(--on);font-weight:500;border-bottom:1px solid var(--on);white-space:nowrap}
 .pick::after{content:"";display:inline-block;width:.3em;height:.3em;margin:0 .1em .16em .28em;border:solid;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
 .rights{display:grid;gap:10px}
-.rights .row small{flex:none}
 .ok,.attention{color:var(--ok);font-weight:500;font-size:var(--f-s);display:inline-flex;align-items:center;gap:7px}
 .attention{color:var(--on)}
 .missing{background:var(--warnbg);border-radius:var(--r-l);padding:16px 18px;display:flex;align-items:center;gap:20px;color:var(--warn)}
@@ -83,7 +82,24 @@ button{min-height:var(--gk-target)}
 .supportBank{display:grid;gap:6px;padding:10px;border-radius:var(--r-c);background:var(--soft)}
 .textbtn{min-height:var(--gk-target);color:var(--on);font-weight:500;display:inline-flex;align-items:center;gap:8px;justify-self:start}
 @media(max-width:768px){.steps{gap:20px;padding-inline:30px}.choice{padding:12px}}
-@media(max-height:650px){.steps{padding-block:28px}.row{min-height:50px;padding-block:2px}}
+@media(max-height:650px){.steps{padding-block:28px}.row{min-height:50px;padding-block:2px}
+/* The permission step carries three moves, the daemon's two rows and the way
+ * out; in the smallest window the gaps and the moves give up their air before
+ * anything leaves the window. */
+[data-page=access] .content{gap:12px}
+[data-page=access] .waypoint{min-height:38px;padding-block:2px}
+[data-page=access] .steps{padding-bottom:16px}
+/* The code is never smaller than 196 px; everything around it gives up its air
+ * first: the card's padding, the word mark's line, and the bank block, which
+ * stands beside its copy button instead of above it. */
+[data-page=support] .steps{padding-bottom:16px}
+.matrix img{width:196px;height:196px}
+.matrix{padding:10px}
+.qrContent{gap:8px}.bankSample{gap:6px}
+.qrContent .intro p{font-size:var(--f-s);line-height:1.5}
+.qrContent .supportBank{display:flex;align-items:center;justify-content:center;padding:8px 10px;gap:10px}
+.qrContent .supportBank .textbtn{min-height:var(--gk-control-height)}
+}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 <header id="drag" data-tauri-drag-region aria-hidden="true"></header>

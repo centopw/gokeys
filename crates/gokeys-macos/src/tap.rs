@@ -105,7 +105,8 @@ fn enable_tap_os(tap: ffi::CGEventTapRef) -> bool {
     }
 }
 
-/// The shipping probe: ask the OS for Accessibility and Input Monitoring.
+/// The shipping probe: Accessibility and posting, plus whether an old Input
+/// Monitoring entry is withholding the letters.
 fn probe_permission_os(permission: &mut MacPermission) -> Option<gokeys_platform::Permission> {
     Some(permission.probe())
 }

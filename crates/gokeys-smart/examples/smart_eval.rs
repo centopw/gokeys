@@ -27,11 +27,29 @@
 //! * `--repair` — the previous word re-asked once the next is decided.
 //! * `--exact` — counts behind the percentages.
 //! * `--time` — one decision's cost in release.
+//! * `--dict [path]` — every word of an English dictionary (`/usr/share/dict/words`
+//!   by default) typed as its own letters, per method: how many come back as
+//!   something else, and which reading took them.
 
 use std::collections::BTreeMap;
 
 use gokeys_core::{Code, Config, Edit, Engine, Key, Method, Platform, Replay};
-use gokeys_smart::{Choice, Context, Decision, Smart, Tuning, Typed};
+use gokeys_smart::{Choice, Context, Decision, Method as SmartMethod, Smart, Tuning, Typed};
+
+/// The method this crate reads the keys with, given the keyboard being typed on.
+/// The two simple Telex methods read letters the way Telex does.
+fn smart_method(kb: Keyboard) -> SmartMethod {
+    smart_method_of(kb.method())
+}
+
+/// The same, from the engine's own method.
+fn smart_method_of(method: Method) -> SmartMethod {
+    if method == Method::Vni {
+        SmartMethod::Vni
+    } else {
+        SmartMethod::Telex
+    }
+}
 
 // ---------------------------------------------------------------- keyboard
 
@@ -744,9 +762,20 @@ fn main() {
     let mut lookahead = false;
     let mut time = false;
     let mut explain = false;
+    let mut dict: Option<String> = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
+            "--dict" => {
+                dict = Some(match args.get(i + 1) {
+                    Some(path) if !path.starts_with("--") => {
+                        i += 1;
+                        path.clone()
+                    }
+                    _ => "/usr/share/dict/words".to_string(),
+                });
+                i += 1;
+            }
             "--mode" => {
                 mode = Mode::parse(&args[i + 1]);
                 i += 2;
@@ -823,7 +852,7 @@ fn main() {
     }
 
     let rows = load(&split);
-    let smart = Smart::new();
+    let mut smart = Smart::new();
     let mut verifier = Verifier::new();
 
     if check_keys {
@@ -872,6 +901,7 @@ fn main() {
             Some(k) => k,
             None => Keyboard::TelexEnd,
         };
+        smart.set_method(smart_method(kb0));
         for peek in [false, true] {
             let (by_cat, all) = evaluate_with(
                 &rows,
@@ -909,6 +939,7 @@ fn main() {
             Some(k) => k,
             None => Keyboard::TelexEnd,
         };
+        smart.set_method(smart_method(kb0));
         let traces: Vec<Trace> = rows
             .iter()
             .filter(|r| only_cat.as_deref().is_none_or(|c| c == r.cat))
@@ -983,6 +1014,7 @@ fn main() {
         for (name, tuning) in runs {
             let mut tuned = Smart::new();
             tuned.set_tuning(tuning);
+            tuned.set_method(smart_method(kb0));
             let mut by_cat: BTreeMap<String, (usize, usize)> = BTreeMap::new();
             let mut kind = ((0, 0), (0, 0), (0, 0));
             for trace in &traces {
@@ -1040,6 +1072,7 @@ fn main() {
             Some(k) => k,
             None => Keyboard::TelexEnd,
         };
+        smart.set_method(smart_method(kb0));
         let traces: Vec<Trace> = rows
             .iter()
             .filter(|r| only_cat.as_deref().is_none_or(|c| c == r.cat))
@@ -1287,6 +1320,63 @@ fn main() {
         return;
     }
 
+    if let Some(file) = dict {
+        // A dictionary as a person types it: each word's own letters, through the
+        // real engine, decided at the break. A word that comes back as anything
+        // else is a word smart typing breaks for someone writing English — the
+        // measurement behind "523 of the dictionary change under VNI".
+        let text = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{file}: {e}"));
+        let mut words: Vec<String> = text
+            .split_whitespace()
+            .map(str::to_lowercase)
+            .filter(|w| w.len() >= 3 && w.chars().all(|c| c.is_ascii_lowercase()))
+            .collect();
+        words.sort();
+        words.dedup();
+        let mut config = Config::legacy_defaults(Platform::MacOs);
+        config.restore_if_wrong_spelling = false;
+        config.allow_consonant_zfwj = true;
+        config.use_macro = false;
+        for method in [Method::Telex, Method::Vni] {
+            config.method = method;
+            let smart = Smart::with_method(smart_method_of(method));
+            let context = Context::new();
+            let mut verifier3 = Verifier::new();
+            let (mut changed, mut viet, mut undone) = (0usize, 0usize, 0usize);
+            let mut samples: Vec<String> = Vec::new();
+            for word in &words {
+                let (composed, undone_text) = compose_keys(&mut verifier3, &config, word);
+                let typed = Typed {
+                    keys: word.clone(),
+                    composed,
+                    undone: undone_text,
+                };
+                let decision = smart.decide(&typed, &context);
+                let shown = decision.text(&typed).unwrap_or("");
+                if shown == word {
+                    continue;
+                }
+                changed += 1;
+                match decision.choice {
+                    Choice::Vietnamese => viet += 1,
+                    Choice::Undone => undone += 1,
+                    Choice::AsTyped => {}
+                }
+                if samples.len() < 12 {
+                    samples.push(format!("{word} -> {shown} ({:?})", decision.choice));
+                }
+            }
+            println!(
+                "dict {file}: {} words, {:?} — {changed} change ({:.3}%): {viet} to Vietnamese, {undone} undo",
+                words.len(),
+                method,
+                100.0 * changed as f64 / words.len().max(1) as f64
+            );
+            println!("  {}", samples.join("  "));
+        }
+        return;
+    }
+
     if doubled {
         // The whole doubled-letter class: every English word in the list, each
         // Telex key letter doubled at each of its places, decided with the real
@@ -1387,6 +1477,7 @@ fn main() {
             Some(k) => k,
             None => Keyboard::TelexEnd,
         };
+        smart.set_method(smart_method(kb0));
         let (by_cat, all) = evaluate(&rows, kb0, mode, &smart, &mut verifier, None, false);
         let mut mixed = (0, 0);
         for (cat, t) in &by_cat {
@@ -1478,6 +1569,7 @@ fn main() {
     }
 
     for kb in keyboards {
+        smart.set_method(smart_method(kb));
         let (by_cat, all) = evaluate(
             &rows,
             kb,

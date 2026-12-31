@@ -265,13 +265,6 @@ MUTANTS = {
         )
     ],
     "art-row-radius": [("setup.css", "  border-radius: var(--r-c);\n}", "}")],
-    "art-row-ring": [
-        (
-            "setup.css",
-            ', [role="radio"], [role="switch"], [tabindex]):focus-visible {',
-            ', [role="radio"], [role="switch"]):focus-visible {',
-        )
-    ],
     "art-update-inplace": [
         (
             "setup-art.js",
@@ -307,7 +300,6 @@ MUTANTS = {
             ".setup-art .shine path:nth-child(2),\n.setup-art .typingDots circle:nth-child(2),\n.setup-art .hearts path:nth-child(2) {\n  --lag: 0ms;",
         )
     ],
-    "support-cup-tab": [("support.js", "      element.tabIndex = 0;\n", "")],
     "art-reduced": [
         (
             "setup.css",
@@ -320,13 +312,38 @@ MUTANTS = {
             "",
         ),
     ],
-    "support-list": [("support.js", "    if (hasCoffee()) {", "    if (true) {")],
+    "support-list": [("support.js", 'row("bubble", "bubble",', 'row("nope", "bubble",')],
+    "support-empty": [("support.js", "    if (hasCoffee()) {", "    if (true) {")],
     "support-open": [("support.js", '  const ISSUES = REPO + "/issues/new";', '  const ISSUES = REPO + "/issues";')],
-    "support-coffee": [
+    "support-qr": [
+        (
+            "support.js",
+            'row("cup", "cup", "Mời một ly cà phê", "Ủng hộ qua VietQR bằng ứng dụng ngân hàng.", openQr)',
+            'row("cup", "cup", "Mời một ly cà phê", "Ủng hộ qua VietQR bằng ứng dụng ngân hàng.", null)',
+        )
+    ],
+    "support-qr-src": [("support.js", 'const QR_SRC = "vietqr.svg";', 'const QR_SRC = "vietqr.png";')],
+    "support-qr-size": [("setup.css", "  width: 245px;", "  width: 120px;")],
+    "support-qr-white": [
+        (
+            "setup.css",
+            "  background: #fff;\n  box-shadow: 0 0 0 1px var(--rule);",
+            "  background: transparent;\n  box-shadow: 0 0 0 1px var(--rule);",
+        )
+    ],
+    "support-qr-motion": [
+        (
+            "setup.css",
+            "  padding: 12px;\n  line-height: 0;",
+            "  padding: 12px;\n  line-height: 0;\n  animation: gk-menu-in 140ms infinite;",
+        )
+    ],
+    "support-back": [("support.js", '    render("cup");', '    render("");')],
+    "support-copy": [
         (
             "support.js",
             'invoke("clipboard_write", { text: DETAILS.account })',
-            'invoke("clipboard_write", { text: DETAILS.holder })',
+            'invoke("clipboard_write", { text: DETAILS.bank })',
         )
     ],
     "support-reaction": [

@@ -1,6 +1,6 @@
 gokeys-smart embeds a word list built from data/smart/lexicon/ in this
 repository: `crates/gokeys-smart/data/lexicon.bin`, produced by
-`tools/build_lexicon.py`. The Rust code is MIT, like the rest of the workspace;
+`tools/build_lexicon.py`. The Rust code is GPL-3.0, like the rest of the workspace;
 the word data carries the terms it came with.
 
 The frequencies come from:

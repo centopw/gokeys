@@ -256,7 +256,11 @@ impl Processor {
     pub fn new(config: Config, injector: Box<dyn Injector>) -> Self {
         let mut injector = injector;
         injector.set_config(&config);
-        let smart = config.smart_typing.then(SmartTyping::new);
+        let smart = config.smart_typing.then(|| {
+            let mut smart = SmartTyping::new();
+            smart.set_method(smart_method(&config));
+            smart
+        });
         Self {
             app_rules: UseOptions {
                 use_language: config.use_smart_switch_key,
@@ -406,6 +410,7 @@ impl Processor {
             _ => {}
         }
         if let Some(smart) = self.smart.as_mut() {
+            smart.set_method(smart_method(&config));
             smart.clear();
         }
         self.engine.set_config(engine_config(&config));
@@ -496,10 +501,20 @@ impl Processor {
         let word = self.engine.in_flight()?;
         // A word the field no longer holds (a second separator after it) is not
         // this key's: deciding it again would count it twice in the sentence.
+        //
+        // Two shapes cannot be decided at all, whatever the word lists say:
+        // a macro expansion still under the keys (the trigger is gone from the
+        // field, so `btw <<(` holds `by the wa` under `bt`), and a word that
+        // reached the engine's buffer, whose front has spilled out of it
+        // (`tieengs` and 27 more letters came back as `ếng…`). In the one
+        // charset smart typing works in, the field's count is the word's.
         let shown = word.composed.chars().count();
         let typed = word.keys.chars().count();
-        (word.on_field > 0 && word.on_field == shown && shown <= typed && typed < 32)
-            .then_some(word)
+        (shown <= typed
+            && typed < MAX_WORD_KEYS
+            && word.on_field > 0
+            && stands_alone(self.engine.config(), &word))
+        .then_some(word)
     }
 
     /// Did the key just fed end the word? The engine keeps an ended word for a
@@ -604,6 +619,37 @@ impl Processor {
     }
 }
 
+/// The engine's word buffer: past these keys its saved word no longer describes
+/// the field (the front spills into a side buffer), and a correction that
+/// counts the visible word would delete a letter the person typed.
+const MAX_WORD_KEYS: usize = 32;
+
+/// Is this word all there is between its first key and the caret?
+///
+/// A correction deletes `composed` and types `keys`, so both must describe the
+/// same characters of the field. They do not after a shortcut the word was
+/// joined to (`ko/card`: keys `kocard`, word `cảd`), or when the engine put a
+/// letter of the word outside it (`week`: word `êk`, field `ưêk`). The keys
+/// typed into an empty engine tell: same word, and nothing else on the field.
+/// What stands before the word (`(test`) may only make the count larger.
+fn stands_alone(config: &Config, word: &InFlight) -> bool {
+    let mut config = config.clone();
+    config.use_macro = false;
+    let mut engine = Engine::new(config);
+    for c in word.keys.chars() {
+        let shift = c.is_uppercase() || "~!@#$%^&*()_+{}|:\"<>?".contains(c);
+        engine.feed(Key::new(Code::Char(c)).with_mods(gokeys_core::Modifiers {
+            shift,
+            ..gokeys_core::Modifiers::NONE
+        }));
+    }
+    let length = word.composed.chars().count();
+    word.on_field >= length
+        && engine
+            .in_flight()
+            .is_some_and(|alone| alone.composed == word.composed && alone.on_field == length)
+}
+
 /// True when the key may end a word, for the gate that keeps the engine call off
 /// the hot path: a letter never does, and everything else may (the engine has
 /// the last word — [`Engine::in_flight`] and [`Processor::word_ended`] answer
@@ -617,6 +663,14 @@ fn may_end_a_word(key: &Key) -> bool {
     }
 }
 
+/// How smart typing reads the keys: only VNI writes its marks in digits.
+fn smart_method(config: &Config) -> gokeys_smart::Method {
+    match config.method {
+        gokeys_core::Method::Vni => gokeys_smart::Method::Vni,
+        _ => gokeys_smart::Method::Telex,
+    }
+}
+
 /// The configuration the engine sees.
 ///
 /// Smart typing decides the word break with the word lists, so the engine's own
@@ -626,7 +680,10 @@ fn may_end_a_word(key: &Key) -> bool {
 /// byte, so nothing about the engine changes.
 fn engine_config(config: &Config) -> Config {
     let mut config = config.clone();
-    if config.smart_typing {
+    if config.smart_typing
+        && config.encoding == Encoding::Unicode
+        && config.language == Language::Vietnamese
+    {
         config.restore_if_wrong_spelling = false;
     }
     config

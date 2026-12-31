@@ -64,13 +64,16 @@ pub use stats::Stats;
 /// otherwise ranked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Permission {
-    /// Not granted, and not requested yet this run: show the first-run flow.
+    /// Accessibility is not granted (nothing asked yet, or the grant went away
+    /// this run), or it is granted and posting the edit is refused. Either way
+    /// the person has to act in the Accessibility pane.
     Missing,
-    /// Accessibility granted, Input Monitoring (or the platform equivalent)
-    /// granted, transport may start.
+    /// Accessibility granted, posting allowed, and no old Input Monitoring entry
+    /// withholding the letters: the transport may start.
     Granted,
-    /// Some of the required grants are in place, others are not: name the
-    /// missing one instead of failing silently.
+    /// Accessibility and posting are in place, but an old goKeys entry in Input
+    /// Monitoring withholds every letter: the person must remove that entry.
+    /// Nothing else is `Partial`.
     Partial,
     /// A grant exists but belongs to a previous build: the code signature
     /// changed (app updated, re-signed, moved), so the system ignores the entry

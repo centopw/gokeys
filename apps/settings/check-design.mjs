@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Run with Node 20+ and Chrome. Only --lowchrome needs the optional linter.
+// Run with Node 20+ on macOS (--static: anywhere). Only --lowchrome needs the optional linter.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 const here = new URL("./", import.meta.url);
 const design = new URL("../../docs/gokeys/ui/guided-setup/", here);
@@ -40,46 +40,41 @@ function checkSources() {
   assert.equal(createHash("sha256").update(sample).digest("hex"),
     "bd4a21fdc430f3a7065b7d8d303d445539f7825b50876667efef59b74f66c23d",
     "Restore the approved non-payable sample QR");
+  // The real code: MB Bank 995993979, no amount. Money goes where this file says,
+  // so it changes only together with this hash, after a scan with a banking app.
+  assert.equal(createHash("sha256").update(readFileSync(new URL("ui/vietqr.svg", here))).digest("hex"),
+    "dc02b9a67cf01ea85331ebcbe9a40893456b55589af0add5d632d3df8c7d97b7",
+    "ui/vietqr.svg is not the checked payment code");
   console.log(`OK  ${tokens.size} design tokens, sample QR and ${files.length} app files`);
 }
 
-// Inject the probe in a disposable copy. A base URL keeps the real assets in use.
+// Inject the probe in a disposable copy, drawn by WebKit like the other page
+// checks. The copy sits beside links to the repository, so the real assets load.
 function checkPreview() {
-  const chrome = process.env.CHROME || [
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser",
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-  ].find(existsSync);
-  assert(chrome, "Set CHROME to the Chrome executable. --static checks sources only.");
   const dir = mkdtempSync(join(tmpdir(), "gokeys-design-"));
   try {
-    const page = pathToFileURL(join(dir, "check.html"));
-    const host = pathToFileURL(join(dir, "frame.html"));
-    const probe = new URL("checks/design-probe.js", here);
-    writeFileSync(page, html.replace("<head>", `<head><base href="${design}">`)
-      .replace("</body>", `<script defer src="${probe}"></script></body>`));
-    for (const [size, theme, reduced] of [
-      [sizes[0], "dark", false], [sizes[1], "light", false], [sizes[0], "light", true],
-    ]) {
-      page.search = `?option=A&theme=${theme}&monitor=1&reduced=${+reduced}&size=${size}`;
-      // Chrome counts its toolbar in --window-size. Size the page itself in CSS pixels.
-      const [width, height] = size.split("x");
-      writeFileSync(host, `<!doctype html><pre id="design-report"></pre>
-        <script>window.onmessage = ({source, data}) => {
-          if (source === frames[0] && data?.designReport)
-            document.querySelector("pre").textContent = data.designReport;
-        };</script>
-        <iframe width="${width}" height="${height}" src="${page}"></iframe>`);
-      const dom = execFileSync(chrome, [
-        "--headless=new", "--no-first-run", "--disable-background-networking", "--disable-gpu",
-        "--hide-scrollbars", `--user-data-dir=${dir}`, "--window-size=1280,900",
-        ...(reduced ? ["--force-prefers-reduced-motion"] : []),
-        "--virtual-time-budget=20000", "--dump-dom", host.href,
-      ], { encoding: "utf8", timeout: 30000, stdio: ["ignore", "pipe", "pipe"] });
-      const report = dom.match(/<pre id="design-report">([^<]+)<\/pre>/)?.[1];
-      const job = `${size} ${theme}${reduced ? " reduced" : ""}`;
-      assert.equal(report, "ok", `${job} · ${report || "missing design report"}`);
-      console.log(`OK  ${job} · spacing, keyboard, motion, permissions and support`);
+    const root = join(dir, "root");
+    mkdirSync(root);
+    for (const name of ["docs", "apps"]) symlinkSync(fileURLToPath(new URL(`../../${name}`, here)), join(root, name));
+    writeFileSync(join(root, "check.html"), html
+      .replace("<head>", `<head><base href="/docs/gokeys/ui/guided-setup/">
+        <script>addEventListener("message", ({ data }) => {
+          if (data?.designReport) document.body.insertAdjacentHTML("beforeend", "<pre id=design-report hidden></pre>"),
+            document.getElementById("design-report").textContent = data.designReport;
+        });</script>`)
+      .replace("</body>", `<script defer src="/apps/settings/checks/design-probe.js"></script></body>`));
+    const jobs = [[sizes[0], "dark", false], [sizes[1], "light", false], [sizes[0], "light", true]]
+      .map(([size, theme, reduced]) => ({ size, theme, reduced, name: `${size}-${theme}${reduced ? "-reduced" : ""}` }));
+    writeFileSync(join(dir, "jobs.tsv"), jobs.map(({ size, theme, reduced, name }) => [
+      name, `check.html?option=A&theme=${theme}&monitor=1&reduced=${+reduced}&size=${size}`,
+      ...size.split("x"), reduced ? "reduce" : "",
+    ].join("\t")).join("\n") + "\n");
+    execFileSync("bash", ["-c", '. "$1/checks/webkit.sh"; webkit_run "$2" "$2/root" "$2/jobs.tsv" design-report 3',
+      "check-design", fileURLToPath(here), dir], { stdio: "inherit" });
+    for (const { name } of jobs) {
+      const report = readFileSync(join(dir, "reports", `${name}.json`), "utf8");
+      assert.equal(report, "ok", `${name} · ${report || "missing design report"}`);
+      console.log(`OK  ${name} · spacing, keyboard, motion, permissions and support`);
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

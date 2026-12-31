@@ -19,10 +19,14 @@
 //! * [`inject_cg`] posts the engine's edit and explains why the shipping app
 //!   prefers an IMK input method, with this path as the global-mode fallback.
 //!
-//! What the OS needs from a human, once: Accessibility and Input Monitoring for
-//! `gokeysd` (or the app bundle that hosts it). Without them [`Transport::start`]
-//! returns [`TransportError::Permission`] and the daemon keeps serving status —
-//! it never exits and never types into the void.
+//! What the OS needs from a human, once: Accessibility for `gokeysd` (or the app
+//! bundle that hosts it), which gates the event tap and posting alike. Input
+//! Monitoring is not a grant goKeys asks for: an *old* goKeys entry there (from a
+//! build signed with another key) withholds every letter from the tap, so the
+//! person removes it, and that refusal is the one state reported as `Partial`.
+//! Without Accessibility [`Transport::start`] returns [`TransportError::Permission`]
+//! and the daemon keeps serving status — it never exits and never types into the
+//! void.
 //!
 //! See `README.md` for the exact commands, including the real-session check.
 
@@ -84,8 +88,8 @@ pub use menu::{
 };
 #[cfg(target_os = "macos")]
 pub use permission::{
-    accessibility_trusted, bundle_id, default_state_dir, input_monitoring, open_url,
-    post_event_access, secure_input, MacPermission, SettingsPane,
+    accessibility_trusted, bundle_id, default_state_dir, open_url, post_event_access, secure_input,
+    MacPermission, SettingsPane,
 };
 
 /// Install the main-thread session observers: sleep and wake, the displays,
@@ -112,7 +116,7 @@ pub fn refresh_input_snapshot() {
     events::refresh_input();
 }
 
-/// The three permission states `gokeysd --check` prints.
+/// The permission states `gokeysd --check` prints.
 #[cfg(target_os = "macos")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PermissionReport {
@@ -120,10 +124,10 @@ pub struct PermissionReport {
     pub permission: Permission,
     /// `AXIsProcessTrusted()`.
     pub accessibility: bool,
-    /// Input Monitoring (`kTCCServiceListenEvent`).
-    pub input_monitoring: bool,
     /// `CGPreflightPostEventAccess()`: posting the replacement text.
     pub post_events: bool,
+    /// Input Monitoring holds a refusal, so no letter reaches the tap.
+    pub letters_blocked: bool,
     /// A grant exists but belongs to another build of the binary.
     pub stale: bool,
 }
@@ -132,7 +136,7 @@ pub struct PermissionReport {
 impl PermissionReport {
     /// True when capture and injection can both work now.
     pub fn usable(self) -> bool {
-        self.accessibility && self.input_monitoring && self.post_events
+        self.accessibility && self.post_events && !self.letters_blocked
     }
 }
 
@@ -148,8 +152,8 @@ pub fn check_permissions() -> PermissionReport {
     PermissionReport {
         permission,
         accessibility: signals.accessibility,
-        input_monitoring: signals.input_monitoring,
         post_events: signals.post_events,
+        letters_blocked: signals.letters_blocked,
         stale: matches!(permission, Permission::StaleEntry),
     }
 }

@@ -1,7 +1,9 @@
 /* The Mac permission banner (`guide.html`): one row on a rounded surface, the
  * way the approved Guided Setup A reference draws it. Tokens come from
- * look.css (light and dark); motion is transform only, and off for a person who
- * asked for less. The window is transparent, so the surface is the page. */
+ * look.css (light and dark); motion is transform and opacity, and off for a
+ * person who asked for less. The window is transparent, so the surface is the
+ * page, minus the 8px strip along the top that the caret points the person up
+ * into. */
 
 html,
 body {
@@ -17,12 +19,18 @@ body {
 }
 
 #banner {
+  --guide-side: 14px;
+  --guide-start: 16px;
+  --guide-figure: 54px;
+  --guide-notch: 14px;
+  position: relative;
   box-sizing: border-box;
-  height: 100%;
+  height: calc(100% - 8px);
+  margin-top: 8px;
   display: flex;
   align-items: center;
   gap: var(--gk-control-gap);
-  padding: 12px 14px 12px 18px;
+  padding: 8px var(--guide-side) 8px var(--guide-start);
   border-radius: var(--gk-radius-surface);
   background: var(--gk-surface);
   box-shadow: var(--gk-window-shadow);
@@ -36,13 +44,58 @@ body {
   }
 }
 
+/* The list the person has to reach lives in the window above: a caret on the
+ * top edge, over the figure column, lifts twice and then holds still. It is a
+ * real element (not a shadow or a pseudo) so it can never be clipped by the
+ * surface and its place is measurable. */
+#notch {
+  position: absolute;
+  top: -7px;
+  left: calc(var(--guide-start) + (var(--guide-figure) - var(--guide-notch)) / 2);
+  width: var(--guide-notch);
+  height: 8px;
+  background: var(--gk-surface);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  /* The two edges the surface does not hide get a hairline, so the caret reads
+   * on a light System Settings window as well as a dark one. */
+  filter: drop-shadow(1px 0 0 var(--gk-rule)) drop-shadow(-1px 0 0 var(--gk-rule))
+    drop-shadow(0 -1px 0 var(--gk-rule));
+  pointer-events: none;
+  animation: guide-hint calc(var(--gk-move) * 4) var(--gk-ease) 2;
+}
+
+@keyframes guide-hint {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  35% {
+    transform: translateY(-3px);
+  }
+  65% {
+    transform: translateY(0);
+  }
+}
+
+/* One column, one picture per step: the app to drag, the switch to flip, or
+ * the lock that opens once the grant has landed. */
+.figure {
+  flex: none;
+  width: var(--guide-figure);
+  display: grid;
+  place-items: center;
+}
+
+.figure > * {
+  grid-area: 1 / 1;
+}
+
 /* The app icon doubles as the drop: a dashed edge says so, and the real icon
- * lifts under the pointer. */
+ * lifts harder under a press than under the pointer. */
 .grab {
   position: relative;
-  flex: none;
-  width: 62px;
-  height: 62px;
+  width: var(--guide-figure);
+  height: var(--guide-figure);
   padding: 0;
   border: 0;
   border-radius: var(--gk-radius-control);
@@ -53,7 +106,8 @@ body {
   touch-action: none;
 }
 
-.grab:active {
+.grab:active,
+.grab.dragging {
   cursor: grabbing;
 }
 
@@ -70,15 +124,16 @@ body {
 .grab::before {
   content: "";
   position: absolute;
-  inset: 3px;
+  inset: 2px;
   border: 1.5px dashed var(--gk-accent);
   border-radius: var(--gk-radius-surface);
   pointer-events: none;
+  transition: border-color var(--gk-feedback) var(--gk-ease);
 }
 
 .grab img {
-  width: 62px;
-  height: 62px;
+  width: var(--guide-figure);
+  height: var(--guide-figure);
   display: block;
   clip-path: inset(9.7% round 22%);
   pointer-events: none;
@@ -89,8 +144,174 @@ body {
   transform: translateY(-2px) scale(1.04);
 }
 
+.grab:active img,
+.grab.dragging img {
+  transform: translateY(-4px) scale(1.06);
+}
+
+.grab:active::before,
+.grab.dragging::before {
+  border-color: var(--gk-action);
+}
+
+/* The word the dashed edge cannot say: what to do with the icon. */
+.chip {
+  position: absolute;
+  left: 50%;
+  /* Below the dashed edge, not across it: the edge is the drop hint, the word
+   * says what the drop is for. */
+  bottom: -5px;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  border-radius: var(--gk-radius-pill);
+  background: var(--gk-accent);
+  color: var(--gk-surface);
+  font: 500 10px/1.3 var(--gk-font);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* The switch the person has to flip, drawn as a picture of it: 38×23 like the
+ * one in the window, off and then on. It is never a control. */
+.toggle {
+  position: relative;
+  width: 38px;
+  height: 23px;
+  border-radius: var(--gk-radius-pill);
+  background: var(--gk-switch-off);
+  pointer-events: none;
+}
+
+.toggle .fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--gk-action);
+  opacity: 0;
+}
+
+.toggle .knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--gk-knob);
+  transform: translateX(0);
+}
+
+/* The old entry in Giám sát đầu vào: a row with goKeys, and the "–" button
+ * that takes it out. The ring is drawn at rest — a still must show the press —
+ * and it pulses twice where motion is allowed. Never a control. */
+.remove {
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.remove[hidden] {
+  display: none;
+}
+
+#banner[data-step="monitor"] .remove .ring {
+  opacity: 0.55;
+  animation: guide-press var(--gk-move) var(--gk-ease) var(--gk-feedback) 2;
+}
+
+@keyframes guide-press {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  35%,
+  70% {
+    opacity: 1;
+  }
+}
+
+/* Off is the rest state: grey track, knob left. On is one picture, and the
+ * block below draws both halves of it together, so the knob can never sit
+ * right over a grey track (or left over the accent one). The animation runs
+ * from exactly that off frame to exactly that on frame, and the same block
+ * also ends up drawing the finished picture once the animation is off. */
+#banner[data-step="switch"] .toggle .fill,
+#banner[data-step="switch"] .toggle .knob {
+  animation-duration: var(--gk-move);
+  animation-timing-function: var(--gk-ease);
+  animation-delay: var(--gk-feedback);
+  animation-iteration-count: 2;
+}
+
+/* The switch to look for, resting OFF: it flips on twice and comes back, so
+ * the picture shows the gesture and then the state the person has to change —
+ * a picture that merely sits ON reads as "already done". No fill mode: with no
+ * animation (reduced motion, a still render) the switch is off, whole. */
+#banner[data-step="switch"] .toggle .fill {
+  animation-name: guide-fill;
+}
+
+#banner[data-step="switch"] .toggle .knob {
+  animation-name: guide-flip;
+}
+
+@keyframes guide-fill {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  25%,
+  70% {
+    opacity: 1;
+  }
+}
+
+@keyframes guide-flip {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25%,
+  70% {
+    transform: translateX(15px);
+  }
+}
+
+/* The grant landed: the shackle lifts off the body and stays up for as long as
+ * the way back is on screen. */
+.lock {
+  color: var(--gk-secondary);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.lock .shackle {
+  transform-box: view-box;
+  /* The left leg is the hinge a real padlock swings on. */
+  transform-origin: 11px 15px;
+}
+
+/* Unlocked, not merely jiggled: the shackle lifts and swings off the body, and
+ * the lock itself goes green, so the one look says the grant landed. */
+#banner[data-step="back"] .lock {
+  color: var(--gk-positive);
+}
+
+#banner[data-step="back"] .lock .shackle {
+  animation: guide-unlock calc(var(--gk-feedback) * 3) var(--gk-ease) 60ms forwards;
+}
+
+@keyframes guide-unlock {
+  to {
+    transform: translate(-2px, -5px) rotate(-16deg);
+  }
+}
+
 .grab:focus-visible,
 .primary:focus-visible,
+.retry:focus-visible,
 .close:focus-visible {
   outline: var(--gk-focus-width) solid var(--gk-focus);
   outline-offset: var(--gk-focus-gap);
@@ -152,6 +373,27 @@ body {
   transform: translateX(2px);
 }
 
+/* The quiet way back to the drag picture, for the person whose drop landed
+ * somewhere else: it sits on the note's own line, so the row keeps its
+ * height and the words keep their room. */
+.retry {
+  padding: 0 2px;
+  margin-left: 2px;
+  border: 0;
+  border-radius: var(--gk-radius-small);
+  background: none;
+  color: var(--gk-accent);
+  font: 500 12px/20px var(--gk-font);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.retry:hover {
+  background: var(--gk-hover);
+}
+
 .close {
   flex: none;
   width: var(--gk-control-height);
@@ -178,8 +420,19 @@ body {
 @media (prefers-reduced-motion: reduce) {
   #banner,
   .grab img,
-  .primary svg {
+  .primary svg,
+  .grab::before,
+  #notch,
+  .toggle .fill,
+  .toggle .knob,
+  .lock .shackle {
     animation: none;
     transition: none;
+  }
+  /* A still picture still has to show the state it is about: the lock is open,
+   * and the switch needs nothing here — animation off leaves it at its own
+   * rest position, off, whole. */
+  #banner[data-step="back"] .lock .shackle {
+    transform: translate(-2px, -5px) rotate(-16deg);
   }
 }

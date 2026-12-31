@@ -21,6 +21,7 @@ pub mod host;
 pub mod hotkey;
 pub mod ipc;
 pub mod legacy_import;
+pub mod letters;
 pub mod login_item;
 pub mod predecessor;
 pub mod problems;
@@ -373,6 +374,12 @@ pub struct Daemon<T: Transport> {
     /// The replaced app's engine that is keeping capture off, as the capture
     /// loop last reported it (`set_paused_by_engine`).
     paused_by_engine: Option<String>,
+    /// Whether the transport has been asked for its grants at least once.
+    ///
+    /// Until it is, `permission()` reports the transport's own default rather
+    /// than an answer: `Permission::Missing` is what "nobody has looked" looks
+    /// like, and a socket that reports it names a grant the person must give.
+    asked: bool,
 }
 
 impl<T: Transport> std::fmt::Debug for Daemon<T> {
@@ -432,6 +439,7 @@ impl<T: Transport> Daemon<T> {
             launchd: None,
             pending_convert: false,
             paused_by_engine: None,
+            asked: false,
         }
     }
 
@@ -749,6 +757,10 @@ impl<T: Transport> Daemon<T> {
         }
         self.last_permission = self.transport.permission();
         self.last_health = self.transport.health();
+        // `start` is the ask: the macOS transport probes the OS before it
+        // installs the tap, and reports a missing grant as the reason it did
+        // not start rather than as a state nobody has looked up.
+        self.asked = true;
         result
     }
 
@@ -1005,6 +1017,26 @@ impl<T: Transport> Daemon<T> {
         }
     }
 
+    /// The status a [`Request::Status`] is answered with: the grants are asked
+    /// for first, once.
+    ///
+    /// The socket answers from the moment it is bound, which is before this
+    /// process has asked for its grants, and the window's launch reads the first
+    /// answer it gets to choose between Settings and the permission step. Until
+    /// the transport is asked it reports its own default, `Permission::Missing`
+    /// — a code that names a grant the person must give — so a launch after an
+    /// update, when the grant is fine and only the entry is new, would open the
+    /// permission list for a working install (`#495`). Asking here is harmless
+    /// when everything is granted, and it is the ask the startup path makes a
+    /// moment later either way; the answer is therefore never the default, and
+    /// nothing about the startup order has to stay right for that to hold.
+    fn answer_status(&mut self) -> Status {
+        if !self.asked {
+            self.request_permission();
+        }
+        self.status()
+    }
+
     /// Record (or clear) the other app whose engine keeps goKeys paused.
     ///
     /// Called by the capture loop, which is where the probe lives: the status
@@ -1052,6 +1084,8 @@ impl<T: Transport> Daemon<T> {
     /// capture-less until the person found the pane themselves.
     pub fn request_permission(&mut self) -> Status {
         self.transport.request_permission();
+        // From here on the transport has an answer, not its default.
+        self.asked = true;
         self.status()
     }
 
@@ -1207,7 +1241,7 @@ impl<T: Transport> Daemon<T> {
         // disagree until the next switch (`verifier #92` item 5).
         self.drain_host_events();
         match request {
-            Request::Status => Response::Status(self.status()),
+            Request::Status => Response::Status(self.answer_status()),
             Request::GetConfig => Response::Config(self.config.clone()),
             Request::SetConfig(config) => {
                 // A chord that names a key with no Control, Option or Command
@@ -1250,6 +1284,7 @@ impl<T: Transport> Daemon<T> {
                 Ok(permission) => {
                     self.last_permission = permission;
                     self.last_health = self.transport.health();
+                    self.asked = true;
                     Response::Status(self.status())
                 }
                 Err(error) => Response::Error(IpcError::Rejected(error.to_string())),
@@ -1926,6 +1961,38 @@ mod tests {
             status.permission,
             Permission::Missing,
             "the report is the transport's"
+        );
+    }
+
+    #[test]
+    fn the_first_status_a_socket_answers_is_a_probe_not_the_default() {
+        // `#495`: the socket starts answering as soon as it is bound, which is
+        // before the process has asked for its grants, and a launch reads the
+        // first answer it gets to choose between Settings and the permission
+        // step. The transport's answer before it is asked is its own default —
+        // `missing` — so a launch after an update would open the permission
+        // list for a grant that is fine.
+        let mut daemon = Daemon::new(FakeTransport::new(), config());
+        assert_eq!(daemon.transport().request_calls(), 0, "nothing has asked");
+        let Response::Status(first) = daemon.handle(Request::Status) else {
+            panic!("a status request answers with a status");
+        };
+        assert_eq!(
+            daemon.transport().request_calls(),
+            1,
+            "the first answer asks the transport before it reports"
+        );
+        assert_eq!(first.permission, Permission::Granted);
+        // A window polls every tick: the next answers are the record, not
+        // another ask for the grants.
+        let Response::Status(second) = daemon.handle(Request::Status) else {
+            panic!("a status request answers with a status");
+        };
+        assert_eq!(second.permission, Permission::Granted);
+        assert_eq!(
+            daemon.transport().request_calls(),
+            1,
+            "asked once, then answered from what was recorded"
         );
     }
 

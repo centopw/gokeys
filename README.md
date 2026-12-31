@@ -35,12 +35,12 @@ Your keyboard has no `ế` or `ư`. goKeys turns ordinary keys into Vietnamese l
 1. Download **goKeys.dmg** from [Releases](https://github.com/centopw/gokeys/releases) and open it.
 2. Drag **goKeys** onto **Applications**.
 3. Open goKeys. macOS will refuse the first time, because this beta is not registered with Apple. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
-4. Follow the short setup. goKeys asks for permission to read and type keys: turn on **goKeys** under **Accessibility**, and under **Input Monitoring** if macOS asks.
+4. Follow the short setup. goKeys needs one permission to read and type keys: turn on **goKeys** under **Accessibility**.
 5. Quit other Vietnamese keyboards, so letters are not typed twice.
 
 A **V** in the menu bar means you can type.
 
-**After an update** you have to give the permission again: remove goKeys from the Accessibility list with **–**, then add it back. This goes away once releases are signed with an Apple developer account.
+**Updating from 0.2.0 or older** you have to give the permission once more: remove goKeys from the **Accessibility** list with **–**, then add it back. If goKeys is also listed under **Input Monitoring**, remove it there and leave it out: goKeys no longer needs it, and the old entry blocks your typing. From 0.3.0 on, updates keep it. macOS may still ask you to click **Open Anyway** (step 3) for each new download, because goKeys is not registered with Apple.
 
 **To remove it**, turn off **Khởi động cùng máy** (start at login) in the settings window, quit goKeys from the menu bar and drag it to the Trash. Your settings stay in `~/Library/Application Support/gokeys`; delete that folder too if you want them gone.
 
@@ -49,7 +49,7 @@ A **V** in the menu bar means you can type.
 | What you see | What to do |
 |---|---|
 | **E** in the menu bar | Press <kbd>⌥</kbd> <kbd>Z</kbd>. |
-| The menu asks for permission | Follow step 4 above. If the switch is already on, remove goKeys from the list and add it again. |
+| The menu asks for permission | Follow step 4 above. If the switch is already on, remove goKeys from the list and add it again. Also remove it from **Input Monitoring** if it is listed there. |
 | It stops in one place, such as a password box | Normal. macOS hides those keys from every app. It comes back when you leave the box. |
 | Letters appear twice | Another Vietnamese keyboard is running. Quit it. |
 
@@ -87,4 +87,8 @@ cargo test --workspace
 | `apps/settings` | The window and the menu-bar panel |
 | `docs` | Why things work the way they do |
 
-To publish a version, change `version` in `Cargo.toml`, then push a tag with the same number (`v0.1.0`). GitHub runs every check, builds the app for both kinds of Mac and publishes it.
+To publish a version, change `version` in `Cargo.toml`, then push a tag with the same number (`v0.1.0`). GitHub runs every check, builds the app for both kinds of Mac, signs it and publishes it. Signing needs the certificate made once with `scripts/dev-signing.sh --release`. Keep its backup: a new certificate means everyone has to give the permission again.
+
+## License
+
+goKeys is free software under the [GNU GPL 3.0](LICENSE). Its typing engine is ported from [OpenKey](https://github.com/tuyenvm/OpenKey), © 2019 Tuyen Mai, also GPL 3.0.

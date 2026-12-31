@@ -14,7 +14,20 @@ let apps = []; // the per-app table as last read or saved
 let appChoices = []; // the installed bundles "Thêm ứng dụng" offers
 let macrosAll = false; // whether the whole shortcut table is shown
 let converted = ""; // the last conversion, for "Sao chép kết quả"
-let routed = null; // the last row Rust asked the window to scroll to
+let routed = null; // the last page Rust asked the window to open
+let activePage = "main"; // the sidebar page on screen
+const WINDOW_PAGES = ["main", "tat", "app", "phim", "ma", "may"];
+/* A slug from `--page`, the menu, or the old pages, mapped to the page that now
+ * holds it: every existing shortcut still goes where it says. */
+const PAGE_ROUTE = {
+  "": "main",
+  "tong-quan": "main",
+  "phim-tat": "phim",
+  "go-tat": "tat",
+  "chuyen-ma": "ma",
+  "ung-dung": "app",
+  "gioi-thieu": "may",
+};
 let popApp = null; // the app whose popover is open, by id
 
 const $ = (selector, node = document) => node.querySelector(selector);
@@ -53,14 +66,14 @@ function recNote(text) {
 }
 
 /* ---- the footer ---------------------------------------------------------- */
-const baseHint = T.footer.hint;
 let hintTimer = 0;
 
-/* The footer's one line: what just happened, else the standing sentence. */
+/* The footer's one line, only while it says something: a save result or an
+ * error. It clears itself, and an empty line takes no space. */
 function say(text) {
   $("#hint").textContent = text;
   clearTimeout(hintTimer);
-  hintTimer = setTimeout(() => ($("#hint").textContent = baseHint), 6000);
+  hintTimer = setTimeout(() => ($("#hint").textContent = ""), 6000);
 }
 
 function report(message) {
@@ -77,6 +90,31 @@ function fail(what, error) {
   report(`${what}: ${error}`);
   say(T.footer.failed(what));
 }
+
+/* The language pair is a plain choice: one field, no popup. */
+document.addEventListener("click", (event) => {
+  const choice = event.target.closest?.('[data-choice="language"]');
+  if (choice && view) persistField("language", choice.dataset.value);
+});
+
+/* The pair is a radio group: arrow keys move the choice and the focus, Home
+ * and End jump to the ends, as a native radio group does. */
+$("#lang").addEventListener("keydown", (event) => {
+  const buttons = $$("[data-choice=language]");
+  const target = radioTarget(event, buttons);
+  if (!target) return;
+  for (const button of buttons) {
+    button.setAttribute("aria-checked", button === target ? "true" : "false");
+    button.tabIndex = button === target ? 0 : -1;
+  }
+  $("#lang").classList.toggle("en", target.dataset.value !== "vietnamese");
+  target.focus();
+  if (view) {
+    // A refused save keeps the stored choice marked, as the click path does:
+    // the pair is repainted from the view once the answer is in.
+    persistField("language", target.dataset.value).then(paintLanguage);
+  }
+});
 
 /* ---- saving -------------------------------------------------------------- */
 /* One field, written as one field. `render` adopts the answer, so the window
@@ -111,14 +149,18 @@ function buildPage() {
   document.title = "goKeys";
   document.documentElement.lang = "vi";
 
+  for (const page of WINDOW_PAGES) $(`#nav-label-${page}`).textContent = T.pages[page];
+  for (const nav of $$("[data-nav]")) {
+    nav.addEventListener("click", () => showPage(nav.dataset.nav, true));
+  }
+  showPage("main");
   $("#h-thu").textContent = T.tryHeading;
-  $("#h-khi").textContent = T.h_khi;
-  $("#h-nhanh").textContent = T.h_nhanh;
+  $("#adv-label").textContent = T.advancedHeading;
   $("#h-phim").textContent = T.h_phim;
   $("#h-app").textContent = T.h_app;
   $("#h-sua").textContent = T.h_sua;
   $("#h-tat").textContent = T.h_tat;
-  $("#h-ma").textContent = T.h_ma;
+  $("#h-ma").textContent = T.convert.title;
   $("#h-may").textContent = T.h_may;
 
   const tryInput = $("#try");
@@ -126,12 +168,14 @@ function buildPage() {
   tryInput.setAttribute("aria-label", T.tryHeading);
 
   $("#g-khi").innerHTML = T.khi.map(tick).join("");
-  $("#g-nhanh").innerHTML = T.nhanh.map(tick).join("");
+  $("#g-adv").innerHTML = [...T.advanced, ...T.nhanh].map(tick).join("");
   $("#g-app").innerHTML = T.app.map(tick).join("");
   $("#g-sua").innerHTML = T.sua.map(tick).join("");
+  $("#g-conv").innerHTML = tick(T.convert.removeMarks);
   $("#g-macro").innerHTML = T.macroToggles.map(tick).join("");
   $("#g-hold").innerHTML = T.hold.map(tick).join("");
-  $("#g-beep").innerHTML = tick(T.beep);
+  // Not a field of its own: the sound is one bit of the switch shortcut.
+  $("#g-beep").innerHTML = `<label class="ph" data-tip="${esc(T.beep[2])}"><input type="checkbox" id="beep">${esc(T.beep[1])}</label>`;
   $("#g-sys").innerHTML = T.system
     .filter(([, , , platform]) => !platform || platform === "mac")
     .map(tick)
@@ -157,11 +201,17 @@ function buildPage() {
   add.textContent = T.macro.add;
   add.setAttribute("data-tip", "Thêm một từ gõ tắt");
 
-  // The converter's sentence and its actions.
-  $("#conv-title").innerHTML =
-    `${T.convert.title} ${T.convert.from} <button class="pick" id="pick-cfrom" type="button"></button> ` +
-    `${T.convert.to} <button class="pick" id="pick-cto" type="button"></button>, ` +
-    `<button class="pick" id="pick-ccase" type="button"></button>.`;
+  // The converter's three choices, one row each.
+  $("#conv-title").innerHTML = [
+    ["from", T.convert.fromLabel],
+    ["to", T.convert.toLabel],
+    ["case", T.convert.caseLabel],
+  ]
+    .map(
+      ([key, label]) =>
+        `<div class="row"><span class="name">${esc(label)}</span><button class="pick" id="pick-c${key}" type="button"></button></div>`,
+    )
+    .join("");
   $("#pick-cfrom").setAttribute("data-tip", T.convert.tip);
   const run = $("#clipboard-convert");
   run.textContent = T.convert.run;
@@ -180,14 +230,17 @@ function buildPage() {
 
   // Hệ thống.
   $("#xem-sum").setAttribute("data-tip", T.convert.preview);
-  $("#tt-sum").textContent = T.technical.summary;
-  $("#reset").textContent = T.reset.label;
+  $("#tt-label").textContent = T.technical.summary;
+  $("#reset-label").textContent = T.reset.label;
   $("#reset").setAttribute("data-tip", T.reset.detail);
-  $("#repo").textContent = T.repo;
+  $("#repo-label").textContent = T.repo;
   $("#repo").setAttribute("data-tip", "Mở trang goKeys trên GitHub");
-  $("#guide").textContent = T.guide.review;
+  $("#guide-label").textContent = T.guide.review;
   $("#guide").setAttribute("data-tip", "Mở lại các bước thiết lập ban đầu");
-  $("#support").textContent = T.setup.pages[4].title;
+  $("#reset-permission-label").textContent = T.notice.permission.again;
+  $("#perm-fix-label").textContent = T.permissionFix;
+  $("#perm-access-label").textContent = platWords().accessibility;
+  $("#support-label").textContent = T.setup.pages[4].title;
   $("#support").setAttribute("data-tip", T.guide.supportTip);
   $("#tt-list").innerHTML = [
     ["keys", T.technical.keys],
@@ -201,6 +254,25 @@ function buildPage() {
 
   // The shortcut table's own words.
   paintMacroForm();
+}
+
+/* One page at a time: the sidebar names the six, and the heading follows. */
+function showPage(id, focus = false) {
+  if (!WINDOW_PAGES.includes(id)) id = "main";
+  const changed = activePage !== id;
+  activePage = id;
+  // A recording belongs to the page that started it: leaving Phím tắt must
+  // release the hold, not keep swallowing keys on the page now shown.
+  if (changed && recorder.active) recorder.blur();
+  for (const page of $$("[data-view]")) page.hidden = page.dataset.view !== id;
+  for (const nav of $$("[data-nav]")) {
+    if (nav.dataset.nav === id) nav.setAttribute("aria-current", "page");
+    else nav.removeAttribute("aria-current");
+  }
+  $("#page-title").textContent = T.pages[id];
+  if (changed) $("#b").scrollTop = 0;
+  if (view) paintNotice();
+  if (focus) $("#page-title").focus();
 }
 
 /* One tick row: a checkbox and its label, with the sheet's explanation as the
@@ -223,16 +295,8 @@ function paintMacroForm() {
   $("#m-value").setAttribute("placeholder", "Hà Nội");
 }
 
-/* ---- the four choices in the sentence ----------------------------------- */
+/* ---- the three dropdown rows and the language pair ---------------------- */
 const PICKERS = {
-  lang: () => ({
-    id: "pick-lang",
-    label: "Ngôn ngữ",
-    options: T.language.map(([value, label, detail]) => ({ value, label, detail })),
-    value: view.config.language,
-    text: (option) => label(T.languageInSentence, option.value),
-    onChange: (value) => persistField("language", value),
-  }),
   method: () => ({
     id: "pick-method",
     label: "Kiểu gõ",
@@ -257,6 +321,10 @@ const PICKERS = {
 };
 
 function paintSentence() {
+  $("#l-lang").textContent = "Ngôn ngữ";
+  $("#l-method").textContent = PICKERS.method().label;
+  $("#l-encoding").textContent = PICKERS.encoding().label;
+  $("#l-tone").textContent = PICKERS.tone().label;
   for (const pick of Object.values(PICKERS)) {
     const config = pick();
     const chosen = config.options.find((option) => option.value === config.value);
@@ -269,6 +337,18 @@ function paintSentence() {
       onChange: config.onChange,
     });
   }
+}
+
+/* The language pair is the reference's segmented control: the chosen word is
+ * painted from the config, and the slider follows it. */
+function paintLanguage() {
+  const value = view.config.language;
+  for (const button of $$("[data-choice=language]")) {
+    const chosen = button.dataset.value === value;
+    button.setAttribute("aria-checked", chosen ? "true" : "false");
+    button.tabIndex = chosen ? 0 : -1;
+  }
+  $("#lang").classList.toggle("en", value !== "vietnamese");
 }
 
 /* ---- the converter's three choices ------------------------------------- */
@@ -314,6 +394,7 @@ function render(next) {
   if (next) view = next;
   if (!view) return;
   paintSentence();
+  paintLanguage();
   paintSwitches();
   paintConverter();
   paintTryPlaceholder();
@@ -326,24 +407,20 @@ function render(next) {
   paintRoute();
 }
 
-/* A slug from `--page`, the menu, or the old pages, mapped to the row that now
- * holds it: every existing shortcut still goes where it says. */
-const ROW = {
-  "": "",
-  "tong-quan": "",
-  "phim-tat": "phim",
-  "go-tat": "tat",
-  "chuyen-ma": "ma",
-  "ung-dung": "app",
-  "gioi-thieu": "may",
-};
-
 function paintRoute() {
-  if (typeof view.page !== "string" || view.page === routed) return;
-  routed = view.page;
-  const id = ROW[view.page];
-  if (!id) return;
-  $(`#${id}`)?.scrollIntoView({ block: "start" });
+  if (!view || typeof view.page !== "string") return;
+  // A request number, not the page name: the menu asking for the page that is
+  // already up is still a request (it may have been left since), and the draft
+  // compares the same number to let a newer request win after the guide.
+  const request = typeof view.page_request === "number" ? view.page_request : view.page;
+  // The toolbar asks for the new page ids (`--page phim`), the old slugs still
+  // answer, and anything else opens the first page rather than nothing.
+  const target = PAGE_ROUTE[view.page] ?? (WINDOW_PAGES.includes(view.page) ? view.page : "main");
+  // An answered request stays answered: every live update repeats it, and must
+  // not take the person off the page they chose since.
+  if (request === routed) return;
+  routed = request;
+  showPage(target);
 }
 
 function paintSwitches() {
@@ -358,15 +435,25 @@ function paintSwitches() {
   if (beep && beep.checked !== on) beep.checked = on;
 }
 
+/* The sidebar's one status word follows the same source as the notice above the
+ * page: a missing grant is not "Đang hoạt động", and the colour follows it. */
 function paintFooter() {
   const daemon = view.daemon;
   const status = $("#st");
   const words = T.footer.status;
+  const noGrant = ["missing", "partial", "stale-entry", "revoked-while-running"].includes(
+    daemon.permission,
+  );
   if (!daemon.connected) {
     status.textContent = words.off;
     status.className = "bad";
   } else if (daemon.paused_by_engine || daemon.paused_by) {
     status.textContent = words.paused;
+    status.className = "bad";
+  } else if (noGrant) {
+    /* Accessibility is granted and an old Giám sát đầu vào entry is what stops
+     * the letters, so the sidebar names the removal, never "chưa có quyền". */
+    status.textContent = daemon.permission === "partial" ? words.oldEntry : words.noPermission;
     status.className = "bad";
   } else if (daemon.health === "healthy") {
     status.textContent = words.healthy;
@@ -375,7 +462,6 @@ function paintFooter() {
     status.textContent = daemon.reason;
     status.className = "bad";
   }
-  if ($("#hint").textContent === "") $("#hint").textContent = baseHint;
 }
 
 function openGuideAtAccess() {
@@ -395,30 +481,30 @@ function noticeOf() {
   if (daemon.connected && permission === "missing") {
     const n = T.notice.permission;
     return {
+      kind: "permission",
       title: n.title,
       detail: n.detail,
       go: [T.guide.open, openGuideAtAccess],
-      link: [n.again, () => resetPermission()],
       icon: true,
     };
   }
   if (daemon.connected && permission === "partial") {
     const n = T.notice.partial;
-    return { title: n.title, detail: n.detail, go: [T.guide.open, openGuideAtAccess] };
+    return { kind: "permission", title: n.title, detail: n.detail, go: [T.guide.open, openGuideAtAccess] };
   }
   if (daemon.connected && permission === "stale-entry") {
     const n = T.notice.stale;
     return {
+      kind: "permission",
       title: n.title,
       detail: n.detail,
       go: [T.guide.open, openGuideAtAccess],
-      link: [n.again, () => resetPermission()],
       icon: true,
     };
   }
   if (daemon.connected && permission === "revoked-while-running") {
     const n = T.notice.revoked;
-    return { title: n.title, detail: n.detail, go: [T.guide.open, openGuideAtAccess] };
+    return { kind: "permission", title: n.title, detail: n.detail, go: [T.guide.open, openGuideAtAccess] };
   }
   if (!daemon.connected) {
     const n = daemon.retry ? T.notice.offlineFailed : T.notice.offline;
@@ -449,8 +535,15 @@ function noticeOf() {
 function paintNotice() {
   const notice = noticeOf();
   const box = $("#note");
-  box.hidden = !notice;
-  if (!notice) return;
+  // The permission page names the missing grants and carries their own button,
+  // so the same notice would be a second main action on that page — except for
+  // the removal state: its one row says "đã cấp", which is true, and the old
+  // entry in Giám sát đầu vào has no row to live on. There the notice is the
+  // only place that can say what to do.
+  const onPermissionPage =
+    notice?.kind === "permission" && activePage === "may" && view?.daemon?.permission !== "partial";
+  box.hidden = !notice || onPermissionPage;
+  if (!notice || onPermissionPage) return;
   $("#note-title").textContent = notice.title;
   $("#note-detail").textContent = notice.detail;
   $("#note-icon").hidden = !notice.icon;
@@ -483,15 +576,20 @@ function paintEngine() {
       : said.none
     : "—";
   const words = T.permissionWord;
-  const accessibility = !daemon.connected ? words.unknown : daemon.permission === "granted" ? words.granted : words.missing;
-  const monitoring = !daemon.connected
+  const permission = daemon.permission;
+  const unknown = !daemon.connected || permission === "unknown";
+  // One row: the only grant goKeys needs is Accessibility. A partial grant is
+  // Accessibility on with an old goKeys entry still in Giám sát đầu vào, and
+  // that row belongs to the permission notice, not to a permission goKeys uses.
+  const accessibility = unknown
     ? words.unknown
-    : daemon.permission === "granted"
+    : permission === "granted" || permission === "partial"
       ? words.granted
-      : daemon.permission === "partial"
-        ? words.missing
-        : words.missing;
-  $("#perm-line").textContent = T.permissionLine(accessibility, monitoring);
+      : words.missing;
+  $("#perm-access").textContent = accessibility;
+  // The removal state has no button here: the notice's "Mở hướng dẫn" opens the
+  // same pane, and "Xoá mục cũ" would read as goKeys deleting the entry itself.
+  $("#perm-fix-row").hidden = unknown || permission === "granted" || permission === "partial";
   $("#version").textContent = T.version(view.version);
 }
 
@@ -697,40 +795,89 @@ function modeOf(entry) {
 
 function paintApps() {
   const box = $("#apps");
+  const list = $("#app-list");
   // An id with no app of its own — a service the daemon recorded when it came
-  // frontmost — has no name and no place in the sentence.
+  // frontmost — has no name and no place in the list.
   const named = apps.map((entry, index) => ({ entry, index })).filter(({ entry }) => entry.name);
-  if (!named.length) {
-    box.textContent = T.appsEmpty;
-  } else {
-    const groups = ["vietnamese", "english", "excluded"].map((mode) =>
-      named
-        .filter(({ entry }) => modeOf(entry) === mode)
-        .map(
-          ({ entry, index }) =>
-            `<button class="pick" type="button" data-app="${index}" data-tip="${esc(
-              T.addApp[1],
-            )}">${esc(entry.name)}${
-              entry.encoding && entry.encoding !== view.config.encoding
-                ? ` (${esc(label(T.encoding, entry.encoding))})`
-                : ""
-            }</button>`,
-        ),
-    );
-    box.innerHTML =
-      groups
-        .map((buttons, at) => (buttons.length ? `${T.where[["vietnamese", "english", "excluded"][at]]} ${buttons.join(", ")}.` : ""))
-        .filter(Boolean)
-        .join(" ") +
-      ` <button class="pick" type="button" id="app-add" data-tip="${esc(T.addApp[1])}">${esc(T.addApp[0])}</button>`;
-    Menu.set($("#app-add"), {
-      label: T.addApp[0],
-      options: addableApps().map((row) => ({ value: row.id, label: row.name, detail: row.id })),
-      value: null,
-      placeholder: T.addApp[0],
-      onChange: (id) => addApp(id),
+  box.hidden = named.length > 0;
+  box.textContent = named.length ? "" : T.appsEmpty;
+  // A live update with the same apps, charset and install list draws the same
+  // rows: replacing them would drop the keyboard focus of the person typing.
+  const key = JSON.stringify({
+    apps: apps.map((entry) => [entry.id, entry.name, entry.language, entry.encoding, entry.excluded]),
+    encoding: view?.config?.encoding ?? "",
+    choices: appChoices.map((row) => [row.id, row.name]),
+  });
+  const active = document.activeElement;
+  const rowOfFocus = active && list.contains(active) ? active.closest("[data-app-id]") : null;
+  const focus = rowOfFocus
+    ? {
+        id: rowOfFocus.dataset.appId,
+        kind: active.id?.startsWith("app-mode-")
+          ? "mode"
+          : active.id?.startsWith("app-remove-")
+            ? "remove"
+            : "name",
+      }
+    : null;
+  const rebuild = key !== appsPaintKey;
+  if (rebuild) {
+    appsPaintKey = key;
+    list.innerHTML = named
+      .map(
+        ({ entry, index }) =>
+          `<li class="app-row" data-app-id="${esc(entry.id)}"><button class="app-name" type="button" data-app="${index}" data-tip="Bảng mã riêng của ứng dụng">${esc(
+            entry.name,
+          )}${
+            entry.encoding && entry.encoding !== view.config.encoding
+              ? ` <span class="quiet">(${esc(label(T.encoding, entry.encoding))})</span>`
+              : ""
+          }</button><button class="gk-box" id="app-mode-${index}" type="button" data-tip="Cách gõ trong ứng dụng này"></button><button class="x" id="app-remove-${index}" data-remove-app="${index}" type="button" aria-label="${esc(
+            T.removeApp,
+          )} ${esc(entry.name)}"><svg viewBox="0 0 12 12" width="12" height="12"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></li>`,
+      )
+      .join("");
+  }
+  // The box states the stored mode on every paint: Menu moves its own box
+  // before onChange, so a refused save would otherwise keep the unsaved mode.
+  for (const { entry, index } of named) {
+    const box = $(`#app-mode-${index}`);
+    if (!box) continue;
+    Menu.set(box, {
+      label: T.panel.modeLabel,
+      options: T.appModes.map(([value, label]) => ({ value, label })),
+      value: modeOf(entry),
+      onChange: (mode) =>
+        changeApp(index, (row) => {
+          row.excluded = mode === "excluded";
+          row.language = mode === "excluded" ? "" : mode;
+        }),
     });
   }
+  // The rows changed under the person (a mode choice, a remove, a live edit
+  // from elsewhere): give the same control of the same app back its focus.
+  if (rebuild && focus) {
+    const index = apps.findIndex((entry) => entry.id === focus.id);
+    const target =
+      index < 0
+        ? null
+        : focus.kind === "mode"
+          ? $(`#app-mode-${index}`)
+          : focus.kind === "remove"
+            ? $(`#app-remove-${index}`)
+            : $$("#app-list .app-name").find(
+                (button) => button.closest("[data-app-id]")?.dataset.appId === focus.id,
+              );
+    (target ?? $("#app-add"))?.focus();
+  }
+  $("#app-add-label").textContent = T.addApp[0];
+  Menu.set($("#app-add"), {
+    label: T.addApp[0],
+    options: addableApps().map((row) => ({ value: row.id, label: row.name, detail: row.id })),
+    value: null,
+    placeholder: T.addApp[0],
+    onChange: (id) => addApp(id),
+  });
   if (popApp && apps.some((entry) => entry.id === popApp)) paintPopover();
   else if (popApp) hidePopover();
 }
@@ -758,6 +905,9 @@ async function refreshApps() {
 }
 
 let appsSignature = "";
+/* What the per-app list currently draws: a live render that changes nothing
+ * here must not replace the rows under a focused control. */
+let appsPaintKey = "";
 
 function addApp(id) {
   if (!id) return;
@@ -793,21 +943,7 @@ function paintPopover() {
   const entry = apps[index];
   pop.innerHTML =
     `<h3>${esc(entry.name)}</h3>` +
-    `<button class="pick" type="button" id="pop-mode" data-tip="Cách gõ trong ứng dụng này"></button>` +
-    `<button class="pick" type="button" id="pop-encoding" data-tip="Bảng mã trong ứng dụng này"></button>` +
-    `<button class="link" type="button" id="pop-remove" data-tip="Ứng dụng này sẽ dùng cài đặt chung">${esc(
-      T.removeApp,
-    )}</button>`;
-  Menu.set($("#pop-mode"), {
-    label: "Cách gõ",
-    options: T.appModes.map(([value, label]) => ({ value, label })),
-    value: modeOf(entry),
-    onChange: (mode) =>
-      changeApp(index, (row) => {
-        row.excluded = mode === "excluded";
-        row.language = mode === "excluded" ? "" : mode;
-      }),
-  });
+    `<button class="pick" type="button" id="pop-encoding" data-tip="Bảng mã trong ứng dụng này"></button>`;
   Menu.set($("#pop-encoding"), {
     label: T.panel.encodingLabel,
     options: [{ value: "", label: T.keepEncoding }, ...T.encoding.map(([value, label, detail]) => ({ value, label, detail }))],
@@ -816,7 +952,7 @@ function paintPopover() {
   });
   placePopover();
   if (!pop.matches(":popover-open")) pop.showPopover();
-  $("#pop-mode").focus();
+  $("#pop-encoding").focus();
 }
 
 /* The popover follows its button when the page reflows or scrolls under it. */
@@ -965,6 +1101,8 @@ async function runTyping() {
   try {
     const typed = await invoke("type_text", { text: input.value });
     out.textContent = typed?.output ?? "";
+    // Longer than its box: show the word being typed, not the first one.
+    out.scrollLeft = out.scrollWidth;
   } catch (error) {
     report(`type_text: ${error}`);
   }
@@ -1065,31 +1203,34 @@ $("form[data-add]").addEventListener("submit", (event) => {
   writeMacro({ key, value, enabled: true }).then(() => $("#m-key").focus());
 });
 
-/* The app sentence: a name opens its popover. */
-$("#apps").addEventListener("click", (event) => {
+/* The app list: a name opens its encoding popover, and the row's own controls
+ * set the mode or remove the app. */
+$("#app-list").addEventListener("click", (event) => {
+  const remove = event.target.closest("[data-remove-app]");
+  if (remove) {
+    const gone = apps[Number(remove.dataset.removeApp)];
+    if (!gone) return;
+    removeApp(gone.id)
+      .then((rows) => {
+        apps = rows;
+        appsSignature = JSON.stringify(apps);
+        if (popApp === gone.id) {
+          popApp = null;
+          hidePopover();
+        }
+        paintApps();
+      })
+      .catch((error) => fail(T.removeApp, error));
+    return;
+  }
   const button = event.target.closest("button[data-app]");
   if (!button) return;
   popApp = apps[Number(button.dataset.app)]?.id ?? null;
   if (popApp) paintPopover();
 });
-$("#apps").addEventListener("keydown", (event) => {
+$("#app-list").addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
   if (popApp) hidePopover();
-});
-$("#pop").addEventListener("click", (event) => {
-  if (event.target.id !== "pop-remove") return;
-  const index = apps.findIndex((entry) => entry.id === popApp);
-  if (index < 0) return;
-  const gone = apps[index];
-  removeApp(gone.id)
-    .then((rows) => {
-      apps = rows;
-      appsSignature = JSON.stringify(apps);
-      popApp = null;
-      hidePopover();
-      paintApps();
-    })
-    .catch((error) => fail(T.removeApp, error));
 });
 $("#pop").addEventListener("toggle", (event) => {
   if (event.newState !== "closed") return;
@@ -1115,6 +1256,8 @@ $("#guide").addEventListener("click", () => {
 $("#support").addEventListener("click", () => {
   openSetup("support").catch((error) => fail(T.setup.pages[4].title, error));
 });
+$("#perm-fix").addEventListener("click", openGuideAtAccess);
+$("#reset-permission").addEventListener("click", resetPermission);
 $("#tt-sum").addEventListener("click", () => say(T.technical.copy));
 $("#tt-list").addEventListener("click", () => copyErrorInfo());
 $("#tt").addEventListener("toggle", (event) => {
@@ -1185,6 +1328,8 @@ function saveDraft() {
     sessionStorage.setItem(
       DRAFT_ID,
       JSON.stringify({
+        page: activePage,
+        request: view?.page_request ?? null,
         scroll: scroller?.scrollTop ?? 0,
         source: $("#conv-source")?.value ?? "",
         macros: [$("#m-key")?.value ?? "", $("#m-value")?.value ?? ""],
@@ -1212,6 +1357,13 @@ function restoreDraft() {
     report(`draft: ${error}`);
   }
   if (!saved) return;
+  // A page the menu asked for while the guide was open wins over the draft's:
+  // the render already opened it, and its request is newer than the saved one.
+  const newerRequest =
+    Number.isInteger(saved.request) &&
+    Number.isInteger(view?.page_request) &&
+    view.page_request > saved.request;
+  if (saved.page && !newerRequest) showPage(saved.page);
   // A draft is one visit's, not a setting: put back once, then forget it so a
   // later open of Settings starts clean.
   try {
@@ -1244,7 +1396,6 @@ async function boot() {
     say("Cửa sổ này cần Tauri: chạy scripts/run-ui.sh để mở bản thật.");
     return;
   }
-  say(baseHint);
   try {
     render(await invoke("view"));
     // After the first paint: the draft's two previews read the config, and the
