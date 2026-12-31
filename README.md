@@ -1,79 +1,92 @@
 <p align="center"><img src="apps/settings/icons/icon_128x128.png" width="96" alt=""></p>
 <h1 align="center">goKeys</h1>
-<p align="center">Bộ gõ tiếng Việt cho máy Mac.</p>
-<p align="center"><a href="README.en.md">English</a> · <a href="https://github.com/centopw/gokeys/releases">Tải về</a> · <a href="https://github.com/centopw/gokeys/issues">Báo lỗi</a></p>
+<p align="center">Bộ gõ tiếng Việt cho Mac.</p>
+<p align="center"><a href="https://github.com/centopw/gokeys/releases">Tải về</a> · <a href="https://github.com/centopw/gokeys/issues">Báo lỗi</a> · <a href="README.en.md">English</a></p>
 
-Bàn phím không có sẵn chữ `ế` hay `ư`. goKeys ghép các phím bạn gõ thành chữ tiếng Việt:
-
-| Bạn gõ | Kết quả | Kiểu gõ |
-|---|---|---|
-| `tieengs Vieetj` | tiếng Việt | Telex |
-| `tie61ng Vie65t` | tiếng Việt | VNI |
+goKeys gõ được Telex và VNI, viết lại từ OpenKey, miễn phí và mã nguồn mở. App đang ở bản beta, mình dùng hằng ngày trên máy mình.
 
 ![Cửa sổ cài đặt goKeys](docs/images/window.png)
 
-## Tính năng
+## Có gì trong này
 
-- **Đổi Việt / Anh bằng một phím tắt.** Nhấn <kbd>⌥</kbd> <kbd>Z</kbd>. Thanh menu hiện **V** hoặc **E**.
-- **Nhớ theo từng ứng dụng.** Chat thì gõ tiếng Việt, viết code thì gõ tiếng Anh, không cần đổi tay.
-- **Gõ tắt.** Gõ `vn` ra `Việt Nam`.
-- **Gõ thử trước.** Cửa sổ cài đặt có ô gõ thử, dùng được ngay cả khi chưa cấp quyền.
-- **Nhiều bảng mã.** Gõ và chuyển mã Unicode, TCVN3 (ABC), VNI Windows, Unicode tổ hợp và CP1258.
-- **Báo rõ khi có lỗi.** Khi macOS chặn goKeys hoặc ứng dụng khác khoá bàn phím, menu cho biết lý do và cách xử lý.
-- **Riêng tư.** goKeys không kết nối mạng và không lưu những gì bạn gõ.
+- Bấm <kbd>⌥</kbd> <kbd>Z</kbd> để chuyển Việt / Anh, thích phím khác thì đổi. Nhìn chữ **V** hay **E** trên thanh menu là biết đang ở chế độ nào.
+- Nhớ ngôn ngữ của từng app: vào app chat thì gõ tiếng Việt, sang app code thì tự về tiếng Anh.
+- Gõ tắt, ví dụ `vn` thành `Việt Nam`.
+- Hỗ trợ Unicode, TCVN3 (ABC), VNI Windows, Unicode tổ hợp và CP1258, có sẵn công cụ chuyển mã cho mấy văn bản cũ.
+- Đang gõ mà bị macOS hay app khác chặn thì goKeys báo ngay trên menu, kèm cách sửa.
+- Không kết nối mạng, không lưu lại những gì bạn gõ.
 
-## Dùng được chưa?
+### Gõ thông minh (thử nghiệm)
 
-| Hệ điều hành | Tình trạng |
-|---|---|
-| macOS 12 trở lên, chip Apple và Intel | **Bản thử nghiệm (beta).** Tác giả dùng hằng ngày. |
-| Windows, Linux | Chưa dùng được. Đã có mã nguồn nhưng chưa có bản cài đặt. |
+Bật lên thì gõ được cả câu như `tôi quên password rồi` mà không phải chuyển Việt / Anh. goKeys tự đoán từng từ, đoán sai thì bấm <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>Z</kbd> để đổi lại từ vừa gõ.
 
-**Gõ thông minh (thử nghiệm).** Tự nhận biết từng từ, nên gõ được `tôi quên password rồi` mà không cần đổi qua lại. Tính năng này tắt sẵn; bật **Gõ thông minh** ở trang **Bộ gõ** trong cửa sổ cài đặt. Từ nào sai thì nhấn <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>Z</kbd> để đổi lại. Chỉ dùng với bảng mã Unicode.
+Tính năng này mặc định tắt và chỉ chạy với bảng mã Unicode. Muốn thử thì bật **Gõ thông minh** ở trang **Bộ gõ**.
 
-## Cài đặt trên Mac
+## Cài đặt
 
-Dùng [Homebrew](https://brew.sh):
+Cần macOS 12 trở lên, máy chip Apple hay Intel đều được. Windows và Linux chưa có bản cài.
+
+Có [Homebrew](https://brew.sh) thì chạy:
 
 ```sh
 brew install --cask centopw/tap/gokeys
 ```
 
-Nếu Homebrew báo tap chưa được tin cậy, chạy `brew trust --cask centopw/tap/gokeys` rồi thử lại. Nếu đã cài goKeys bằng tay, thoát ứng dụng rồi thêm `--force` để Homebrew quản lý bản đó; cài đặt của bạn vẫn giữ nguyên. Sau đó mở goKeys và làm tiếp từ bước 3.
+Không thì tải **goKeys.dmg** ở trang [Releases](https://github.com/centopw/gokeys/releases), mở ra rồi kéo goKeys vào Applications.
 
-Hoặc cài bằng tay:
+Cài xong, mở goKeys lên:
 
-1. Tải **goKeys.dmg** ở trang [Releases](https://github.com/centopw/gokeys/releases) rồi mở ra.
-2. Kéo **goKeys** vào **Applications**.
-3. Mở goKeys. Lần đầu macOS sẽ không cho mở vì bản thử nghiệm chưa đăng ký với Apple. Vào **Cài đặt hệ thống → Quyền riêng tư & Bảo mật**, kéo xuống dưới và bấm **Vẫn mở**.
-4. Làm theo hướng dẫn trong cửa sổ. goKeys cần một quyền để đọc và gõ phím: bật **goKeys** trong mục **Trợ năng**.
-5. Thoát các bộ gõ tiếng Việt khác để chữ không bị gõ hai lần.
+1. macOS sẽ chặn ở lần mở đầu tiên vì goKeys chưa đăng ký với Apple. Vào **Cài đặt hệ thống → Quyền riêng tư & Bảo mật**, kéo xuống cuối rồi bấm **Vẫn mở**.
+2. Làm theo hướng dẫn trên màn hình để bật goKeys trong mục **Trợ năng**. Chưa bật thì goKeys chưa gõ được trong các app khác.
+3. Nhớ tắt bộ gõ cũ (OpenKey, EVKey, Unikey...), không thì chữ bị gõ đúp.
 
-Thanh menu hiện chữ **V** là gõ được.
+<details>
+<summary>Homebrew báo lỗi khi cài?</summary>
 
-**Cập nhật:** chạy `brew upgrade --cask gokeys` rồi mở lại goKeys; chưa mở lại thì chưa gõ được. Nếu không dùng Homebrew, thoát goKeys, tải **goKeys.dmg** mới và thay ứng dụng cũ. [Các thay đổi](CHANGELOG.md).
+- Báo tap chưa được tin cậy (trust): chạy `brew trust --cask centopw/tap/gokeys` rồi cài lại.
+- Báo goKeys đã có sẵn trong Applications: thoát goKeys rồi chạy `brew install --cask --force centopw/tap/gokeys`. Cài đặt của bạn vẫn còn nguyên.
 
-**Khi cập nhật từ bản 0.2.0 trở về trước** cần cấp quyền lại một lần: xoá goKeys khỏi danh sách **Trợ năng** bằng nút **–** rồi thêm lại. Nếu goKeys còn nằm trong mục **Giám sát đầu vào** thì xoá ở đó và không cần thêm lại: goKeys không dùng quyền này nữa, và mục cũ sẽ chặn việc gõ. Từ bản 0.3.0, các lần cập nhật sau giữ nguyên quyền. macOS vẫn có thể yêu cầu bấm **Vẫn mở** (bước 3) với mỗi bản mới tải về, vì goKeys chưa đăng ký với Apple.
+</details>
 
-**Gỡ cài đặt:** với Homebrew, chạy `brew uninstall --cask gokeys`; thêm `--zap` để xoá cả cài đặt. Nếu không dùng Homebrew, tắt **Khởi động cùng máy** trong cửa sổ cài đặt, thoát goKeys trên thanh menu rồi kéo ứng dụng vào Thùng rác. Cài đặt vẫn nằm trong `~/Library/Application Support/gokeys`; muốn xoá hết thì xoá cả thư mục này.
+## Cập nhật
 
-## Khi không gõ được
+```sh
+brew upgrade --cask gokeys
+```
 
-| Hiện tượng | Cách xử lý |
+Homebrew sẽ tắt goKeys lúc cập nhật, nên xong nhớ mở lại thì mới gõ tiếp được. Nếu cài bằng file .dmg thì thoát goKeys, tải bản mới rồi chép đè lên. macOS có thể lại bắt bấm **Vẫn mở** như lần đầu.
+
+Mỗi bản có gì mới thì xem ở [CHANGELOG](CHANGELOG.md).
+
+**Đang dùng bản 0.2.0 hoặc cũ hơn?** Lần này bạn phải cấp quyền lại: vào mục **Trợ năng**, chọn goKeys, bấm **–** để xoá rồi thêm lại. Nếu thấy goKeys trong mục **Giám sát đầu vào** thì xoá luôn, không cần thêm lại. Từ 0.3.0 trở đi cập nhật không bị mất quyền nữa.
+
+## Không gõ được?
+
+| Bạn thấy | Thử cách này |
 |---|---|
-| Thanh menu hiện chữ **E** | Nhấn <kbd>⌥</kbd> <kbd>Z</kbd>. |
-| Menu báo thiếu quyền | Làm lại bước 4. Nếu quyền đã bật sẵn, xoá goKeys khỏi danh sách rồi thêm lại. Nếu goKeys có trong **Giám sát đầu vào** thì xoá luôn ở đó. |
-| Không gõ được ở một chỗ, ví dụ ô mật khẩu | Bình thường. macOS không cho ứng dụng nào đọc phím ở đó. Rời khỏi ô đó là gõ lại được. |
-| Chữ bị gõ hai lần | Có bộ gõ khác đang chạy. Hãy thoát bộ gõ đó. |
+| Thanh menu hiện chữ **E** | Đang ở chế độ tiếng Anh, bấm <kbd>⌥</kbd> <kbd>Z</kbd> để chuyển. |
+| goKeys báo thiếu quyền dù đã bật | Xoá goKeys khỏi mục **Trợ năng** rồi thêm lại. Có goKeys trong **Giám sát đầu vào** thì xoá luôn. |
+| Chỉ ô mật khẩu là không gõ được | Không phải lỗi. macOS không cho app nào đọc phím ở ô mật khẩu, ra chỗ khác là gõ lại bình thường. |
+| Chữ bị gõ đúp | Còn bộ gõ khác đang chạy, tắt nó đi. |
 
-Vẫn chưa được? [Tạo báo lỗi](https://github.com/centopw/gokeys/issues) và dán kết quả của lệnh dưới đây. Lệnh này chỉ hiện cài đặt và số đếm, không hiện nội dung bạn gõ:
+Vẫn không được thì [báo lỗi cho mình](https://github.com/centopw/gokeys/issues), nhớ kèm kết quả của lệnh này. Trong đó chỉ có cài đặt và vài con số thống kê, không có nội dung bạn gõ.
 
 ```sh
 /Applications/goKeys.app/Contents/MacOS/gokeysd status
 ```
 
-Hướng dẫn tự build có trong [README tiếng Anh](README.en.md#build-it-yourself).
+## Gỡ cài đặt
 
-## Giấy phép
+```sh
+brew uninstall --cask gokeys
+```
 
-goKeys là phần mềm tự do theo giấy phép [GNU GPL 3.0](LICENSE). Bộ xử lý gõ được chuyển từ [OpenKey](https://github.com/tuyenvm/OpenKey), © 2019 Tuyen Mai, cũng theo GPL 3.0.
+Thêm `--zap` nếu muốn xoá luôn cài đặt.
+
+Nếu cài bằng file .dmg thì tắt **Khởi động cùng máy** trong goKeys, thoát app rồi kéo vào Thùng rác. Cài đặt nằm ở `~/Library/Application Support/gokeys`, không cần nữa thì xoá nốt.
+
+## Dành cho lập trình viên
+
+Cách build và cấu trúc code nằm trong [README tiếng Anh](README.en.md#build-it-yourself).
+
+goKeys dùng giấy phép [GNU GPL 3.0](LICENSE). Phần xử lý gõ tiếng Việt được viết lại từ [OpenKey](https://github.com/tuyenvm/OpenKey) (© 2019 Tuyen Mai, cũng GPL 3.0).
