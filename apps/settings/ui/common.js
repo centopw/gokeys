@@ -92,6 +92,15 @@ async function save(change) {
   return invoke("set_config", { patch });
 }
 
+/* "Mở hướng dẫn" / "Xem lại hướng dẫn": the settings window shows the setup
+ * page at `screen` (`method`, `prefs`, `access`, `ready`, `support`). From the
+ * panel this also brings the window forward; the Rust command owns both. */
+function openSetup(screen) {
+  if (invoke) return invoke("open_setup", { screen: screen || "method" });
+  location.href = `setup.html?again=1&screen=${encodeURIComponent(screen || "method")}`;
+  return Promise.resolve();
+}
+
 /* The tables the window edits, read fresh each time: the daemon and the
  * gokeysctl tool write the same files. */
 async function loadMacros() {

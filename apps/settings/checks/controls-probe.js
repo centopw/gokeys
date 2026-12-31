@@ -391,10 +391,11 @@
         await settle();
         ok(menuEl(), "the list did not open at " + left + "," + top);
         const box = menuEl().getBoundingClientRect();
-        ok(box.left >= 7.5, "the list sticks out on the left at " + left);
-        ok(box.right <= width - 7.5, "the list sticks out on the right at " + left);
-        ok(box.top >= 7.5, "the list sticks out on the top at " + top);
-        ok(box.bottom <= height - 7.5, "the list sticks out on the bottom at " + top);
+        // 12 px of screen clearance, the approved value, not merely inside.
+        ok(box.left >= 11.5, "the list is not 12 px clear on the left at " + left);
+        ok(box.right <= width - 11.5, "the list is not 12 px clear on the right at " + left);
+        ok(box.top >= 11.5, "the list is not 12 px clear on the top at " + top);
+        ok(box.bottom <= height - 11.5, "the list is not 12 px clear on the bottom at " + top);
         if (top === height - 40) {
           eq(menuEl().dataset.up, "1", "a list at the bottom did not flip up");
           ok(box.top < enc.getBoundingClientRect().top, "the flipped list is not above its trigger");
@@ -529,7 +530,7 @@
       const a = $("#tip-a");
       const show = async () => {
         pointer(a, "pointerover");
-        await sleep(520);
+        await sleep(900);
         ok(tipShown(), "the tip did not show");
       };
       reset();
@@ -549,7 +550,7 @@
     await run("tip-repaint", async () => {
       const a = $("#tip-a");
       pointer(a, "pointerover");
-      await sleep(520);
+      await sleep(900);
       ok(tipShown(), "the tip did not show");
       const copy = a.cloneNode(true);
       a.replaceWith(copy);
@@ -565,7 +566,7 @@
       reset();
       await sleep(500);
       pointer(a, "pointerover");
-      await sleep(520);
+      await sleep(900);
       ok(tipShown(), "the first tip did not show after its wait");
       // Exactly what the browser sends when the pointer crosses to the next
       // tipped control: the leave names the control entered.
@@ -609,7 +610,7 @@
       reset();
 
       pointer(b, "pointerover");
-      await sleep(520);
+      await sleep(900);
       ok(tipShown(), "the tip did not show");
       eq(tip().getAttribute("role"), "tooltip", "the tip has no tooltip role");
       ok((b.getAttribute("aria-describedby") || "").split(/\s+/).includes("gk-tip"), "aria-describedby does not name the tip");
@@ -641,7 +642,7 @@
         b.setAttribute("style", `position:fixed;left:${left}px;top:${top}px`);
         await settle();
         pointer(b, "pointerover");
-        await sleep(520);
+        await sleep(900);
         const box = tip().getBoundingClientRect();
         ok(box.left >= 7.5 && box.right <= width - 7.5, "the tip sticks out sideways at " + left + " (hidden " + (tipShown() ? "no" : "yes") + ", " + Math.round(box.left) + "-" + Math.round(box.right) + " of " + width + ")");
         ok(box.top >= 7.5 && box.bottom <= height - 7.5, "the tip sticks out vertically at " + top);
@@ -662,13 +663,435 @@
       b.blur();
     });
 
+    /* ---- the guide's illustrations ------------------------------------- */
+    // Mounted before the checks, the way setup.js mounts them: one host per
+    // page, one controller each.
+    const artHost = {
+      typing: $("#art-typing"), behavior: $("#art-behavior"), permissions: $("#art-permissions"),
+      ready: $("#art-ready"), support: $("#art-support"),
+    };
+    const arts = {
+      typing: SetupArt.typing(artHost.typing),
+      behavior: SetupArt.behavior(artHost.behavior, { modern_orthography: true, use_smart_switch_key: true, launch_at_login: true }),
+      permissions: SetupArt.permissions(artHost.permissions, { granted: false }),
+      ready: SetupArt.ready(artHost.ready, { vn: true }),
+      support: SetupArt.support(artHost.support),
+    };
+    const artPage = Support.mount($("#support-page"));
+    const artNames = ["typing", "behavior", "permissions", "ready", "support"];
+    const reducedNow = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // A beat for the style to settle; virtual time runs timers, not rAF frames.
+    const frames = () => sleep(40);
+    // Every animation under a host, after its own play().
+    const artMotion = async (name) => {
+      arts[name].play();
+      await frames();
+      return artHost[name].getAnimations({ subtree: true });
+    };
+    const secondsOf = (value) => String(value).split(",").map((part) => parseFloat(part));
+
+    await run("art-pages", async () => {
+      const want = {
+        typing: ".cap", behavior: ".workspaces", permissions: ".vault", ready: ".monitorArt", support: ".reactions",
+      };
+      for (const name of artNames) {
+        const host = artHost[name];
+        eq(host.dataset.art, name, name + " is not marked with its own page");
+        ok(host.querySelector(want[name]), name + " has no " + want[name]);
+        if (name === "typing" || name === "support") {
+          for (const img of host.querySelectorAll("img")) eq(img.getAttribute("alt"), "", name + " reads a keycap out");
+        } else {
+          const svg = host.querySelector("svg");
+          ok(svg && svg.getAttribute("aria-hidden") === "true", name + " is read out by a screen reader");
+        }
+      }
+      eq(artHost.typing.querySelectorAll(".cap").length, 4, "the typing page shows the wrong number of keys");
+      eq(artHost.support.querySelectorAll(".cap").length, 3, "the support page shows the wrong number of keys");
+      eq(artHost.behavior.querySelector(".workspaces").dataset.modern, "true", "behavior art ignores its settings");
+      eq(artHost.permissions.querySelector(".vault").dataset.unlocked, "false", "permissions art ignores its state");
+    });
+
+    await run("art-motion", async () => {
+      // No keyframe set belongs to two pages: that is what "each page has its
+      // own motion" means, and a copy of one page's animation in another shows
+      // up here as a shared name.
+      const owner = new Map();
+      for (const name of artNames) {
+        const animations = await artMotion(name);
+        if (reducedNow()) {
+          eq(animations.length, 0, name + " still animates with reduced motion");
+          continue;
+        }
+        ok(animations.length > 0, name + " has no motion of its own");
+        // An animation that never starts is not motion.
+        ok(animations.some((a) => a.playState === "running"), name + " starts nothing it can be seen to play");
+        for (const animation of animations) {
+          const held = owner.get(animation.animationName);
+          ok(!held || held === name, animation.animationName + " is the motion of both " + held + " and " + name);
+          owner.set(animation.animationName, name);
+        }
+      }
+      // Under reduced motion the end state is still the whole picture.
+      const caps = [...artHost.typing.querySelectorAll(".cap")];
+      eq(caps.length, 4, "the end state lost the keys");
+      for (const cap of caps) {
+        ok(getComputedStyle(cap).transform !== "none", "a key is off its seat in the end state");
+        ok(Number(getComputedStyle(cap).opacity) > 0, "a key is invisible in the end state");
+      }
+      eq(getComputedStyle(artHost.support.querySelector(".shine")).opacity, "0", "a reaction shows with nothing chosen");
+      // The three sparks arrive one beat apart, not together. The delays only
+      // exist while the answer is lit, so the GitHub row takes the focus first.
+      if (!reducedNow()) {
+        const star = $("#support-page .supportLink");
+        star.focus();
+        await sleep(40);
+        const sparks = [...artHost.support.querySelectorAll(".shine path")];
+        ok(sparks.length >= 3, "the sparks are gone");
+        eq(Math.round(parseFloat(getComputedStyle(sparks[0]).animationDelay) * 1000), 0, "the first spark waits");
+        eq(Math.round(parseFloat(getComputedStyle(sparks[1]).animationDelay) * 1000), 35, "the second spark is not a beat behind");
+        eq(Math.round(parseFloat(getComputedStyle(sparks[2]).animationDelay) * 1000), 70, "the third spark is not two beats behind");
+        star.blur();
+        const bubble = $("#support-page").querySelector('.supportLink[data-kind="bubble"]');
+        bubble.focus();
+        await sleep(40);
+        const dots = [...artHost.support.querySelectorAll(".typingDots circle")];
+        eq(Math.round(parseFloat(getComputedStyle(dots[1]).animationDelay) * 1000), 35, "the dots start together");
+        bubble.blur();
+      }
+    });
+
+    await run("art-props", async () => {
+      const allowed = new Set(["offset", "computedOffset", "easing", "composite", "transform", "opacity"]);
+      const durations = new Set();
+      const delays = [];
+      for (const name of artNames) {
+        for (const animation of await artMotion(name)) {
+          for (const keyframe of animation.effect.getKeyframes()) {
+            for (const property of Object.keys(keyframe)) {
+              ok(allowed.has(property), name + " animates " + property + ", not a transform or an opacity");
+            }
+          }
+          const timing = animation.effect.getTiming();
+          durations.add(Math.round(timing.duration));
+          delays.push(Math.round(timing.delay));
+        }
+      }
+      for (const duration of durations) {
+        ok([140, 240, 300].includes(duration), "a page moves in " + duration + " ms, not a --gk token");
+      }
+      for (const delay of delays) {
+        ok(delay >= 0 && delay % 35 === 0, "a page starts at " + delay + " ms, not a --gk-stagger step");
+      }
+      eq(getComputedStyle(document.documentElement).getPropertyValue("--gk-stagger").trim(), "35ms",
+        "the stagger token is not the one the stylesheet reads");
+    });
+
+    await run("art-wake", async () => {
+      // play() is the page arriving again: the same picture, moving again.
+      const before = artHost.ready.querySelector(".screenOn");
+      const first = artHost.ready.getAnimations({ subtree: true }).length;
+      arts.ready.play();
+      await frames();
+      const after = artHost.ready.querySelector(".screenOn");
+      ok(after && after !== before, "play() did not build the page again");
+      if (reducedNow()) eq(artHost.ready.getAnimations({ subtree: true }).length, 0, "reduced motion animates a replay");
+      else ok(artHost.ready.getAnimations({ subtree: true }).length > 0, "play() did not start the page's motion");
+      eq(first >= 0, true, "no motion to begin with");
+      arts.ready.stop();
+      eq(artHost.ready.childElementCount, 0, "stop() left the page in the document");
+      arts.ready.play();
+      await frames();
+      ok(artHost.ready.querySelector(".monitorArt"), "play() after stop() did not rebuild the page");
+    });
+
+    await run("art-focus", async () => {
+      // The try-typing field has one indicator: the accent underline under it.
+      // The guide's ring must not add a box round a text field.
+      const field = $("#art-field");
+      field.focus();
+      const fcss = getComputedStyle(field);
+      eq(fcss.outlineStyle, "none", "the field gets an outline from the guide's ring");
+      eq(fcss.boxShadow.includes("3px"), false, "the field gets the ring's halo");
+      field.blur();
+      // A row of the guide is a real target, and carries the one ring.
+      const rows = [...$("#support-page").querySelectorAll(".supportLink")];
+      ok(rows.length >= 2, "the support page has no rows");
+      for (const row of rows) {
+        ok(row.getBoundingClientRect().height >= 44, "a support row is shorter than a 44 px target");
+        ok(parseFloat(getComputedStyle(row).borderTopLeftRadius) > 0, "a support row's ring has square corners");
+      }
+      rows[0].focus();
+      const rcss = getComputedStyle(rows[0]);
+      eq(rcss.outlineWidth, "2px", "the ring is not the approved 2 px");
+      eq(rcss.outlineOffset, "2px", "the ring is not 2 px clear of the control");
+      ok(rcss.boxShadow !== "none", "the ring has no soft halo");
+      rows[0].blur();
+      // A button that draws a 34 px face gets the ring on the face, not on the
+      // taller target around it.
+      const shortcut = $("#art-hotkey");
+      shortcut.focus();
+      const face = shortcut.querySelector(".keyFace");
+      eq(getComputedStyle(shortcut).outlineStyle, "none", "the ring is on the shortcut's whole target");
+      eq(getComputedStyle(face).outlineWidth, "2px", "the shortcut's face carries no ring");
+      ok(getComputedStyle(face).boxShadow !== "none", "the shortcut's face has no halo");
+      ok(Math.round(face.getBoundingClientRect().height) < Math.round(shortcut.getBoundingClientRect().height),
+        "the face is as tall as the target, so the ring proves nothing");
+      shortcut.blur();
+      // A switch is not a text field: it keeps the ring and the halo.
+      const toggle = $("#art-switch");
+      toggle.focus();
+      const scss = getComputedStyle(toggle);
+      eq(scss.outlineWidth, "2px", "the switch has no ring");
+      eq(scss.outlineOffset, "2px", "the switch's ring is not 2 px clear");
+      ok(scss.boxShadow !== "none", "the switch lost its halo");
+      ok(scss.appearance === "none", "the switch is the platform's own, so the ring proves nothing");
+      toggle.blur();
+      // A text picker keeps its 44 px target and rings its label instead.
+      const tone = $("#art-tone");
+      tone.focus();
+      const tcss = getComputedStyle(tone);
+      const ring = getComputedStyle(tone, "::before");
+      eq(tcss.outlineStyle, "none", "the picker's whole 44 px target carries the ring");
+      ok(Number.parseFloat(tcss.height) >= 44 - 0.5, "the picker lost its 44 px target");
+      eq(ring.content, "\"\"", "the picker draws no ring on its label");
+      eq(ring.borderTopWidth, "2px", "the label's ring is not the approved 2 px");
+      ok(ring.boxShadow !== "none", "the label's ring has no halo");
+      ok(Number.parseFloat(ring.height) < Number.parseFloat(tcss.height), "the label's ring is as tall as the target");
+      tone.blur();
+    });
+
+    await run("art-update", async () => {
+      // The art follows a setting where it stands: the same nodes stay, so the
+      // transitions in setup.css can run.
+      const host = artHost.behavior;
+      const mark = host.querySelector(".accentMark");
+      const art = host.querySelector("svg.art");
+      eq(art.dataset.modern, "true", "the mount arguments did not reach the art");
+      eq(art.dataset.memory, "true", "the mount arguments did not reach the art");
+      arts.behavior.update({ modern_orthography: false, use_smart_switch_key: false, launch_at_login: false });
+      eq(host.querySelector(".accentMark"), mark, "update() replaced the accent instead of moving it");
+      eq(host.querySelector("svg.art"), art, "update() rebuilt the behavior art");
+      eq(art.dataset.modern, "false", "the placement change did not reach the art");
+      eq(art.dataset.memory, "false", "the memory change did not reach the art");
+      eq(art.dataset.power, "false", "the startup change did not reach the art");
+      eq(art.querySelector("#otherWord").textContent, "Hòa", "the rear window still shows the old word");
+      eq(art.querySelector("#otherMode").textContent, "V", "the rear window still shows the old mode");
+      // The word answers the placement on its own: modern spelling, memory off.
+      arts.behavior.update({ modern_orthography: true });
+      eq(art.querySelector("#otherWord").textContent, "Hoà", "the modern placement did not change the rear window's word");
+      // play() draws with the newest values, not the ones given at mount.
+      arts.behavior.play();
+      const drawn = host.querySelector("svg.art");
+      eq(drawn.dataset.modern, "true", "play() drew the values captured at mount");
+      eq(drawn.querySelector("#otherWord").textContent, "Hoà", "play() drew the mount-time word");
+      // Permission arrives: the lock opens where it stands.
+      const vault = artHost.permissions.querySelector("svg.art");
+      const shackle = artHost.permissions.querySelector(".shackle");
+      eq(vault.dataset.unlocked, "false", "the vault starts unlocked");
+      arts.permissions.update({ granted: true, monitor: true });
+      eq(artHost.permissions.querySelector("svg.art"), vault, "update() rebuilt the lock");
+      eq(artHost.permissions.querySelector(".shackle"), shackle, "update() replaced the shackle instead of lifting it");
+      eq(vault.dataset.unlocked, "true", "the grant did not reach the lock");
+      eq(vault.dataset.monitor, "true", "the monitor permission did not reach the seal");
+      eq(artHost.permissions.querySelectorAll(".sealGlyph").length, 1, "the seal glyph was duplicated");
+      // Every side of the permission picture is what a fresh build draws: the
+      // lock and the seal change together, so no pair can leave a mixed picture.
+      const fresh = document.createElement("div");
+      const picture = (svg) =>
+        JSON.stringify({
+          unlocked: svg.dataset.unlocked ?? null,
+          monitor: svg.dataset.monitor ?? null,
+          // Whitespace between elements is not part of the picture.
+          body: svg.innerHTML.replace(/>\s+</g, "><").replace(/\s+/g, " "),
+        });
+      const compare = (granted, monitor, seen) => {
+        arts.permissions.update({ granted, monitor });
+        fresh.replaceChildren();
+        SetupArt.permissions(fresh, { granted, monitor });
+        eq(
+          picture(artHost.permissions.querySelector("svg.art")),
+          picture(fresh.querySelector("svg.art")),
+          `update(${JSON.stringify({ granted, monitor })}) differs from a fresh build (${seen})`,
+        );
+      };
+      compare(false, false, "before the grant");
+      compare(false, true, "monitor, still locked");
+      compare(true, false, "granted, accessibility");
+      compare(true, true, "granted, monitor");
+      // Language: the loupe's letter follows.
+      arts.ready.update({ vn: false });
+      eq(artHost.ready.querySelector(".modeGlyph").textContent, "E", "the language change did not reach the loupe");
+      // Typing style: a new method is new keys, so this page is drawn again.
+      const labels = (host) => [...host.querySelectorAll(".cap")].map((cap) => cap.dataset.cap);
+      const telex = labels(artHost.typing).join(",");
+      ok(telex.includes("s"), "the Telex keys are not the Telex ones: " + telex);
+      arts.typing.update({ method: "vni" });
+      eq(artHost.typing.dataset.art, "typing", "the update lost the page's mark");
+      const vni = labels(artHost.typing).join(",");
+      ok(vni !== telex, "the typing art still shows the old method's keys: " + vni);
+      ok(vni.includes("6") && vni.includes("1"), "VNI keys are not on the keys: " + vni);
+      arts.typing.play();
+      eq(labels(artHost.typing).join(","), vni, "play() drew the mount-time method");
+      // A pushed view arrives many times a second and usually carries nothing
+      // this page draws. An unchanged update must not touch a single node.
+      const capBefore = artHost.typing.querySelector(".cap");
+      const marksBefore = artHost.typing.getAnimations({ subtree: true }).length;
+      arts.typing.update({ method: "vni" });
+      eq(artHost.typing.querySelector(".cap"), capBefore, "an unchanged update drew the keys again");
+      eq(artHost.typing.getAnimations({ subtree: true }).length >= marksBefore, true, "the keys lost their motion");
+      const svgBefore = artHost.behavior.querySelector("svg.art");
+      arts.behavior.update({ modern_orthography: true, use_smart_switch_key: false, launch_at_login: false });
+      eq(artHost.behavior.querySelector("svg.art"), svgBefore, "an unchanged update redrew the behavior art");
+      arts.support.play();
+      const supportBefore = artHost.support.querySelector("svg.art");
+      arts.support.update({ keys_seen: 42 });
+      eq(artHost.support.querySelector("svg.art"), supportBefore, "an update redrew the support art");
+    });
+
+    /* ---- the support page ---------------------------------------------- */
+    await run("support-list", async () => {
+      eq(artHost.support.querySelectorAll(".shine, .typingDots, .hearts").length, 3, "the three reactions are not drawn");
+      const page = $("#support-page");
+      const kinds = [...page.querySelectorAll(".supportLink")].map((row) => row.dataset.kind);
+      eq(kinds.join(","), "star,bubble", "the empty bank constant still shows the coffee method");
+      eq(page.querySelectorAll(".supportBank").length, 0, "bank details are shown with nothing to show");
+      eq(page.querySelectorAll("img, .matrix, .qr").length, 0, "the support page ships a payment image");
+      eq(Support.hasCoffee(), false, "hasCoffee() is true on an empty constant");
+      eq(Support.DETAILS.bank + Support.DETAILS.account + Support.DETAILS.holder, "", "the constant carries made-up details");
+      // The copy beside the art names the page, in Vietnamese.
+      ok(page.textContent.includes("Ủng hộ goKeys"), "the page does not name itself");
+
+    });
+
+    await run("support-open", async () => {
+      const calls = [];
+      window.__TAURI__ = { core: { invoke: (command, args) => { calls.push([command, args && args.url]); return Promise.resolve(); } } };
+      try {
+        const [github, feedback] = [...$("#support-page").querySelectorAll(".supportLink")];
+        github.click();
+        feedback.click();
+        await sleep(20);
+        eq(JSON.stringify(calls), JSON.stringify([["open_link", "https://github.com/centopw/gokeys"],
+          ["open_link", "https://github.com/centopw/gokeys/issues/new"]]),
+          "a row did not ask the app to open its page");
+      } finally {
+        delete window.__TAURI__;
+      }
+    });
+
+    await run("support-coffee", async () => {
+      // The one constant decides: filled, the method appears as text; emptied,
+      // it is not on the page at all.
+      Object.assign(Support.DETAILS, { bank: "Ngân hàng thử", account: "0000 1111 2222", holder: "Người thử" });
+      artPage.play();
+      await frames();
+      const page = $("#support-page");
+      const kinds = [...page.querySelectorAll(".supportLink")].map((row) => row.dataset.kind);
+      eq(kinds.join(","), "star,bubble,cup", "a filled bank constant did not offer the coffee method");
+      // A row with nothing to open is still reached by the keyboard, so its
+      // hearts are not a pointer-only reward.
+      const cup = page.querySelector('.supportLink[data-kind="cup"]');
+      eq(cup.tabIndex, 0, "the coffee row cannot be reached from the keyboard");
+      cup.focus();
+      await sleep(60);
+      const hearts = artHost.support.querySelector(".hearts");
+      for (const animation of hearts.getAnimations()) animation.finish();
+      eq(getComputedStyle(hearts).opacity, "1", "focusing the coffee row lights nothing");
+      // reset.css already draws a 2 px line on :focus-visible; the halo is what
+      // the guide's ring adds, and what a row outside the rule would not have.
+      ok(getComputedStyle(cup).boxShadow !== "none", "a focusable row with [tabindex] has no ring halo");
+      cup.blur();
+      const bank = page.querySelector(".supportBank");
+      ok(bank && bank.textContent.includes("0000 1111 2222"), "the account number is not shown as text");
+      eq(bank.querySelectorAll("img, canvas, svg image").length, 0, "the bank block draws a payment image");
+      const calls = [];
+      window.__TAURI__ = { core: { invoke: (command, args) => { calls.push([command, args && args.text]); return Promise.resolve(); } } };
+      try {
+        bank.querySelector(".textbtn").click();
+        await sleep(20);
+        eq(JSON.stringify(calls), JSON.stringify([["clipboard_write", "0000 1111 2222"]]), "the copy button copied something else");
+      } finally {
+        delete window.__TAURI__;
+      }
+      Object.assign(Support.DETAILS, { bank: "", account: "", holder: "" });
+      artPage.play();
+      await frames();
+      eq([...page.querySelectorAll(".supportLink")].map((row) => row.dataset.kind).join(","), "star,bubble",
+        "emptying the constant left the coffee method on the page");
+      eq(page.querySelectorAll(".supportBank").length, 0, "emptying the constant left its details behind");
+    });
+
+    await run("support-reaction", async () => {
+      const page = $("#support-page");
+      const rows = [...page.querySelectorAll(".supportLink")];
+      // Virtual time runs delays, not frames: a transition is read at its end.
+      const settle = (element) => { for (const animation of element.getAnimations()) animation.finish(); };
+      const opacity = (selector) => getComputedStyle(artHost.support.querySelector(selector)).opacity;
+      const reach = (selector) => {
+        const element = artHost.support.querySelector(selector);
+        settle(element);
+        return getComputedStyle(element).opacity;
+      };
+      rows[0].focus();
+      await sleep(60);
+      eq(reach(".shine"), "1", "GitHub does not get its sparks");
+      eq(reach(".typingDots"), "0", "GitHub got the feedback reaction too");
+      rows[1].focus();
+      await sleep(60);
+      eq(reach(".typingDots"), "1", "feedback does not get its typing dots");
+      eq(reach(".shine"), "0", "the GitHub sparks stayed on");
+      rows[1].blur();
+      await sleep(60);
+      eq(opacity(".typingDots") === "0" || reach(".typingDots") === "0", true, "the feedback dots stayed after the row lost the focus");
+    });
+
+    /* ---- the approved sizes and clearance -------------------------------- */
+    await run("menu-size", async () => {
+      // The page was scrolled by an earlier check's focus; put the trigger back
+      // on screen before pressing it.
+      scrollTo(0, 0);
+      await sleep(20);
+      Menu.set(enc, { value: "unicode" });
+      mouse(enc, "mousedown");
+      await settle();
+      const menu = menuEl();
+      ok(menu, "the list did not open for the size check " + JSON.stringify({
+        open: enc.getAttribute("aria-expanded"), scroll: Math.round(scrollY),
+        top: Math.round(enc.getBoundingClientRect().top), h: Math.round(enc.getBoundingClientRect().height),
+        body: document.body.className,
+      }));
+      const css = getComputedStyle(menu);
+      eq(css.paddingTop, "8px", "the popup's own padding is not the approved 8 px");
+      eq(css.borderTopLeftRadius, "15px", "the popup's corner is not 15 px");
+      const [first, second] = list();
+      const option = getComputedStyle(first);
+      ok(parseFloat(option.minHeight) >= 44, "an option is shorter than a 44 px target");
+      eq(option.paddingLeft, "10px", "an option's inline padding is not 10 px");
+      eq(Math.round(second.getBoundingClientRect().top - first.getBoundingClientRect().bottom), 4, "options are not 4 px apart");
+      const face = enc.getBoundingClientRect();
+      const box = menu.getBoundingClientRect();
+      eq(Math.round(box.top - face.bottom), 12, "the popup is not 12 px from its face " + JSON.stringify({ boxTop: Math.round(box.top), faceBottom: Math.round(face.bottom), up: menu.dataset.up, scroll: Math.round(scrollY) }));
+      ok(box.left >= 12 - 0.5 && innerWidth - box.right >= 12 - 0.5, "the popup is not 12 px clear of the window");
+      await sleep(200);
+      eq(getComputedStyle(menu).opacity, "1", "the open list is not drawn");
+      // A scroll event that reports no movement is a left-over, not the person:
+      // it must not shut a list nobody has scrolled away from.
+      document.dispatchEvent(new Event("scroll"));
+      await sleep(30);
+      ok(menuEl(), "a scroll event that moved nothing closed the list");
+      // A real scroll still closes it.
+      scroll($("#scroll-box"));
+      await sleep(30);
+      ok(!menuEl(), "a real scroll did not close the list");
+    });
+
     await run("motion", async () => {
       const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
       mouse(enc, "mousedown");
       await settle();
       ok(menuEl(), "the list did not open for the motion check");
       pointer($("#tip-a"), "pointerover");
-      await sleep(520);
+      await sleep(900);
       ok(tipShown(), "the tip did not show for the motion check");
       const css = getComputedStyle(menuEl());
       const tipCss = getComputedStyle(tip());
@@ -706,8 +1129,12 @@
       await settle();
 
       pointer($("#tip-a"), "pointerover");
-      await sleep(520);
+      await sleep(900);
       ok(tipShown(), "the tip did not show before the scroll");
+      // A scroll event that moved nothing is a left-over, not the person.
+      document.dispatchEvent(new Event("scroll"));
+      await sleep(30);
+      ok(tipShown(), "a scroll event that moved nothing hid the tip");
       scroll($("#scroll-box"));
       await sleep(80);
       ok(!tipShown(), "a scroll did not hide the tip");

@@ -44,6 +44,14 @@ impl Table {
         &self.forms[start..end]
     }
 
+    /// The form at a table position, in sorted order.
+    pub(crate) fn form_at(&self, index: usize) -> Option<&'static str> {
+        if index >= self.freqs.len() {
+            return None;
+        }
+        core::str::from_utf8(self.form(index)).ok()
+    }
+
     /// Every form with its frequency, in sorted order.
     #[cfg(test)]
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&'static str, LogFreq)> + '_ {
@@ -64,6 +72,10 @@ pub(crate) struct Lexicon {
     pub(crate) vi: Table,
     pub(crate) teencode: Table,
     pub(crate) syllable: Table,
+    /// Telex keys -> teencode form: the spelling a person's keys name, for the
+    /// forms the engine cannot compose itself (`zậy`, `wên` when `z` and `w` are
+    /// not allowed as onsets, and any form typed with the tone in the other place).
+    pub(crate) tc_keys: Table,
 }
 
 const DATA: &[u8] = include_bytes!("../data/lexicon.bin");
@@ -101,11 +113,13 @@ impl Lexicon {
         let vi = table(&mut cur);
         let teencode = table(&mut cur);
         let syllable = table(&mut cur);
+        let tc_keys = table(&mut cur);
         Self {
             en,
             vi,
             teencode,
             syllable,
+            tc_keys,
         }
     }
 }

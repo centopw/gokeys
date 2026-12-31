@@ -28,14 +28,14 @@ Your keyboard has no `ế` or `ư`. goKeys turns ordinary keys into Vietnamese l
 | macOS 12 or newer, Apple silicon and Intel | **Beta.** Used every day by its author. |
 | Windows, Linux | Not usable yet. The code is here, but there is no app to install. |
 
-Next: a smart mode that decides word by word, so `tôi quên password rồi` works without switching languages.
+**Smart typing (experimental).** goKeys can decide word by word, so `tôi quên password rồi` works without switching languages. It is off until you turn on **Gõ thông minh** in the settings window. If it gets a word wrong, press <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>Z</kbd> to flip it. It works with Unicode only, and better with Telex than with VNI.
 
 ## Install on a Mac
 
 1. Download **goKeys.dmg** from [Releases](https://github.com/centopw/gokeys/releases) and open it.
 2. Drag **goKeys** onto **Applications**.
 3. Open goKeys. macOS will refuse the first time, because this beta is not registered with Apple. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
-4. goKeys asks for permission to read and type keys. Turn on **goKeys** under **Accessibility**, and under **Input Monitoring** if macOS asks.
+4. Follow the short setup. goKeys asks for permission to read and type keys: turn on **goKeys** under **Accessibility**, and under **Input Monitoring** if macOS asks.
 5. Quit other Vietnamese keyboards, so letters are not typed twice.
 
 A **V** in the menu bar means you can type.

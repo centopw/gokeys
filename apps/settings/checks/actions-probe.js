@@ -26,6 +26,9 @@
     "hold_hotkeys",
     // A page saying whether it is on screen is a fact about the page.
     "set_visible",
+    // The setup page's own reads: whether the guide already ran, and the
+    // typing test every keystroke re-runs (the control's one action is the
+    // input, not the replay it schedules).
   ]);
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const faults = [];
@@ -43,6 +46,8 @@
     if (el.dataset.hk !== undefined) return "hk:" + el.dataset.hk;
     if (el.dataset.p) return "nav:" + el.dataset.p;
     if (el.dataset.go) return "go:" + el.dataset.go;
+    if (el.dataset.do) return "do:" + el.dataset.do;
+    if (el.dataset.kind) return "support:" + el.dataset.kind;
     if (el.dataset.app) return "app:" + (el.tagName === "SELECT" ? "select" : "open");
     if (el.dataset.mode) return "#pop-mode";
     if (el.dataset.win !== undefined) return "#win";
@@ -64,13 +69,14 @@
     [/^#conv-result$/, []],
     [/^field:/, ["set_config"]],
     [/^#try$/, ["type_text"]],
+    [/^#raw$/, ["type_text"]],
     [/^#conv-source$/, ["convert_text"]],
     [/^#clipboard-convert$/, "convert"],
     [/^#conv-(copy|save)$/, []],
     [/^#m-(key|value)$/, []],
     [/^#pop-mode$/, ["set_app"]],
     [/^#pop-encoding$/, ["set_app"]],
-    [/^#hk-(toggle|convert)$/, []],
+    [/^#hk-(toggle|convert|switch)$/, []],
     [/^hk:\d$/, []],
     [/^#beep$/, ["set_config"]],
     [/^#conflict-clear$/, ["set_config"]],
@@ -81,6 +87,8 @@
     [/^#repo$/, ["open_repo"]],
     [/^#note-go$/, "note"],
     [/^#note-link$/, ["reset_permission"]],
+    [/^#guide$/, ["open_setup"]],
+    [/^#support$/, ["open_setup"]],
     // One row's intent per request: a rename is a new row and then the old key
     // gone, never the whole table written back.
     [/^submit$/, ["set_macro"]],
@@ -112,8 +120,27 @@
     [/^#quit$/, ["quit_gokeys"]],
     [/^#clip$/, ["clipboard_convert"]],
     [/^summary:/, []],
+    // The guide's footer: one call per choice, and the page decides which.
+    [/^do:(skip|settings|finish)$/, ["leave_setup"]],
+    [/^do:prev$/, []],
+    [/^do:open-settings$/, ["guide_open"]],
+    // The support page's two rows open the browser through the checked command.
+    [/^support:(star|bubble)$/, ["open_link"]],
   ];
   const expected = (k, control) => {
+    /* The guide's "Tiếp tục" is the page's own step until Ready, where the
+     * guide records itself as done; the optional support page ends it. */
+    /* The guide's typing style: the choice writes its field and replays the
+     * word already in the composer, which is the same document read through the
+     * new setting — one action, two calls, both required for the test to be
+     * true after the choice. */
+    if (k === "choice:method" && document.getElementById("raw")) {
+      return ["set_config", "type_text"];
+    }
+    if (k === "do:next") {
+      const step = document.getElementById("setup")?.dataset.page;
+      return control.disabled ? [] : step === "ready" || step === "support" ? ["finish_setup"] : [];
+    }
     for (const [pattern, want] of EXPECT) {
       if (!pattern.test(k)) continue;
       if (control.disabled) return [];
@@ -133,7 +160,9 @@
           ? ["retry_daemon"]
           : control.textContent.includes("Unicode")
             ? ["set_config"]
-            : ["open_pane"];
+            : control.id === "note-go"
+              ? ["open_setup"]
+              : ["open_pane"];
     }
     return null;
   };
@@ -195,7 +224,7 @@
       }
     } else if (el.tagName === "TEXTAREA" || el.type === "text" || el.type === "search") {
       el.value = el.id === "conv-source" ? "tieengs" : "hn";
-      const event = el.id === "conv-source" || el.id === "try" ? "input" : "change";
+      const event = ["conv-source", "try", "raw"].includes(el.id) ? "input" : "change";
       el.dispatchEvent(new Event(event, { bubbles: true }));
     } else {
       el.click();
@@ -225,7 +254,10 @@
 
   // The page has to be painted before anything is clicked: the real window
   // renders from the first `view` the bridge answers.
-  for (let i = 0; i < 100 && !(scope && (panel ? scope.children.length : document.getElementById("version")?.textContent.trim())); i += 1) {
+  const painted = () =>
+    document.getElementById("setup")?.dataset.page ||
+    (scope && (panel ? scope.children.length : document.getElementById("version")?.textContent.trim()));
+  for (let i = 0; i < 100 && !painted(); i += 1) {
     await sleep(50);
   }
   await sleep(250);
@@ -597,7 +629,7 @@
   if (window.__appModes) {
     const said = document.getElementById("panel")
       ? document.getElementById("pg").textContent
-      : document.getElementById("apps").textContent;
+      : document.getElementById("apps")?.textContent ?? "";
     if (said.includes("UserNotificationCenter") || said.includes("com.apple.")) {
       faults.push({ kind: "bundle-id-on-screen", control: "apps" });
     }
@@ -613,7 +645,7 @@
       faults.push({ kind: "nameless-app-drawn", control: "apps", count: nameless.length });
     }
     // The panel's title is the app's name, never its id.
-    if (panel && document.getElementById("panel") && !said.includes("Mọi ứng dụng")) {
+    if (panel && document.getElementById("panel") && !said.includes("Tất cả ứng dụng")) {
       const title = document.querySelector("#pg h1");
       if (title && /^[a-z]+\.[a-z]+/.test(title.textContent)) {
         faults.push({ kind: "panel-title-is-an-id", control: "panel-title" });

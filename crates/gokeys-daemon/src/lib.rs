@@ -26,6 +26,7 @@ pub mod predecessor;
 pub mod problems;
 pub mod processor;
 pub mod settings_window;
+pub mod smart;
 
 #[cfg(unix)]
 pub mod server;
@@ -173,15 +174,30 @@ pub fn diagnostics(status: &Status) -> String {
     );
     row(&mut out, "sự kiện cuối", millis(status.stats.last_event_ms));
     row(&mut out, "cài lại cuối", millis(status.stats.last_rearm_ms));
+    // The counters a person pastes into a report, in words they use: keys the
+    // daemon took, times it had to rewrite a word, times the rewrite reached
+    // the application, and how often it did not. Bare `0 0 0` reads like a dead
+    // daemon, so the line names the two states that leave it all zero — English
+    // mode, and words with no mark to compose (`#432`, and the person's own
+    // `engine=2184 consumed=0 posted=0` on a Mac that was in English).
     row(
         &mut out,
         "chỉnh sửa",
         format!(
-            "engine={} consumed={} posted={} failed={}",
+            "{} phím đã nhận, {} lần sửa chữ, {} lần gửi được, {} lỗi{}",
             status.counters.keys,
             status.counters.consumed,
             status.counters.posted,
-            status.counters.post_failures
+            status.counters.post_failures,
+            if status.counters.keys > 0
+                && status.counters.consumed == 0
+                && status.counters.posted == 0
+                && status.counters.post_failures == 0
+            {
+                " (chưa có từ nào cần sửa: đang ở chế độ English, hoặc gõ không dấu)"
+            } else {
+                ""
+            }
         ),
     );
     // Whether a press was seen at all: the one number a person can check when
@@ -1120,6 +1136,18 @@ impl<T: Transport> Daemon<T> {
         let health = self.transport.health();
         if health != self.last_health {
             self.last_health = health.clone();
+            // Secure Input takes the keyboard for another app: the sentence
+            // being typed ends there, and nothing reaches the processor to say
+            // so (`gokeys-macos` probes it on the watchdog tick). Smart typing's
+            // sentence is dropped here, off the hot path.
+            // Secure Input takes the keyboard for another app: the sentence
+            // being typed ends there, and nothing reaches the processor to say
+            // so. `note_secure_input` drops it (and stops smart typing until the
+            // keyboard comes back), off the hot path.
+            self.processor.note_secure_input(matches!(
+                health,
+                Health::Degraded(gokeys_platform::Degraded::SecureInput(_))
+            ));
             self.events.publish(Event::HealthChanged(health));
             published += 1;
         }
@@ -2017,6 +2045,72 @@ mod tests {
     }
 
     #[test]
+    fn the_counters_line_says_why_nothing_was_rewritten() {
+        // An English session rewrites nothing, and the line must say so instead
+        // of leaving `0` looking like a broken daemon.
+        let mut english = Daemon::new(
+            FakeTransport::new(),
+            Config {
+                language: Language::English,
+                ..config()
+            },
+        );
+        english.start().expect("capture starts");
+        for character in "ab".chars() {
+            english
+                .transport_mut()
+                .press(Key::new(Code::Char(character)))
+                .expect("processor installed");
+        }
+        let text = diagnostics(&english.status());
+        assert!(
+            text.contains("2 phím đã nhận, 0 lần sửa chữ, 0 lần gửi được, 0 lỗi"),
+            "{text}"
+        );
+        assert!(
+            text.contains("chưa có từ nào cần sửa: đang ở chế độ English, hoặc gõ không dấu"),
+            "the line explains its zeros: {text}"
+        );
+
+        // A Vietnamese word with a mark is rewritten, so the hint is gone.
+        let mut vietnamese = Daemon::with_injector(
+            FakeTransport::new(),
+            config(),
+            Box::new(RecordingInjector::default()),
+        );
+        vietnamese.start().expect("capture starts");
+        for character in "aa".chars() {
+            vietnamese
+                .transport_mut()
+                .press(Key::new(Code::Char(character)))
+                .expect("processor installed");
+        }
+        let text = diagnostics(&vietnamese.status());
+        assert!(
+            text.contains("2 phím đã nhận, 1 lần sửa chữ, 1 lần gửi được, 0 lỗi"),
+            "{text}"
+        );
+        assert!(!text.contains("chưa có từ nào cần sửa"), "{text}");
+
+        // A refused post is not "nothing needed changing": the failure is the
+        // fact, and the line must not explain it away.
+        let mut refused = Daemon::new(FakeTransport::new(), config());
+        refused.start().expect("capture starts");
+        for character in "aa".chars() {
+            refused
+                .transport_mut()
+                .press(Key::new(Code::Char(character)))
+                .expect("processor installed");
+        }
+        let text = diagnostics(&refused.status());
+        assert!(
+            text.contains("2 phím đã nhận, 0 lần sửa chữ, 0 lần gửi được, 1 lỗi"),
+            "{text}"
+        );
+        assert!(!text.contains("chưa có từ nào cần sửa"), "{text}");
+    }
+
+    #[test]
     fn diagnostics_carry_every_fact_the_menu_and_the_status_command_show() {
         let mut daemon = Daemon::new(FakeTransport::new(), config());
         daemon.start().expect("capture starts");
@@ -2033,7 +2127,7 @@ mod tests {
         for line in [
             // The version and the protocol, then the state with its reason: a
             // bare "dead" is not a reason code (`#142` item 5).
-            "phiên bản    0.1.0 (IPC 5,",
+            concat!("phiên bản    ", env!("CARGO_PKG_VERSION"), " (IPC 5,"),
             "sức khỏe     dead (no-permission)",
             "quyền        partial",
             "bộ bắt phím  enabled=true generation=1 rearms=1",

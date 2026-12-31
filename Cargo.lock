@@ -1025,7 +1025,7 @@ dependencies = [
 
 [[package]]
 name = "gokeys-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1033,12 +1033,13 @@ dependencies = [
 
 [[package]]
 name = "gokeys-daemon"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "gokeys-core",
  "gokeys-linux",
  "gokeys-macos",
  "gokeys-platform",
+ "gokeys-smart",
  "gokeys-windows",
  "postcard",
  "serde",
@@ -1047,7 +1048,7 @@ dependencies = [
 
 [[package]]
 name = "gokeys-linux"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "gokeys-core",
  "gokeys-platform",
@@ -1055,7 +1056,7 @@ dependencies = [
 
 [[package]]
 name = "gokeys-macos"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "gokeys-core",
  "gokeys-platform",
@@ -1063,7 +1064,7 @@ dependencies = [
 
 [[package]]
 name = "gokeys-platform"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "gokeys-core",
  "serde",
@@ -1071,7 +1072,7 @@ dependencies = [
 
 [[package]]
 name = "gokeys-settings"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "gokeys-core",
  "gokeys-daemon",
@@ -1087,14 +1088,14 @@ dependencies = [
 
 [[package]]
 name = "gokeys-smart"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "gokeys-core",
 ]
 
 [[package]]
 name = "gokeys-windows"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "gokeys-core",
  "gokeys-platform",

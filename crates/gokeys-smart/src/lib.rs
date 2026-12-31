@@ -25,20 +25,35 @@
 //!
 //! # How it decides
 //!
-//! Four things, in order:
+//! Five things, in order:
 //!
-//! 1. **Chat spelling.** If one reading is a teencode form and the other is not,
+//! 1. **A shape the lists cannot see.** An all-caps word whose keys carry no Telex
+//!    modifier is a name or an acronym and keeps its capitals (`PR`, `API`,
+//!    `APA`); `DD` is the Telex `đ`, so `DDL` is `ĐL`. Anything the engine could
+//!    read as Vietnamese is weighed exactly as its lower-case twin (`VIEETJ` ->
+//!    `VIỆT`, `CAR` -> `CẢ` like `car` -> `cả`). Twenty tech and office names
+//!    keep their letters (`OS`, `UX`, `ERP`, `SAAS`, `ASAP`, `DDOS`…), and they
+//!    yield to a sentence *written in capitals*, because `ĐÓ` is a word: `BIJ
+//!    DDOS` is `BỊ ĐÓ` while `web bị DDOS` is the attack. `SEX`, `GIF` and `MAX`
+//!    are not on that list: they are how `SẼ`, `GÌ` and `MÃ` are typed, and one
+//!    capital word for emphasis must stay the word.
+//! 2. **Chat spelling.** If one reading is a teencode form and the other is not,
 //!    the form wins: `đc`, `bít`, `zậy`, `đẹpppp` are words people write, whatever
-//!    the frequency lists say.
-//! 2. **Can it be Vietnamese at all?** A composed spelling that no syllable could
-//!    have is not a reading: the keys stay (`check`, `error`, `PR`).
-//! 3. **The two frequencies** (`data/smart/lexicon`), with the English list's
-//!    curated chat words lifted off its 0.01 floor and common Vietnamese syllables
-//!    counted as the words they are.
-//! 4. **The sentence so far.** A run of English lifts the English reading; a run
-//!    of Vietnamese lifts the Vietnamese one. The context only ever adds, never
-//!    takes away, which is why a reading nobody argued against keeps the ground
-//!    it won on frequency.
+//!    the frequency lists say. The keys may also *name* a form the engine could not
+//!    compose (`zaajy` -> `zậy`), and that is a reading of its own.
+//! 3. **Can it be Vietnamese at all?** A composed spelling that no syllable could
+//!    have is not a reading: the keys stay (`check`, `error`, `PR`). A word made by
+//!    repeating its last letter is a reading when the word under the repeats is
+//!    Vietnamese (`rồiii`, `dduowcjjj`).
+//! 4. **The readings' frequencies** (`data/smart/lexicon`), with the English list's
+//!    curated chat words lifted off its 0.01 floor, common Vietnamese syllables
+//!    counted as the words they are, and a rare spelling at the list's edge not
+//!    beating a word people use.
+//! 5. **The sentence so far.** The lean shifts both sides: a run of English lifts
+//!    the English reading *and* lowers the Vietnamese one; a run of Vietnamese
+//!    lifts the Vietnamese reading without lowering English below its own weight.
+//!    Ties keep Vietnamese, because the engine's reading is the one the person
+//!    had on screen and did not object to.
 //!
 //! Both readings can be words: `test`/`tét`, `car`/`cả`, `of`/`ò`. Numbers alone
 //! cannot settle those, so the decision weighs them and leans on the sentence. When
@@ -79,56 +94,162 @@
 //! | mode | mixed sentences | English words | teencode words | Vietnamese words |
 //! |---|---|---|---|---|
 //! | engine as shipped (`RestoreIfInvalidWord` off) | 65.5% | 69.6% | 97.5% | 100% |
-//! | `RestoreIfInvalidWord` on (today's best) | 80.6% | 87.8% | 96.3% | 100% |
-//! | this crate | **92.1%** | **98.1%** | **98.8%** | **99.81%** |
+//! | `RestoreIfInvalidWord` on (today's best) | 81.2% | 88.0% | 96.3% | 100% |
+//! | this crate | **93.2%** | **98.4%** | **100%** | **99.71%** |
 //! | oracle (keep whichever reading was wanted) | 99.5% | 100% | 98.8% | 100% |
 //!
-//! Per category, this crate against restore-on: gaming 82.5% (68.8%), office
-//! 88.8% (80.0%), study 93.8% (88.8%), shopping 98.8% (93.8%), social 98.8%
-//! (88.8%), casual 100% (100%), teencode 96.2% (91.2%), ambiguous 81.0% (43.0%),
-//! pure Vietnamese 100% (100%), pure English 99.2% (41.5%). No category is worse
-//! than restore-on.
+//! Per category, this crate against restore-on: gaming 85.0% (68.8%), office
+//! 96.2% (80.0%), study 100% (88.8%), shopping 98.8% (98.8%), social 98.8%
+//! (88.8%), casual 98.8% (100%), teencode 100% (91.2%), ambiguous 74.0% (43.0%),
+//! pure Vietnamese 100% (100%), pure English 96.9% (41.5%). One category is lower
+//! than restore-on: casual, by one sentence of 80.
 //!
 //! What each rule adds, measured by taking it out (`--ablate`):
 //!
 //! | rule | mixed | English words | teencode words | Vietnamese words |
 //! |---|---|---|---|---|
-//! | the two frequencies only | 85.2% | 98.0% | 87.2% | 99.16% |
-//! | + curated chat words | 85.5% | 98.1% | 87.2% | 99.16% |
-//! | + teencode forms | 88.9% | 98.1% | 98.8% | 99.16% |
-//! | + common syllables | 88.9% | 98.1% | 98.8% | 99.16% |
-//! | + the sentence (`all`) | 92.1% | 98.1% | 98.8% | 99.81% |
-//! | all but the sentence | 88.9% | 98.1% | 98.8% | 99.16% |
-//! | all but common syllables | 91.2% | 98.2% | 98.8% | 99.68% |
-//! | all but teencode forms | 89.1% | 98.2% | 88.4% | 99.81% |
-//! | all but curated chat words | 92.0% | 98.1% | 98.8% | 99.81% |
+//! | the two frequencies only | 89.1% | 97.8% | 100% | 99.15% |
+//! | + the sentence (`all`) | 93.2% | 98.4% | 100% | 99.71% |
+//! | all but common syllables | 92.1% | 98.5% | 100% | 99.57% |
+//! | all but the sentence | 89.4% | 97.8% | 100% | 99.15% |
 //!
-//! The one-word look-ahead the brief asks to measure, not build: adding the next
-//! word to the context when it is unambiguous *costs* 0.7 points of mixed
-//! (92.1% -> 91.4%), because the next word is wrong as often as it is right
-//! (`car` before `cả` in either language). A look-back repair that re-asks the
-//! previous word once the next is decided changes **0** decisions — by
-//! construction it is the same information — so it is not built either.
+//! The one-word look-ahead and look-back the brief asks to measure, not build.
+//! Look-ahead (`--lookahead`) adds the next word to the context when it is
+//! unambiguous and *costs* 0.8 points of mixed (93.2% -> 92.4%). Look-back
+//! (`--repair`) re-asks each word once the next one is decided, with the real
+//! context the word now has: it changes 40 of 8,381 decisions and costs 0.1
+//! points against *its own* baseline — both arms of that command leave `undone`
+//! empty, so its baseline is 92.7%, not the 93.2% above (gaming 85.0 -> 88.8 but
+//! study 98.8 -> 97.5 and office 96.2 -> 95.0). Neither is built.
 //!
 //! VNI needs almost no decision — its keys are English words already (`test` stays
-//! `test`) — and scores 99.9% of sentences with this crate against 99.6% with the
-//! engine's own restore; the one VNI decision that matters is a typed teencode
-//! form with marks (`quaaaa1` -> `quáaaa`).
+//! `test`) — and scores 99.85% of mixed sentences and 100% of English words with
+//! this crate, against 99.4% with the engine's own restore.
 //!
-//! One decision costs 0.5 µs in release on this machine (200,000 calls, mixed
-//! words, one loaded table). The embedded list is 748 KB of read-only data; the
-//! index on top of it is 345 KB of heap (4-byte offsets and 2-byte frequencies
-//! per form, 58,920 forms), built in one pass at [`Smart::new`].
+//! One decision costs 1.2 µs in release on this machine, measured at low load
+//! (200,000 calls, mixed words, one loaded table). The number only means anything
+//! on a quiet machine: the same run reports 4-25 µs while other builds share the
+//! CPU, so compare timings taken together and nothing else. The embedded list is 754 KB of read-only data; the
+//! index on top of it is ~350 KB of heap, built in one pass at [`Smart::new`].
+//!
+//! # The three readings, and the classes people report
+//!
+//! The choice is not binary. A third reading is what the person's *own* key
+//! repeated takes away: people press the mark key twice to undo it, so `tesst`
+//! must read `test` and `passs` must read `pass`. That is a whole extra reading —
+//! neither the composed Vietnamese nor the keys — so [`Choice::Undone`] carries
+//! its text, and the tests generate the class from the English word list: every
+//! word with a Telex key letter doubled at the end reads as the word.
+//!
+//! The four classes the coordinator reported (`PROBLEMS.md` §C) all pass, in
+//! their own list and as the whole-sentence cases:
+//!
+//! | class | what it is | reads |
+//! |---|---|---|
+//! | C1 | a doubled key undoes the mark | `tesst` -> `test`, `passs` -> `pass` |
+//! | C2 | a word the list barely knows keeps its English | `quest`, `momo`, `test` |
+//! | C3 | a stretched chat word keeps its marks and repeats | `roofiii` -> `rồiii`, `dduowcjjj` -> `đượcjj` |
+//! | C4 | chat spelling the engine cannot compose, and names | `zaajy` -> `zậy`, `dzaayj` -> `dzậy`, `DDL` -> `ĐL` |
+//!
+//! # Real typing the dev set does not contain
+//!
+//! `data/smart/eval/dev.tsv` has one word per chunk, no numbers and no `x`
+//! syllables, so the dev score cannot see these; they are tests instead, and all
+//! of them are fixed:
+//!
+//! * **The undo after a pause.** The third reading is the keys with one letter of
+//!   a doubled pair deleted, in the case they were typed: `tesst` -> `test`, `boxx` -> `box`, `armss` ->
+//!   `arms`, `gaspss` -> `gasps`, `Thiss` -> `This`, `TESST` -> `TEST`. Of 604
+//!   generated cases from the English
+//!   list (`--doubled`), 595 show the word and 9 keep the keys — and all 9 are
+//!   cases where the keys are themselves a listed English word or name (`herr`,
+//!   `hiss`, `carr`, `farr`, `barr`, `starr`, `alexx`, `caress`, `wolff`), which
+//!   is the right reading, not a miss.
+//! * **A number before a word.** A number, a code or a name is evidence for
+//!   neither language, so it does not lean the sentence: the lean after `3` is
+//!   exactly `0.0`, and `sachs`, `its`, `max` decide the same with and without
+//!   numbers in front of them.
+//! * **`x` syllables.** `x` was missing from the onset list, so `xân`, `xuốt`,
+//!   `xoèn`, `xễng`, `xáu`, `xút`, `xụt`, `xất` fell back to raw keys; `oeo` was
+//!   missing from the open-only nuclei too.
+//! * **`đ` and its fragments.** `dd` -> `đ`, `ddt` -> `đt`, `ddc` -> `đc`,
+//!   `ddaws` -> `đắ`, while `DDOS` stays `DDOS` and `dodge` stays `dodge`.
+//! * **Vietnamese written in capitals.** `VIỆT`, `THÔNG BÁO TUYỂN DỤNG NHÂN
+//!   VIÊN`, `HÀ NỘI`, `HỢP ĐỒNG ĐĂNG KÝ`. An all-caps word is only an acronym
+//!   when nobody typed Telex into it: the keys carry no doubled letter and no
+//!   final tone key (`PR`, `API`, `SDK`, `APA`), or the word is one of the
+//!   acronyms named in the crate's acronym list (`DDOS`, which is letter for
+//!   letter `ĐÓ`, and the tech names below).
+//!   Everything else gets the weighing of its lower-case twin, and the
+//!   composition already carries the capitals. Twenty tech and office names keep
+//!   their letters instead (`OS`, `UX`, `ERP`, `SAAS`, `ASAP`, `DDOS`…), because
+//!   Telex would turn them into words nobody means; they yield to a sentence
+//!   *written in capitals* (`BIJ DDOS` is `BỊ ĐÓ`), which is tested on the last
+//!   four words — a name in capitals (`bij VNG OS`) is not a sentence in capitals,
+//!   and a digit or a one-letter word does not break one (`NGÀY 5 THÁNG 6 Ở ĐÓ`).
+//!   `SEX`, `GIF` and `MAX` are deliberately not on that list: they are how
+//!   `SẼ`, `GÌ` and `MÃ` are typed, and one capital word for emphasis is normal
+//!   Vietnamese.
+//!
+//!   Of 7,347 listed syllables typed in capitals (`--caps`), 4 do not come back
+//!   as the capitalised lower-case answer — `ddos`, `var`, `dos`, `ups`, 1.0% of
+//!   running Vietnamese typed alone. Whole sentences typed in capitals
+//!   (`--capsent`): **6 words are right in lower case and wrong in capitals, in 8
+//!   of 950 sentences** (and 2 differ the other way), against 32 before this
+//!   rule. They are `BEEN`, `CAR`, `MONS`, `ZOO` and `DDOS` twice: an unmarked
+//!   capital word whose lower-case twin wins on the sentence's lean, and a named
+//!   acronym where the sentence has not leaned yet (`lean == 0`). The same rule
+//!   costs one English word in the lower-case run (`CI` leans Vietnamese,
+//!   because `ci` is in the Vietnamese list) — 2235 -> 2234.
+//! * **Case in every correction.** `Thiss` -> `This`, `WEEN` -> `WÊN`, `Ween` ->
+//!   `Wên`: a reading built from the keys takes the capitals they were typed in.
+//! * **Stretched words at any length.** `đẹp` stretched to three, four, six or
+//!   eight `p`s keeps its marks, because the word may take one letter of the run
+//!   as its own last letter.
+//!
+//! # Known failure
+//!
+//! `Nginx` (and `nginx`) reads `Ngĩn`. The keys are in neither list, and the
+//! composition is a syllable the inventory has never written but the spelling
+//! allows, which is the same shape as a real Vietnamese word the subtitle list
+//! misses — so the shape alone cannot tell a server name from a syllable. It is
+//! recorded rather than special-cased: a rule strong enough to reject `Ngĩn`
+//! would also reject `xoèn`, `xân` and the rest of the possible-but-unwritten
+//! syllables the corpus needs. What *is* fixed is that it is no longer counted as
+//! evidence for Vietnamese: its lean is `0.0`.
+//!
+//! A mixed-case name inside a sentence written in capitals still blocks the
+//! capitals signal — `CHUYỂN ĐẾN iPhone Ở DDOS` keeps `DDOS` where `ĐÓ` was
+//! meant. The signal is "the remembered words have no lower-case letter", and
+//! `iPhone` has one. Accepted rather than special-cased: a rule that ignored
+//! mixed-case names would make `bị iPhone DDOS` read `ĐÓ`.
 //!
 //! # What still fails on dev
 //!
-//! 52 of 660 mixed sentences: 19 in `ambiguous` (a one-word Vietnamese sentence
-//! where the English word wins on frequency: `Box` for `Bõ`, `is` for `í`), 14
-//! in `gaming` and 9 in `office` where the English vocabulary is rare enough to
-//! lose (`nerf`, `queue`, `data`), and the rest single words in the other
-//! categories. The full list is one command:
+//! 44 of 660 mixed sentences and 17 Vietnamese words (99.71%). The causes are
+//! *not* one shape, and an earlier version of this note got two of them wrong:
+//!
+//! * **The word is much more frequent in English.** `been` (dev-0242, dev-0265)
+//!   is 1744.75 in the English list against `bên` at 736.74, so it wins on its
+//!   own weight even with no sentence at all — the Vietnamese ranking is not the
+//!   problem, `bên` ranks 236th of 7,385. `queen` (dev-0290) is the lean: `Support
+//!   queen ward` starts with an English word, and `queen` at 73.10 beats `quên`
+//!   at 358.80 only once the sentence lifts English. A word whose keys are a
+//!   *chat form* typed unchanged used to lean the wrong way and made this class
+//!   worse; that is fixed (`ak`, `tui` now lean Vietnamese), which recovered
+//!   `quên` outside the gaming rows.
+//! * **The Vietnamese word is genuinely rare.** `bún` is 0.53 and `móp` 0.34
+//!   against `buns` 3.72 and `mops` 0.35, so `buns` (dev-0081, dev-0348) and
+//!   `mops` lose on the numbers, not on a rule.
+//! * **One-word sentences.** Most of the rest are the `ambiguous` category's
+//!   single word (`gas` -> `gas`, `Box` -> `Bõ`, `As` -> `Á`), where the English
+//!   word is the only thing the sentence says.
+//!
+//! The list is one command:
 //! `cargo run --release -p gokeys-smart --example smart_eval -- --mode smart --verbose 400`.
-
+//! Most are the `ambiguous` category's one-word sentences (`Box` for `Bõ`), where
+//! the English word is the only thing the sentence says.
+//!
 #![deny(missing_docs)]
 
 mod lexicon;
@@ -139,35 +260,74 @@ use std::collections::BTreeMap;
 use lexicon::Lexicon;
 
 /// Which reading of the word stays on screen.
+///
+/// Three states, not two. The third is what the field shows when the *person*
+/// undid a mark by pressing its key twice — `tesst` becomes `test`, `passs`
+/// becomes `pass` — which is neither the Vietnamese reading the engine composed
+/// nor the keys as typed. It is a whole extra reading, and the one that settles
+/// the words people complain about most: a doubled key is a habit, not an
+/// English word, so its result has to be available.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Choice {
     /// Keep the composed Vietnamese word (`tiếng`).
     Vietnamese,
     /// Put the keys back as typed (`test`, `PR`, `ko`).
     AsTyped,
+    /// Keep what the undo left on screen (`test` from `tesst`). Callers read the
+    /// text from [`Typed::undone`]; when that is `None` this choice is not
+    /// offered and never returned.
+    Undone,
 }
 
-/// The two readings of one word, as they sit at the break.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// The readings of one word, as they sit at the break.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Typed {
     /// The keys the person pressed for this word, in order (`tieengs`).
     pub keys: String,
     /// What the engine has on screen for it (`tiếng`).
     pub composed: String,
+    /// What is on screen *after the person undid a mark*, when the last key
+    /// repeated the one before it and took a mark away (`tesst` -> `test`).
+    ///
+    /// The caller fills it once per word with what the field showed one press
+    /// ago, or leaves it empty: without it the third reading is still found by
+    /// deleting a doubled letter, just less exactly.
+    pub undone: Option<String>,
 }
 
 /// The answer for one word.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Decision {
     /// Which reading stays.
     pub choice: Choice,
     /// How sure, `0.0..=1.0`. Below `0.5` the score was against the choice.
     pub sure: f32,
+    /// The exact text to show, when it is neither [`Typed::composed`] nor
+    /// [`Typed::keys`]: the undo's result (`test` for `tesst`) and a chat form
+    /// the engine could not compose (`zậy` for `zaajy`). `None` means "the text
+    /// the choice names".
+    pub text: Option<String>,
+    /// Whether this word says anything about the sentence's language. A number
+    /// (`3`), a code (`h3`) or a name neither list knows (`Nginx`) is evidence
+    /// for neither, and [`Context::record`] must not lean the sentence on it.
+    pub evidence: bool,
 }
 
 impl Decision {
     /// A decision the frequency tables left no doubt about.
     pub const CERTAIN: f32 = 1.0;
+
+    /// The text to put on screen, given what is there now.
+    pub fn text<'a>(&'a self, word: &'a Typed) -> Option<&'a str> {
+        if let Some(text) = &self.text {
+            return Some(text);
+        }
+        match self.choice {
+            Choice::Vietnamese => Some(&word.composed),
+            Choice::AsTyped => Some(&word.keys),
+            Choice::Undone => None,
+        }
+    }
 }
 
 /// How many decided words of the sentence the decision looks at.
@@ -182,6 +342,16 @@ struct Post {
     keys: String,
     choice: Choice,
     sure: f32,
+    /// Whether this word says anything about the sentence's language. A number
+    /// (`3`), a code (`h3`), a name no list knows (`Nginx`) is evidence for
+    /// neither Vietnamese nor English, so it must not move the lean.
+    evidence: bool,
+    /// Whether this word was typed without any lower-case letter. It is the tell
+    /// that separates a sentence *written in capitals* (`ANH EM BÊN NHAU`, where
+    /// `DDOS` is `ĐÓ`) from a lower-case sentence that mentions a word in capitals
+    /// (`web bị DDOS`, where `DDOS` is the attack). A digit and a one-letter word
+    /// count as capitals, so `NGÀY 5 THÁNG 6 Ở ĐÓ` stays one sentence.
+    caps: bool,
 }
 
 /// The last few decided words of the sentence, and what was decided for them.
@@ -208,6 +378,13 @@ impl Context {
 
     /// Remember the decision for one word.
     pub fn record(&mut self, keys: &str, decision: Decision) {
+        let evidence = decision.evidence;
+        self.record_with(keys, decision, evidence);
+    }
+
+    /// Remember a word the caller knows the language of — or knows it says
+    /// nothing about it (`evidence == false`: a number, a code, a name).
+    pub fn record_with(&mut self, keys: &str, decision: Decision, evidence: bool) {
         if self.len == CONTEXT_WORDS {
             self.posts.rotate_left(1);
             self.len -= 1;
@@ -216,8 +393,37 @@ impl Context {
             keys: keys.to_lowercase(),
             choice: decision.choice,
             sure: decision.sure.clamp(0.0, 1.0),
+            evidence,
+            // A word breaks a sentence written in capitals only if it has a
+            // lower-case letter. A digit (`5`) and a one-letter word (`Y`, `A`)
+            // do not, and must not stop `DDOS` being `ĐÓ`.
+            caps: !keys.chars().any(char::is_lowercase),
         });
         self.len += 1;
+    }
+
+    /// Remember a word, working out from both readings whether it is evidence:
+    /// a number or a code (`3`, `h3`) says nothing about the sentence's language.
+    pub fn record_checked(&mut self, smart: &Smart, keys: &str, decision: Decision) {
+        let evidence = smart.is_evidence(keys);
+        self.record_with(keys, decision, evidence);
+    }
+
+    /// Are the words remembered so far all capitals? That is what separates a
+    /// sentence *written in capitals* (`BIJ DDOS`, where `ĐÓ` is the word) from a
+    /// lower-case sentence that happens to contain capitals — a name (`bij VNG
+    /// OS`) or the attack (`web bị DDOS`). One word is not enough: an acronym in
+    /// capitals is a name the sentence mentions, and the sentence's voice is the
+    /// words around it.
+    ///
+    /// The memory is [`CONTEXT_WORDS`], so this is the last four words, not the
+    /// whole sentence: a lower-case word five places back is forgotten. A
+    /// mixed-case name is a known limit — `CHUYỂN ĐẾN iPhone` blocks it.
+    fn sentence_in_capitals(&self) -> bool {
+        self.posts[..self.len]
+            .iter()
+            .flatten()
+            .all(|post| post.caps)
     }
 
     /// How English the sentence looks: `+1.0` all English, `-1.0` all
@@ -226,13 +432,22 @@ impl Context {
     pub fn lean(&self) -> f32 {
         let mut english = 0.0;
         let mut total = 0.0;
+        if self.posts[..self.len].iter().flatten().all(|p| !p.evidence) {
+            return 0.0;
+        }
         for (i, post) in self.posts[..self.len].iter().enumerate() {
             let Some(post) = post else { continue };
+            if !post.evidence {
+                continue;
+            }
             // The nearest word counts most; older ones still shape the sentence.
             let recency = 0.4 + 0.6 * (i + 1) as f32 / self.len as f32;
             let weight = post.sure * recency;
             total += weight;
-            if post.choice == Choice::AsTyped {
+            // `AsTyped` and `Undone` are both English readings: the undo restores
+            // an English word (`tesst` -> `test`), so counting it as Vietnamese
+            // would lean a sentence the wrong way.
+            if matches!(post.choice, Choice::AsTyped | Choice::Undone) {
                 english += weight;
             } else {
                 english -= weight;
@@ -263,18 +478,23 @@ impl Context {
 ///
 /// The unit everywhere is `100 * ln(freq)`: one nat is 100.
 ///
-/// * `english_lean` — the handicap English carries into the comparison. The
-///   Vietnamese list is a syllable inventory (every spelling of every syllable),
-///   the English list is filtered, and a tie must still read Vietnamese, so
-///   English has to win by this much before it takes the word.
-/// * `context_pull` — how far the last few decided words can swing one word.
-///   It is the whole difference between `test` inside a sentence of English and
+/// * `curated_floor` / `curated_score` — the English list's curated chat words
+///   sit at a 0.01 floor and are lifted to a real word's weight.
+/// * `context_pull` — how far the last few decided words can swing one word. It
+///   is the whole difference between `test` inside a sentence of English and
 ///   `tét` inside a sentence of Vietnamese.
+/// * `common_from` / `common_bonus` — a Vietnamese syllable at the head of the
+///   inventory is a word people write, not a spelling seen once.
+/// * `rare_below` — how low a Vietnamese spelling must score before an English
+///   word the list has in use may take its place.
+/// * `undo_penalty`, `undo_ceiling` — the reading a doubled key undoes, and when
+///   a real Vietnamese word refuses to be undone at all.
+/// * `repeat_penalty` — what a stretched word's extra repeats cost.
+/// * `family_penalty` — what reading through the tone family costs.
+/// * `teencode_pull` — what a chat form is worth.
 /// * `unseen` — what a spelling that is possible but never written is worth.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tuning {
-    /// The English handicap, in 100ths of a nat.
-    pub english_lean: f32,
     /// The frequency below which an English entry is one of the curated chat
     /// words (the list marks those with a 0.01 floor: `nerf`, `deploy`, `exp`).
     pub curated_floor: f32,
@@ -286,6 +506,7 @@ pub struct Tuning {
     pub context_pull: f32,
     /// The score of a possible but unseen syllable.
     pub unseen: f32,
+
     /// What a syllable has to score to count as a word people write, and what
     /// it is worth then. The Vietnamese list is an inventory, so its tail is
     /// spellings seen once in subtitles; a syllable at the head is a word, and
@@ -300,12 +521,34 @@ pub struct Tuning {
     /// spelling is a word the person uses, so `bít` stays `bít` even though
     /// the English list also has `bits`.
     pub teencode_pull: f32,
+    /// What each extra repeat of the last letter costs, for a stretched word
+    /// (`rồiii`, `vânggg`, `đượcjj`). The repeats are the point, so this is small.
+    pub repeat_penalty: f32,
+    /// What reading the undo costs. The undone reading deletes a letter, so it
+    /// has to be at least as good as the others to be worth it, and being a
+    /// *word* where the keys are not is usually enough on its own.
+    pub undo_penalty: f32,
+    /// A Vietnamese syllable scoring below this is a spelling seen once in the
+    /// subtitles (`môm` at -189, `quét`'s `quêu` at -600), not a word people
+    /// write, and it does not beat an English word the list has in real use.
+    /// Above it the syllable is defended: `cót` at -18 keeps its ground next to
+    /// `cots`, and every common syllable is far above it.
+    pub rare_below: f32,
+    /// The score a Vietnamese reading needs before the sentence's Vietnamese
+    /// support reaches it. `0.0` pays every reading that is a word at all.
+    pub lift_from: f32,
+    /// Above this, the composed text is a Vietnamese word worth defending, so a
+    /// doubled letter in the keys is taken as part of the spelling (`theem` is
+    /// `thêm`, not `them`) instead of as an undo. Below it the composition is
+    /// noise (`tést`, `thê`) and the undo may claim the word. Only a doubled
+    /// word ever reaches this rule, so rare-but-real syllables typed once are
+    /// untouched.
+    pub undo_ceiling: f32,
 }
 
 impl Default for Tuning {
     fn default() -> Self {
         Self {
-            english_lean: 0.0,
             curated_floor: -300.0,
             curated_score: 400.0,
             context_pull: 1800.0,
@@ -314,6 +557,11 @@ impl Default for Tuning {
             common_bonus: 450.0,
             family_penalty: 100.0,
             teencode_pull: 300.0,
+            repeat_penalty: 40.0,
+            undo_penalty: 0.0,
+            undo_ceiling: 200.0,
+            rare_below: -20.0,
+            lift_from: 0.0,
         }
     }
 }
@@ -359,84 +607,569 @@ impl Smart {
     }
 
     /// The choice for one word at a break.
+    ///
+    /// Three readings are scored on one scale — the log-frequency of the words
+    /// they spell — and the best wins:
+    ///
+    /// * **Vietnamese**, the text the engine composed, when a syllable could be
+    ///   spelled that way (or it is a stretched word);
+    /// * **As typed**, the keys, when they spell an English word (or a teencode
+    ///   form, or nothing at all);
+    /// * **Undone**, the keys with one letter of a repeated pair deleted, when
+    ///   that spells an English word: `tesst` -> `test`, `thee` -> `the`.
+    ///
+    /// Ties go to Vietnamese, because the engine's reading is the one the person
+    /// had on screen and did not object to.
     pub fn decide(&self, word: &Typed, context: &Context) -> Decision {
+        let mut decision = self.decide_inner(word, context);
+        // A chat form typed and shown unchanged is Vietnamese, whatever the
+        // engine did: `ak` is `à`, `tui` is `tôi`. The reading is `AsTyped` only
+        // because nothing had to be converted, and letting that stand would tell
+        // the sentence's lean the opposite of the truth — which is how `quên`
+        // became `queen` after `ak tui`.
+        if decision.choice == Choice::AsTyped
+            && decision.text.is_none()
+            && word.keys.to_lowercase() == word.composed.to_lowercase()
+            && self.is_teencode(&word.composed)
+        {
+            decision.choice = Choice::Vietnamese;
+        }
+        let shown = decision.text(word).unwrap_or(&word.composed).to_string();
+        decision.evidence = self.evidence_shown(&word.keys, &word.composed, &shown);
+        decision
+    }
+
+    /// The decision itself, without the "is this word evidence at all" answer.
+    fn decide_inner(&self, word: &Typed, context: &Context) -> Decision {
         let keys = word.keys.to_lowercase();
         let composed = word.composed.to_lowercase();
 
         if let Some(choice) = self.flips.get(&keys) {
+            // A remembered `Undone` still has to carry the text to show: the flip
+            // table stores a choice, not a reading, and a caller that follows it
+            // with `Decision::text` would otherwise have nothing.
+            let text = if *choice == Choice::Undone {
+                self.undone_candidate(word, &keys)
+                    .or_else(|| Some(word.composed.clone()))
+            } else {
+                None
+            };
             return Decision {
                 choice: *choice,
                 sure: Decision::CERTAIN,
+                text,
+                evidence: true,
             };
         }
-        // Chat spelling is its own evidence: `đc`, `bít`, `zậy`, `đẹpppp` are
-        // words people write, and the reading they form is worth more than the
-        // plain frequency says. It is a bonus, not a verdict: `her` in an
-        // English sentence also spells the teencode form `hẻ`.
-        let keys_tc = if self.is_teencode(&keys) {
-            self.tuning.teencode_pull
+
+        // Acronyms keep their capitals, with the one composition people expect
+        // (`DDL` -> `ĐL`).
+        // A word in capitals inside a lower-case sentence is the word, not the
+        // sentence's voice: `web bị DDOS` mentions the attack, so the acronym must
+        // not be read as `ĐÓ` because a Vietnamese word precedes it.
+        let lean = if context.sentence_in_capitals() {
+            context.lean()
         } else {
             0.0
         };
-        let composed_tc = if self.is_teencode(&composed) {
-            self.tuning.teencode_pull
-        } else {
-            0.0
-        };
-
-        let english = self.lex.en.get(&keys).map(|f| {
-            let f = f32::from(f);
-            let f = if f <= self.tuning.curated_floor {
-                f.max(self.tuning.curated_score)
-            } else {
-                f
-            };
-            f + self.tuning.english_lean
-        });
-        let vietnamese = self.vietnamese(&composed);
-
-        match (english, vietnamese) {
-            // Not a syllable the spelling allows; only chat spelling can claim
-            // it (`đc`, `ntn`).
-            (_, None) if composed_tc > 0.0 => Decision {
+        if let Some(decision) = self.acronym(word, &keys, lean) {
+            return decision;
+        }
+        // `dd` is `đ`, `ddt` is `đt`: a `đ` and letters is a Vietnamese fragment,
+        // not an English word (the currency, `đt` for a phone, `đắk` in a place
+        // name). Only when the keys really started with `dd` — `dodge` is not
+        // `đoge`.
+        if composed != keys && keys.starts_with("dd") && self.is_d_word(&composed) {
+            return Decision {
                 choice: Choice::Vietnamese,
                 sure: Decision::CERTAIN,
-            },
-            // Not a word Vietnamese can spell: the keys stay.
-            (_, None) => as_typed(Decision::CERTAIN),
-            // Not an English word: the Vietnamese reading wins.
-            (None, Some(vi)) => Decision {
-                choice: Choice::Vietnamese,
-                sure: surety(vi + composed_tc - self.tuning.unseen, 600.0),
-            },
-            (Some(en), Some(vi)) => {
-                // The context shifts the English claim both ways — a run of
-                // English is what a sentence in English looks like, a run of
-                // Vietnamese makes English less likely — and it only ever
-                // *adds* to the Vietnamese claim, because the Vietnamese
-                // reading is the one the engine already has and the person
-                // meant it until something says otherwise.
-                let lean = context.lean() * self.tuning.context_pull;
-                let vietnamese_pull = if lean < 0.0 { -lean } else { 0.0 };
-                let english_score = en + keys_tc + lean;
-                let common = if vi >= self.tuning.common_from {
-                    self.tuning.common_bonus
-                } else {
-                    0.0
-                };
-                let vietnamese_score = vi + composed_tc + common + vietnamese_pull;
-                let diff = vietnamese_score - english_score;
-                let choice = if diff > 0.0 {
-                    Choice::Vietnamese
-                } else {
-                    Choice::AsTyped
-                };
-                Decision {
-                    choice,
-                    sure: surety(diff.abs(), 300.0),
+                text: None,
+                evidence: true,
+            };
+        }
+
+        // The sentence, as one number: positive is English, negative Vietnamese.
+        let lean = context.lean() * self.tuning.context_pull;
+        let english_lift = lean;
+        let sentence_lift = if lean < 0.0 { -lean } else { 0.0 };
+
+        // Vietnamese: the composed text, reading through the tone family when the
+        // exact spelling is not written, and keeping a stretched word.
+        let raw_vietnamese = self.vietnamese(&composed);
+        let mut vietnamese = raw_vietnamese.or_else(|| {
+            self.vietnamese_base(&composed)
+                .map(|base| base - self.tuning.family_penalty)
+        });
+        if let Some(vi) = vietnamese {
+            let common = if vi >= self.tuning.common_from {
+                self.tuning.common_bonus
+            } else {
+                0.0
+            };
+            let tc = if self.is_teencode(&composed) {
+                self.tuning.teencode_pull
+            } else {
+                0.0
+            };
+            // The sentence's Vietnamese only reaches a syllable that is already a
+            // word people write. A rare spelling (`môm`, `quét` typed `quest`) is
+            // not made into the right reading by the sentence being Vietnamese;
+            // it is only the *common* syllable that the sentence confirms.
+            let lift = if vi + common + tc >= self.tuning.lift_from {
+                sentence_lift
+            } else {
+                0.0
+            };
+            vietnamese = Some(vi + common + tc + lift);
+        }
+
+        // As typed: an English word, a teencode form, or text no syllable can be.
+        let mut as_typed = self.english(&keys);
+        if as_typed.is_none() && self.is_teencode(&keys) {
+            as_typed = Some(self.tuning.teencode_pull);
+        }
+
+        // Undone: a doubled letter taken away, when that spells an English word
+        // the keys do not (`tesst`, `thee`, `aand`) — and it is not a chat form
+        // (`ddc` is `đc`, `ween` is `ưên`).
+
+        // The undo only competes when the person can see the Vietnamese word.
+        // That is not only the spelled syllable: `theem` composes to `thêm`,
+        // which is a word, so the doubled key is part of the spelling. It is the
+        // syllable *family* that matters, so the tone-stripped form counts too.
+        let defended = self
+            .lex
+            .vi
+            .get(&composed)
+            .map(f32::from)
+            .or_else(|| {
+                self.lex
+                    .syllable
+                    .get(&syllable::strip_tone(&composed))
+                    .map(f32::from)
+            })
+            .is_some_and(|f| f >= self.tuning.undo_ceiling);
+        let undone = if defended {
+            None
+        } else {
+            let composed_teencode = self.is_teencode(&composed);
+            self.undone_candidate(word, &keys).and_then(|text| {
+                // `pass` is a chat form *and* the undo of `passs`; the undo wins
+                // when it is what the engine is showing.
+                let is_the_shown = text.to_lowercase() == composed;
+                if self.lex.en.get(&keys).is_some()
+                    || self.is_teencode(&keys)
+                    || (!is_the_shown && (self.is_teencode(&text) || composed_teencode))
+                {
+                    return None;
+                }
+                let lower = text.to_lowercase();
+                if lower.chars().count() < 3 {
+                    return None;
+                }
+                self.english(&lower)
+                    .map(|e| (text, e - self.tuning.undo_penalty))
+            })
+        };
+
+        // The keys may name a chat form the engine could not compose: `zaajy` is
+        // `zậy` when `z` is not allowed as an onset, `ween` is `wên`. That is a
+        // reading of its own, and it is what the person typed for. It is only
+        // taken when the keys are not already the form (`pass` is `pass`, and
+        // the engine's `pas` is not).
+        if !self.is_teencode(&keys) {
+            if let Some(form) = self.teencode_for_keys(&keys) {
+                let cased = match_case(&word.keys, form);
+                // The field already shows the form: nothing to restore.
+                if form == composed {
+                    return Decision {
+                        choice: Choice::Vietnamese,
+                        sure: Decision::CERTAIN,
+                        text: None,
+                        evidence: true,
+                    };
+                }
+                // Whether the *engine* failed to read the word, before the
+                // sentence lifted anything: in a Vietnamese sentence the lift
+                // makes `vietnamese` Some for `ưên`, which must not hide that the
+                // chat form is the reading.
+                let engine_lost_it = composed == keys || raw_vietnamese.is_none();
+                if engine_lost_it && !self.is_teencode(&composed) {
+                    return Decision {
+                        choice: Choice::Vietnamese,
+                        sure: Decision::CERTAIN,
+                        text: Some(cased),
+                        evidence: true,
+                    };
                 }
             }
         }
+
+        // An English word reached by deleting one doubled letter *is* the text on
+        // screen: the reading is the undo, whatever else the word spells (`pass`).
+        if let Some((text, _)) = &undone {
+            if text.to_lowercase() == composed {
+                return Decision {
+                    choice: Choice::Undone,
+                    sure: Decision::CERTAIN,
+                    text: Some(text.clone()),
+                    evidence: true,
+                };
+            }
+        }
+
+        // The reading the engine composed is a chat form and the keys are not:
+        // `ddc` is `đc`, and that is what the person typed for.
+        if vietnamese.is_none() && self.is_teencode(&composed) && !self.is_teencode(&keys) {
+            return Decision {
+                choice: Choice::Vietnamese,
+                sure: Decision::CERTAIN,
+                text: None,
+                evidence: true,
+            };
+        }
+
+        if vietnamese.is_none() && as_typed.is_none() && undone.is_none() {
+            return Decision {
+                choice: Choice::AsTyped,
+                sure: Decision::CERTAIN,
+                text: None,
+                evidence: true,
+            };
+        }
+
+        // A rare Vietnamese spelling does not beat an English word the list has
+        // in real use: the syllable inventory's tail is subtitle noise (`môm`,
+        // `tét`), while every English entry is a word (`momo`, `quest`, `test`).
+        // A *common* syllable (`cả`, `có`, `thêm`) is untouched, and so is a
+        // spelling at the edge of the list (`cót`), which the undo rule defends.
+        let vietnamese = vietnamese.map(|vi| {
+            let rare = vi < self.tuning.common_from;
+            match as_typed {
+                None => vi,
+                Some(en) if rare && vi < self.tuning.rare_below && en >= vi => f32::NEG_INFINITY,
+                Some(_) => vi,
+            }
+        });
+
+        // The three readings, best first on ties in this order.
+        let mut best = (Choice::Vietnamese, vietnamese);
+        let consider = |choice: Choice, score: Option<f32>, best: &mut (Choice, Option<f32>)| {
+            if let Some(score) = score {
+                match best.1 {
+                    Some(b) if b >= score => {}
+                    _ => *best = (choice, Some(score)),
+                }
+            }
+        };
+        // An undone reading must beat *both* others to be worth the extra edit.
+        // It is moot when the engine already put the same word on screen
+        // (`lesss` -> `less`, `passs` -> `pass`): the reading is composed, and
+        // the field needs no edit at all.
+
+        consider(Choice::Undone, undone.as_ref().map(|(_, s)| *s), &mut best);
+        consider(
+            Choice::AsTyped,
+            as_typed.map(|s| s + english_lift),
+            &mut best,
+        );
+
+        let (mut choice, mut score) = best;
+
+        // A stretched word: the reading whose trailing letter run matches the
+        // keys' own run is the one the person typed. The engine sometimes adds
+        // or drops one letter from a run (`rooifiii` -> `rồiiii`, `roofiii` ->
+        // `rồiii`), and when it does, the field one key ago is the truthful
+        // reading — so ask the undo, which is exactly that.
+        // The field one press ago is exactly what the caller reported as the
+        // undo, so the fix needs no new input.
+        let mut undone_text = undone.map(|(text, _)| text);
+        if requires_repeat_fix(choice, composed.as_str(), keys.as_str()) {
+            if let Some(text) = &word.undone {
+                let readable = self.vietnamese(text).is_some()
+                    || self.vietnamese_base(text).is_some()
+                    || self.is_teencode(text);
+                if trailing_run(text) == trailing_run(&keys) && readable {
+                    choice = Choice::Undone;
+                    score = Some(Decision::CERTAIN);
+                    undone_text = Some(text.clone());
+                }
+            }
+        }
+
+        let text = match choice {
+            Choice::Undone => undone_text.or_else(|| self.undone_candidate(word, &keys)),
+            _ => None,
+        };
+        let sure = match (score, choice) {
+            (Some(s), Choice::Vietnamese) => surety(s - self.tuning.unseen, 600.0),
+            (Some(s), _) => surety(s, 600.0),
+            (None, _) => Decision::CERTAIN,
+        };
+        Decision {
+            choice,
+            sure: sure.clamp(0.0, 1.0),
+            text,
+            evidence: true,
+        }
+    }
+
+    /// A word written with the Vietnamese `đ` and consonants only: the currency
+    /// `đ`, `đt` (điện thoại), `đc` — the engine composed `đ` from `dd` and there
+    /// is no other reading of it.
+    fn is_d_word(&self, composed: &str) -> bool {
+        let mut chars = composed.chars();
+        let Some(first) = chars.next() else {
+            return false;
+        };
+        if first != 'đ' && first != 'Đ' {
+            return false;
+        }
+        // Everything after the `đ` must be a letter: the currency `đ`, `đt`,
+        // `đc`, and names (`đắk` in Đắk Lắk). A digit or a stray mark means the
+        // word is something else.
+        chars.all(|c| {
+            let lower = c.to_lowercase().next().unwrap_or(c);
+            syllable::is_consonant(lower)
+                || matches!(
+                    syllable::base(lower),
+                    'a' | 'ă' | 'â' | 'e' | 'ê' | 'i' | 'o' | 'ô' | 'ơ' | 'u' | 'ư' | 'y'
+                )
+        })
+    }
+
+    /// An all-caps acronym: keep the capitals, and keep the engine's `Đ` when the
+    /// keys start with `DD` (`DDL` -> `ĐL`, `DDHQG` -> `ĐHQG`).
+    fn acronym(&self, word: &Typed, keys: &str, lean: f32) -> Option<Decision> {
+        let composed_lower = word.composed.to_lowercase();
+        let composed_vietnamese =
+            self.is_vietnamese_text(&composed_lower) || self.vietnamese(&composed_lower).is_some();
+        // A named acronym is an acronym unless the sentence is Vietnamese and the
+        // composition is a Vietnamese word: `DDOS` is also how `ĐÓ` is typed in
+        // capitals, and `ĐÓ` is a word people write.
+        let named = ACRONYMS.contains(&keys) && !(lean < 0.0 && composed_vietnamese);
+        let raw: Vec<char> = word.keys.chars().collect();
+        let letters = raw.iter().filter(|c| c.is_alphabetic());
+        let all_caps = raw.len() >= 2
+            && letters.clone().count() >= 1
+            && letters.clone().count() >= 2
+            && letters.clone().all(|c| c.is_uppercase());
+        if !all_caps {
+            return None;
+        }
+        // `DD` is the Telex `đ`, which in an acronym is what people want
+        // (`DDL` -> `ĐL`, `DDHQG` -> `ĐHQG`). The engine also *marks* what
+        // follows (`DDOS` -> `ĐÓ`); a mark has no place in an acronym, so the
+        // composition is kept only when it is exactly `Đ` plus the keys that
+        // followed `dd` — `ĐL` = `Đ` + `L`, but `ĐÓ` is not `Đ` + `OS`.
+        let composed_caps: Vec<char> = word.composed.chars().collect();
+        let tail: Vec<char> = raw.iter().skip(2).copied().collect();
+        let keeps_letters = keys.starts_with("dd")
+            && composed_caps.len() == tail.len() + 1
+            && composed_caps[0] == 'Đ'
+            && composed_caps[1..] == tail[..];
+        if keys.starts_with("dd") && keeps_letters {
+            return Some(Decision {
+                choice: Choice::Vietnamese,
+                sure: Decision::CERTAIN,
+                text: None,
+                evidence: true,
+            });
+        }
+        // `DDOS` composed `ĐÓ`: a mark has no place in an acronym, so the letters
+        // stay. But when the composition is a different *all-caps* word, the
+        // engine undid something inside the caps (`TESST` -> `TEST`), and the
+        // normal decision has to see it.
+        // `DDAS` is `ĐÁ`, `DDOONGF` is `ĐỒNG`: a `đ` word typed in capitals is
+        // Vietnamese, and the normal decision weighs it as it weighs the lower
+        // case. The exceptions are the acronyms people really write, which are
+        // letter for letter the same shape (`DDOS` and `DDAS` differ only in one
+        // vowel) — no list can tell `ĐÓ` from the attack, so those are named.
+        if keys.starts_with("dd") && !named {
+            if composed_vietnamese {
+                return None;
+            }
+            return Some(as_typed(Decision::CERTAIN));
+        }
+        // Vietnamese written in capitals (headings, forms, notices: `VIỆT`,
+        // `THÔNG BÁO`, `HÀ NỘI`). The marks the engine put on the composition are
+        // the word, so this is not an acronym at all: the normal decision weighs
+        // the English and Vietnamese readings exactly as it does in lower case,
+        // and the composition already carries the capitals.
+        // Anything the engine could read as Vietnamese is Vietnamese typed in
+        // capitals (`COOIF` -> `CỒI`); the weighing is then the same as in lower
+        // case, which is what a capital word must get.
+        if !named
+            && (composed_vietnamese
+                || self.teencode_for_keys(keys).is_some()
+                || telex_modified(keys))
+        {
+            return None;
+        }
+        // The undo inside capitals (`TESST` -> `TEST`): the composition is the
+        // keys with one letter of a doubled pair gone. Anything else the engine
+        // rewrote inside caps (`CAR` -> `CẢ`) is not an acronym reading.
+        let composed_upper = word.composed.to_uppercase();
+        let raw_upper: Vec<char> = raw
+            .iter()
+            .map(|c| c.to_uppercase().next().unwrap_or(*c))
+            .collect();
+        // A named acronym is not the undo of anything: `SAAS` is the software
+        // model, not `SAS` with a letter doubled.
+        for i in (0..raw_upper.len().saturating_sub(1)).filter(|_| !named) {
+            if raw_upper[i] != raw_upper[i + 1] {
+                continue;
+            }
+            // `DD` is `đ`, not a doubled `d`: `DDOS` is not the undo of `DOS`.
+            if i == 0 && keys.starts_with("dd") {
+                continue;
+            }
+            let candidate: String = raw_upper
+                .iter()
+                .enumerate()
+                .filter(|(j, _)| *j != i + 1)
+                .map(|(_, c)| *c)
+                .collect();
+            // The engine undid it, or it did not (`GIIS`, where `GIS` is the
+            // word): either way the reading is the undo, and the acronym rule
+            // has nothing to say.
+            if candidate == composed_upper || self.lex.en.get(&candidate.to_lowercase()).is_some() {
+                return None;
+            }
+        }
+        Some(as_typed(Decision::CERTAIN))
+    }
+
+    /// The text the undo would leave, and the English word it is.
+    ///
+    /// The caller's [`Typed::undone`] wins when it has one, because it can read
+    /// the field; otherwise each repeated pair is tried by deleting its second
+    /// letter, from the end backwards (the newest press is the newest habit).
+    fn undone_candidate(&self, word: &Typed, keys: &str) -> Option<String> {
+        // The deletion is built from the keys **as typed**, so the reading keeps
+        // their capitals: `Thiss` reads `This`, `Armss` reads `Arms`, and a
+        // sentence that starts a word must not come back lowercase.
+        let chars: Vec<char> = word.keys.chars().collect();
+        let mut deletions: Vec<String> = Vec::new();
+        for i in 0..chars.len().saturating_sub(1) {
+            if chars[i] != chars[i + 1] {
+                continue;
+            }
+            let candidate: String = chars
+                .iter()
+                .enumerate()
+                .filter(|(j, _)| *j != i + 1)
+                .map(|(_, c)| *c)
+                .collect();
+            if !deletions.contains(&candidate) {
+                deletions.push(candidate);
+            }
+        }
+        let composed = word.composed.to_lowercase();
+        // The engine often undoes the mark itself (`tesst` -> `test`, `Thiss` ->
+        // `This`, `passs` -> `pass`): the composition is then one of those
+        // deletions, so the field already shows the word — cased, as the engine
+        // composed it. The choice is still `Undone`, because the reading is the
+        // English word and the sentence must lean that way.
+        if deletions
+            .iter()
+            .any(|d| d.to_lowercase() == composed && d.to_lowercase() != keys.to_lowercase())
+            && self.lex.en.get(&composed).is_some()
+        {
+            return Some(word.composed.clone());
+        }
+        // Otherwise the reading is the deletion itself (`armss` -> `arms`, where
+        // the engine rewrote the word to `ams`), if that is a word.
+        for candidate in &deletions {
+            let lower = candidate.to_lowercase();
+            if lower != keys.to_lowercase() && self.lex.en.get(&lower).is_some() {
+                return Some(candidate.clone());
+            }
+        }
+        // A caller that knows the field one press ago has the most direct answer.
+        if let Some(undone) = &word.undone {
+            let lower = undone.to_lowercase();
+            if !lower.is_empty() && self.lex.en.get(&lower).is_some() {
+                return Some(undone.clone());
+            }
+        }
+        // The engine may also have produced a word the keys were not.
+        if composed != keys.to_lowercase() && self.lex.en.get(&composed).is_some() {
+            return Some(word.composed.clone());
+        }
+        None
+    }
+
+    /// The longest Vietnamese word at the start of `composed` with nothing but
+    /// one repeated letter after it, scored with the repeats' penalty.
+    ///
+    /// This is what makes `rồiii` -> `rồi` + `ii` and `chưaaa` -> `chưa` + `aa`
+    /// readings at all: the repeats are the point, and the word under them is
+    /// the word.
+    fn vietnamese_base(&self, composed: &str) -> Option<f32> {
+        let chars: Vec<char> = composed.chars().collect();
+        let mut best: Option<f32> = None;
+        for cut in (1..chars.len()).rev() {
+            let (head, tail) = chars.split_at(cut);
+            if tail.len() < 2 || !tail.windows(2).all(|w| w[0] == w[1]) {
+                continue;
+            }
+            let letter = tail[0];
+            let head: String = head.iter().collect();
+            // The run must repeat the letter the word ends with (`rồi` + `ii`,
+            // `vâng` + `gg`), or be a tone key pressed past its mark (`được` +
+            // `jj`). `cảdd` is neither: `dd` is the Telex `đ`, and the engine
+            // would have made one.
+            let ends_with_it = head
+                .chars()
+                .last()
+                .is_some_and(|c| syllable::base(c) == syllable::base(letter));
+            let tone_key = matches!(letter, 's' | 'f' | 'r' | 'x' | 'j');
+            if !ends_with_it && !tone_key {
+                continue;
+            }
+            // The word may take one letter of the run as its own last letter:
+            // `đẹpppppp` is `đẹp` plus `ppppp`, not `đẹ` plus `pppppp`.
+            let with_one: String = head.chars().chain(std::iter::once(letter)).collect();
+            let extra = if with_one != head {
+                tail.len() - 1
+            } else {
+                tail.len()
+            };
+            for (candidate, repeats) in [(&head, tail.len()), (&with_one, extra)] {
+                let Some(score) = self.lex.vi.get(candidate).map(f32::from) else {
+                    continue;
+                };
+                let score = score - self.tuning.repeat_penalty * repeats as f32;
+                if score > best.unwrap_or(f32::NEG_INFINITY) {
+                    best = Some(score);
+                }
+            }
+        }
+        // `quáaaa`: the repeats themselves may hold a mark key, so the same test
+        // on the text with its repeats cut to one letter covers `quá`.
+        let stripped = strip_repeats(composed);
+        if stripped != composed {
+            let repeats = composed.chars().count() - stripped.chars().count() + 1;
+            if let Some(score) = self.lex.vi.get(&stripped).map(f32::from) {
+                let score = score - self.tuning.repeat_penalty * repeats as f32;
+                if score > best.unwrap_or(f32::NEG_INFINITY) {
+                    best = Some(score);
+                }
+            }
+        }
+        best.filter(|s| *s > self.tuning.unseen)
+    }
+
+    /// The English score of a word: the entry's log-frequency, lifted off the
+    /// curated floor, plus the handicap. `None` when the list does not have it.
+    fn english(&self, keys: &str) -> Option<f32> {
+        let raw = self.lex.en.get(keys)?;
+        let mut f = f32::from(raw);
+        if f <= self.tuning.curated_floor {
+            f = f.max(self.tuning.curated_score);
+        }
+        Some(f)
     }
 
     /// The frequency the Vietnamese reading of `composed` can expect.
@@ -458,9 +1191,80 @@ impl Smart {
             .or_else(|| syllable::is_syllable(composed).then_some(self.tuning.unseen))
     }
 
+    /// Does this word say anything about the sentence's language?
+    ///
+    /// A number (`3`), a code (`h3`), a URL fragment or a name no list knows
+    /// (`Nginx`) is evidence for neither, and must not lean the sentence: a
+    /// number is the case people hit most, since `3` is typed before a Vietnamese
+    /// word as often as before an English one.
+    pub fn is_evidence(&self, word: &str) -> bool {
+        self.evidence(word, word)
+    }
+
+    /// The same, for a caller that has both readings in hand.
+    pub fn evidence_for(&self, keys: &str, composed: &str) -> bool {
+        self.evidence(keys, composed)
+    }
+
+    /// The same, given the text the decision will show.
+    pub fn evidence_text(&self, keys: &str, composed: &str, shown: &str) -> bool {
+        self.evidence_shown(keys, composed, shown)
+    }
+
+    /// The same, given both readings *and* the text the decision will show.
+    ///
+    /// The shown text is the one that matters: an undone word (`tesst` ->
+    /// `test`) is English evidence even though neither the keys nor the
+    /// composition is in the English list, and a number is not evidence for
+    /// anything.
+    fn evidence_shown(&self, keys: &str, composed: &str, shown: &str) -> bool {
+        let keys = keys.to_lowercase();
+        let composed = composed.to_lowercase();
+        let shown = shown.to_lowercase();
+        if keys.chars().any(|c| c.is_ascii_digit()) || shown.chars().any(|c| c.is_ascii_digit()) {
+            return false;
+        }
+        if keys.is_empty() {
+            return false;
+        }
+        // Only a *known* word counts: a spelling that is merely possible
+        // (`Ngĩn`, `xoèn`) is not evidence, because it says nothing about which
+        // language the person is writing — it is a name as easily as a syllable.
+        self.lex.en.get(&shown).is_some()
+            || self.lex.en.get(&keys).is_some()
+            || self.lex.vi.get(&composed).is_some()
+            || self.lex.vi.get(&keys).is_some()
+            || self.is_teencode(&shown)
+            || self.is_teencode(&keys)
+            || self.is_teencode(&composed)
+    }
+
+    /// The same from the two readings alone; the decision supplies the shown text
+    /// to `evidence_shown` when it has one.
+    fn evidence(&self, keys: &str, composed: &str) -> bool {
+        self.evidence_shown(keys, composed, composed)
+    }
+
     /// Is `word` a teencode form (any kind)? The caller may keep it as typed.
     pub fn is_teencode(&self, word: &str) -> bool {
         self.lex.teencode.get(&word.to_lowercase()).is_some()
+    }
+
+    /// Is this text a Vietnamese word people actually write (not merely a
+    /// spelling the syllable table allows)?
+    ///
+    /// The difference matters for capitals: `THÔNG` is a word typed in capitals,
+    /// while `PR` and `API` are not words at all.
+    fn is_vietnamese_text(&self, text: &str) -> bool {
+        let lower = text.to_lowercase();
+        self.lex.vi.get(&lower).is_some() || self.is_teencode(&lower)
+    }
+
+    /// The teencode form these keys name, when the engine could not compose it
+    /// (`zậy` for `zaajy`, `wên` for `ween`).
+    pub fn teencode_for_keys(&self, keys: &str) -> Option<&'static str> {
+        let form = self.lex.tc_keys.get(&keys.to_lowercase())?;
+        self.lex.teencode.form_at(form as usize)
     }
 
     /// Remember that the person flipped this word: the next time the keys come
@@ -490,6 +1294,11 @@ impl Smart {
         self.vietnamese(&word.to_lowercase())
     }
 
+    /// The syllable table's size, for the size report.
+    pub fn syllable_forms(&self) -> usize {
+        self.lex.syllable.len()
+    }
+
     /// Number of English forms embedded.
     pub fn english_forms(&self) -> usize {
         self.lex.en.len()
@@ -507,11 +1316,109 @@ impl Smart {
 }
 
 /// A decision of "the keys stay": raw keys, or no visible change at all.
+/// The length of the run of one repeated letter at the end of `text`.
+fn trailing_run(text: &str) -> usize {
+    let mut chars = text.chars().rev();
+    let Some(first) = chars.next() else {
+        return 0;
+    };
+    1 + chars.take_while(|c| *c == first).count()
+}
+
+/// Does a Vietnamese reading whose composed text has a *different* trailing run
+/// than the keys need re-checking against the undo? The engine sometimes adds a
+/// letter to a run (`rooifiii` -> `rồiiii`) and sometimes takes the last one off
+/// (`roofiii` -> `rồiii` for keys ending in three `i`s, where only two repeats
+/// belong to the word). Either way the field one press ago is the truthful
+/// reading, so any difference in the run is worth the check.
+fn requires_repeat_fix(choice: Choice, composed: &str, keys: &str) -> bool {
+    choice == Choice::Vietnamese && composed != keys && trailing_run(composed) != trailing_run(keys)
+}
+
+/// The text with each run of a repeated letter cut to one (`rồiii` -> `rồi`).
+fn strip_repeats(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut previous = None;
+    for c in text.chars() {
+        if Some(c) != previous {
+            out.push(c);
+        }
+        previous = Some(c);
+    }
+    out
+}
+
 fn as_typed(sure: f32) -> Decision {
     Decision {
         choice: Choice::AsTyped,
         sure,
+        text: None,
+        evidence: true,
     }
+}
+
+/// Do these keys carry a Telex modifier a person actually typed — a doubled
+/// letter (`COOIF` -> `CÔI`) or a tone key at the end (`IAJ` -> `ỊA`)?
+///
+/// This is what separates Vietnamese written in capitals from an acronym:
+/// `APA` has neither, so although the engine will read it as `ÂP`, nobody typed
+/// that. `PR`, `API`, `SDK` have neither either.
+fn telex_modified(keys: &str) -> bool {
+    let chars: Vec<char> = keys.chars().collect();
+    let doubled = chars.windows(2).any(|w| w[0] == w[1]);
+    let tone = chars
+        .last()
+        .is_some_and(|c| matches!(c, 's' | 'f' | 'r' | 'x' | 'j' | 'w'));
+    doubled || tone
+}
+
+/// All-caps tokens that are acronyms of their own, not Vietnamese words typed in
+/// capitals.
+///
+/// These are the tech and office words people write inside Vietnamese sentences
+/// (`hệ điều hành OS`, `thiết kế UX`, `theo ERP`). Telex would turn each of them
+/// into a Vietnamese word — `OS` is `Ó`, `UX` is `Ũ`, `SAAS` is `SAS`, `ZOO` is
+/// `ZÔ` — and nobody means that. Only the word itself can say which was meant, so
+/// they are named. Like `DDOS`, a named acronym still yields to a sentence
+/// *written in capitals*: there the person is writing Vietnamese, and `Ũ` is the
+/// word. The test is the words remembered ([`CONTEXT_WORDS`], the last four), not
+/// the word before, so a name in capitals (`bij VNG OS`) is not mistaken for a
+/// sentence in capitals.
+///
+/// `SEX`, `GIF` and `MAX` are deliberately absent. They are how `SẼ`, `GÌ` and
+/// `MÃ` are typed — 9128, 8955 and 157 per million in the Vietnamese list — and a
+/// single capital word for emphasis is normal Vietnamese. The cost is `file GIF`
+/// and `giá MAX` converting; that is the better mistake, because the undo key
+/// (`GIFf`) fixes a word that should have kept its letters, while nothing fixes a
+/// Vietnamese word that was turned into an acronym.
+const ACRONYMS: [&str; 20] = [
+    "aaa", "aac", "api", "asap", "ci", "ddhqg", "ddl", "ddos", "dos", "erp", "os", "paas", "pr",
+    "roas", "saas", "sars", "ups", "ux", "var", "zoo",
+];
+
+/// Give a replacement text the capitals its keys were typed in.
+///
+/// `Ween` + `wên` -> `Wên`; `WEEN` + `wên` -> `WÊN`; `ween` stays `wên`. A
+/// correction must never undo the capital the person typed: a sentence-initial
+/// word and a heading are both normal Vietnamese.
+fn match_case(keys: &str, text: &str) -> String {
+    let letters: Vec<char> = keys.chars().filter(|c| c.is_alphabetic()).collect();
+    if letters.len() >= 2 && letters.iter().all(|c| c.is_uppercase()) {
+        return text.to_uppercase();
+    }
+    let Some(first) = letters.first() else {
+        return text.to_string();
+    };
+    if !first.is_uppercase() {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(text.len() + 1);
+    let mut chars = text.chars();
+    if let Some(c) = chars.next() {
+        out.extend(c.to_uppercase());
+    }
+    out.push_str(chars.as_str());
+    out
 }
 
 fn surety(diff: f32, scale: f32) -> f32 {

@@ -620,6 +620,29 @@ fn every_host_setting_has_an_effect() {
         format!("{:?}", processor.process(Key::new(Code::Space)))
     }
 
+    /// Smart typing's own answer at one break: the word `test` composes as
+    /// `tét`, and the setting turns it back into the keys.
+    fn smart_typing_probe(on: bool) -> String {
+        let mut config = Config::legacy_defaults(Platform::MacOs);
+        config.smart_typing = on;
+        let (injector, edits) = Recording::new();
+        let mut processor = Processor::new(config, Box::new(injector));
+        for character in "test".chars() {
+            processor.process(Key::new(Code::Char(character)));
+        }
+        processor.process(Key::new(Code::Space));
+        let edits = edits.lock().unwrap();
+        // The correction is the only post that carries the whole word (`test`);
+        // the engine's own edits carry `té`, `tét`. It goes through the injector
+        // like any other edit, so `NormalKey` like the engine's restore.
+        let corrections: Vec<String> = edits
+            .iter()
+            .filter(|edit| edit.text() == Some("test"))
+            .map(|edit| format!("{}:{:?}", edit.back(), edit.text()))
+            .collect();
+        format!("{corrections:?}")
+    }
+
     fn smart_switch_probe(on: bool) -> String {
         let mut apps = AppTable::new();
         apps.set(
@@ -803,6 +826,10 @@ fn every_host_setting_has_an_effect() {
             probe: english_macro_probe,
         },
         Row {
+            name: "smart_typing",
+            probe: smart_typing_probe,
+        },
+        Row {
             name: "use_smart_switch_key",
             probe: smart_switch_probe,
         },
@@ -841,6 +868,53 @@ fn every_host_setting_has_an_effect() {
             row.name
         );
     }
+}
+
+#[test]
+fn smart_typing_is_live_through_the_config_path() {
+    // The switch is saved by the window or the CLI and reaches the tap without
+    // a restart; the word lists are loaded once, off the hot path.
+    let dir = temp_dir("smart-config");
+    let mut daemon = Daemon::new(
+        FakeTransport::new(),
+        Config::legacy_defaults(Platform::MacOs),
+    )
+    .with_launch_agents(None)
+    .with_host_dir(dir.clone());
+    daemon.start().expect("capture starts");
+    let handle = daemon.processor_handle();
+    assert!(!gokeys_daemon::lock_processor(&handle).smart_typing());
+
+    let mut config = daemon.config().clone();
+    config.smart_typing = true;
+    // A person who had the engine's own "put the keys back" on keeps the
+    // setting; smart typing just decides the break itself while it is on.
+    config.restore_if_wrong_spelling = true;
+    let response = daemon.handle(gokeys_daemon::ipc::Request::SetConfig(config.clone()));
+    assert!(
+        matches!(response, gokeys_daemon::ipc::Response::Config(_)),
+        "{response:?}"
+    );
+    assert!(daemon.config().smart_typing, "the document has the setting");
+    {
+        let processor = gokeys_daemon::lock_processor(&handle);
+        assert!(processor.smart_typing(), "the word lists are loaded");
+        assert!(
+            !processor.engine().config().restore_if_wrong_spelling,
+            "the word lists decide the break, not the engine's own restore"
+        );
+    }
+
+    let mut config = daemon.config().clone();
+    config.smart_typing = false;
+    daemon.handle(gokeys_daemon::ipc::Request::SetConfig(config));
+    let processor = gokeys_daemon::lock_processor(&handle);
+    assert!(!processor.smart_typing(), "the word lists are freed");
+    assert!(
+        processor.engine().config().restore_if_wrong_spelling,
+        "the engine's own setting is back in force"
+    );
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// The installed app's own bundle id: the window the person configures with.

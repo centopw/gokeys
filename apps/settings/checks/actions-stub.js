@@ -98,6 +98,11 @@
           case "convert_text": return { text: "TIẾNG", changed: 3, characters: 5, words: 1, micros: 1 };
           case "export_macros": case "save_text": return "/tmp/out.txt";
           case "open_pane": return "";
+          case "guide_open": return { step: "drag", pane: "accessibility", bundle: null };
+          case "guide_close": case "guide_back": return null;
+          case "open_link": return null;
+          case "leave_setup": return null;
+          case "finish_setup": return { needed: false, done: true };
           case "reset_permission": return { commands: ["tccutil reset Accessibility com.centopw.gokeys"], explanation: "Đã chép lệnh." };
           case "set_macro": {
             const at = macros.findIndex((entry) => entry.key === args.row.key);

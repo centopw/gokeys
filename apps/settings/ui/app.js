@@ -185,6 +185,10 @@ function buildPage() {
   $("#reset").setAttribute("data-tip", T.reset.detail);
   $("#repo").textContent = T.repo;
   $("#repo").setAttribute("data-tip", "Mở trang goKeys trên GitHub");
+  $("#guide").textContent = T.guide.review;
+  $("#guide").setAttribute("data-tip", "Mở lại các bước thiết lập ban đầu");
+  $("#support").textContent = T.setup.pages[4].title;
+  $("#support").setAttribute("data-tip", T.guide.supportTip);
   $("#tt-list").innerHTML = [
     ["keys", T.technical.keys],
     ["latency", T.technical.latency],
@@ -374,6 +378,10 @@ function paintFooter() {
   if ($("#hint").textContent === "") $("#hint").textContent = baseHint;
 }
 
+function openGuideAtAccess() {
+  openSetup("access");
+}
+
 /* The one notice above the sentence: the most serious state still true, with
  * its one fixing button. The order follows what stops typing, worst first. */
 function noticeOf() {
@@ -389,28 +397,28 @@ function noticeOf() {
     return {
       title: n.title,
       detail: n.detail,
-      go: [n.go, () => openPane("accessibility")],
+      go: [T.guide.open, openGuideAtAccess],
       link: [n.again, () => resetPermission()],
       icon: true,
     };
   }
   if (daemon.connected && permission === "partial") {
     const n = T.notice.partial;
-    return { title: n.title, detail: n.detail, go: [n.go, () => openPane("input-monitoring")] };
+    return { title: n.title, detail: n.detail, go: [T.guide.open, openGuideAtAccess] };
   }
   if (daemon.connected && permission === "stale-entry") {
     const n = T.notice.stale;
     return {
       title: n.title,
       detail: n.detail,
-      go: [n.go, () => openPane("accessibility")],
+      go: [T.guide.open, openGuideAtAccess],
       link: [n.again, () => resetPermission()],
       icon: true,
     };
   }
   if (daemon.connected && permission === "revoked-while-running") {
     const n = T.notice.revoked;
-    return { title: n.title, detail: n.detail, go: [n.go, () => openPane("accessibility")] };
+    return { title: n.title, detail: n.detail, go: [T.guide.open, openGuideAtAccess] };
   }
   if (!daemon.connected) {
     const n = daemon.retry ? T.notice.offlineFailed : T.notice.offline;
@@ -865,12 +873,6 @@ async function runConvert() {
 }
 
 /* ---- the actions --------------------------------------------------------- */
-function openPane(pane) {
-  invoke("open_pane", { pane })
-    .then(() => say(`Đã mở ${platWords().settingsApp}.`))
-    .catch((error) => fail("Mở Cài đặt hệ thống", error));
-}
-
 function resetPermission() {
   invoke("reset_permission")
     .then(() => say("Đã cấp quyền lại từ đầu. Chọn goKeys trong danh sách nếu được hỏi."))
@@ -1107,6 +1109,12 @@ $("#reset").addEventListener("click", async () => {
 $("#repo").addEventListener("click", () => {
   invoke("open_repo").catch((error) => fail("Mở GitHub", error));
 });
+$("#guide").addEventListener("click", () => {
+  openSetup("method").catch((error) => fail(T.guide.review, error));
+});
+$("#support").addEventListener("click", () => {
+  openSetup("support").catch((error) => fail(T.setup.pages[4].title, error));
+});
 $("#tt-sum").addEventListener("click", () => say(T.technical.copy));
 $("#tt-list").addEventListener("click", () => copyErrorInfo());
 $("#tt").addEventListener("toggle", (event) => {
@@ -1166,6 +1174,70 @@ function tellVisible() {
 }
 
 /* ---- boot ---------------------------------------------------------------- */
+/* The page as the person left it before the guide took over: the scroll
+ * position and what was half-typed. The guide is another document in this one
+ * webview, so without this a look at it would drop both. Kept in
+ * `sessionStorage`, which the window clears when it ends. */
+const DRAFT_ID = "gokeys-draft";
+function saveDraft() {
+  const scroller = $("#b");
+  try {
+    sessionStorage.setItem(
+      DRAFT_ID,
+      JSON.stringify({
+        scroll: scroller?.scrollTop ?? 0,
+        source: $("#conv-source")?.value ?? "",
+        macros: [$("#m-key")?.value ?? "", $("#m-value")?.value ?? ""],
+        typing: $("#try")?.value ?? "",
+      }),
+    );
+  } catch (error) {
+    report(`draft: ${error}`);
+  }
+}
+
+/* The page is about to stop being the document — the guide opens over it,
+ * from Settings, a notice or the panel — so its own state goes to
+ * `sessionStorage` first. `pagehide` is the one event every navigation goes
+ * through, whoever started it, and the write is synchronous. */
+window.addEventListener("pagehide", () => {
+  if (view) saveDraft();
+});
+
+function restoreDraft() {
+  let saved = null;
+  try {
+    saved = JSON.parse(sessionStorage.getItem(DRAFT_ID) ?? "null");
+  } catch (error) {
+    report(`draft: ${error}`);
+  }
+  if (!saved) return;
+  // A draft is one visit's, not a setting: put back once, then forget it so a
+  // later open of Settings starts clean.
+  try {
+    sessionStorage.removeItem(DRAFT_ID);
+  } catch (error) {
+    report(`draft: ${error}`);
+  }
+  if (saved.source) {
+    $("#conv-source").value = saved.source;
+    runConvert();
+  }
+  if (saved.macros?.length === 2) {
+    $("#m-key").value = saved.macros[0];
+    $("#m-value").value = saved.macros[1];
+  }
+  if (saved.typing) {
+    $("#try").value = saved.typing;
+    runTyping();
+  }
+  // After the first paint, so the page is as tall as its content.
+  requestAnimationFrame(() => {
+    const scroller = $("#b");
+    if (scroller) scroller.scrollTop = saved.scroll ?? 0;
+  });
+}
+
 async function boot() {
   buildPage();
   if (!invoke) {
@@ -1175,6 +1247,9 @@ async function boot() {
   say(baseHint);
   try {
     render(await invoke("view"));
+    // After the first paint: the draft's two previews read the config, and the
+    // scroll needs the page at its final height.
+    restoreDraft();
   } catch (error) {
     fail("Đọc trạng thái", error);
   }

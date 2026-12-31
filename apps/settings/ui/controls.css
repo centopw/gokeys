@@ -11,8 +11,9 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: 6px;
-  border-radius: var(--r-l);
+  /* The approved popup: 8 px of its own padding, 15 px corners. */
+  padding: var(--gk-menu-inset);
+  border-radius: var(--r-m);
   background: var(--bg);
   color: var(--ink);
   box-shadow: var(--shadow);
@@ -35,8 +36,8 @@
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  margin: 0 -6px;
-  padding: 0 6px;
+  margin: 0 calc(-1 * var(--gk-menu-inset));
+  padding: 0 var(--gk-menu-inset);
   scrollbar-width: thin;
   scrollbar-color: var(--rule) transparent;
 }
@@ -45,12 +46,20 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 32px;
-  padding: 5px 8px;
-  border-radius: var(--r);
+  /* 44 px targets, 10 px inline padding, 4 px between options. */
+  min-height: var(--gk-target);
+  padding-block: 5px;
+  padding-inline: var(--gk-option-inset);
+  border-radius: var(--r-c);
   line-height: 22px;
   cursor: default;
   scroll-margin: 4px;
+}
+.gk-opt + .gk-opt {
+  margin-top: var(--gk-option-gap);
+}
+.gk-opt:last-child {
+  margin-bottom: 0;
 }
 .gk-opt:hover,
 .gk-opt[data-active] {
@@ -131,9 +140,12 @@
   gap: 6px;
   max-width: 150px;
   min-width: 0;
-  height: 30px;
+  /* The face is 34 px. The target is whatever holds it — 44 px on the guide's
+   * rows, the panel's own row height (40) in the popover. The face is not the
+   * target, so a trigger's 3 px overhang is the surface's to make up. */
+  height: var(--gk-control-height);
   padding: 0 8px;
-  border-radius: var(--r);
+  border-radius: var(--r-c);
   background: var(--soft);
   white-space: nowrap;
   overflow: hidden;
@@ -158,6 +170,14 @@
   border: solid currentColor;
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(45deg);
+}
+
+/* A trigger keeps the one visible ring: 2 px, 2 px clear, a soft halo that
+ * stays inside the row. */
+:where(.pick, .gk-box):focus-visible {
+  outline: var(--gk-focus-width) solid var(--gk-focus);
+  outline-offset: var(--gk-focus-gap);
+  box-shadow: 0 0 0 3px var(--gk-focus-halo);
 }
 
 /* ---- the tip ------------------------------------------------------------ */

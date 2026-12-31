@@ -1,9 +1,10 @@
 //! Tauri v2 shell for goKeys: the settings window and the menu-bar panel.
 //!
 //! `ui/index.html` is the whole setup as Vietnamese sentences on one page;
-//! `ui/panel.html` is the menu-bar panel, the same app's second window. Both
-//! share `ui/look.css`, `ui/common.js` and `ui/rules.js`, so the two surfaces
-//! cannot disagree about a setting. The crate talks to the daemon over the Unix
+//! `ui/panel.html` is the menu-bar panel, the same app's second window;
+//! `ui/setup.html` is Guided Setup A, which a first run opens and Settings can
+//! reopen. All three share `ui/look.css`, `ui/common.js` and `ui/rules.js`, so
+//! the surfaces cannot disagree about a setting. The crate talks to the daemon over the Unix
 //! socket in [`gokeys_daemon::server`] for status and config, and to nothing
 //! else: it never captures or posts keys, and it asks for no system permission.
 //!
@@ -140,14 +141,21 @@ mod tests {
     use gokeys_core::Config;
 
     /// The front-end files, by the name a path from this crate's root uses.
-    const SHIPPED: [&str; 7] = [
+    const SHIPPED: [&str; 14] = [
         "ui/index.html",
         "ui/panel.html",
+        "ui/setup.html",
         "ui/app.js",
         "ui/panel.js",
+        "ui/setup.js",
+        "ui/setup-art.js",
+        "ui/support.js",
         "ui/common.js",
+        "ui/copy.js",
         "ui/rules.js",
         "ui/look.css",
+        "ui/setup.css",
+        "ui/guide.html",
     ];
 
     fn read(path: &str) -> String {
@@ -159,7 +167,12 @@ mod tests {
     /// carries.
     fn edited_fields() -> BTreeSet<String> {
         let mut fields = BTreeSet::new();
-        for page in ["ui/index.html", "ui/panel.html", "ui/panel.js"] {
+        for page in [
+            "ui/index.html",
+            "ui/panel.html",
+            "ui/panel.js",
+            "ui/setup.js",
+        ] {
             let text = read(page);
             for rest in text.split("data-field=\"").skip(1) {
                 let field = rest.split('"').next().unwrap_or_default();

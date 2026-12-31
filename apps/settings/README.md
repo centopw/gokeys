@@ -50,6 +50,8 @@ the moment the check is done.
 | app names | `src/store.rs` (`bundle_name`) | a name comes from LaunchServices and the bundle itself, never from the id: `com.ardia.browser` is "Ardia", `com.apple.finder` is "Finder". Only a bundle where a person keeps apps answers (`/Applications`, `/System/Applications` and its `Utilities`, `~/Applications`, Safari's cryptex, plus Finder); a CoreServices service such as `com.apple.UserNotificationCenter` answers nothing, and both surfaces leave that row out instead of printing its id. The answer is resolved in Rust, so the window's sentence and the panel's title are right on the first paint, before any app list has loaded |
 | the two tables | `ui/common.js`, `src/app/commands.rs` | a shortcut or an app edit is one row's intent: `SetMacro` / `RemoveMacro` / `SetApp` / `RemoveApp` over the socket, and the daemon's answer is the table drawn, so the engine applies it at once and a row added elsewhere is neither hidden nor written away. A rename is a new key and then the old one gone. The files are written only when no engine answers; an import replaces the whole table with `SetMacros` |
 | saving | `ui/rules.js` (`patchOf`), `src/app/state.rs` | a change sends only the field the person touched, applied to the daemon's newest config; a live render adopts a change made elsewhere without moving focus, the typed test text or an open popover |
+| the guide | `ui/setup.html`, `ui/setup.js` | Guided Setup A: typing style, behavior, permissions, ready and optional support, back/skip/continue in one footer, every control writing the real config. The permission rows are the daemon's report and nothing else; **Mở Cài đặt** starts `guide_open`, the banner that opens the pane and offers `goKeys.app` as a file drag (`src/app/guide.rs`) |
+| when it opens | `src/app/state.rs` (`setup_needed`, `mark_setup_pending`), `src/app/mod.rs` | a first run only, and it stays owed until it is finished: the first start writes `ui.json` `{"setup":false}` beside the config it creates, so opening the panel alone cannot lose an unfinished guide on the next launch. An existing person never lands there uninvited; Settings has **Xem lại hướng dẫn**, the missing-grant notices and the panel's note open it at the permissions page (`open_setup`, which adds `again=1` so the last page says **Về cài đặt**). Finishing, "Để sau" and "Mọi cài đặt" call `leave_setup`, which records `ui.json` and loads `index.html` in the same webview; Settings keeps its scroll position and half-typed fields across that trip (`ui/app.js`, `sessionStorage`) |
 
 Commands (`src/app/commands.rs`): `view`, `set_config`, `type_text`,
 `convert_text`, `macros`, `set_macros`, `set_macro`, `remove_macro`, `apps`,
@@ -57,7 +59,9 @@ Commands (`src/app/commands.rs`): `view`, `set_config`, `type_text`,
 `installed_apps`, `import_macros`, `export_macros`, `clipboard_read`,
 `clipboard_write`, `clipboard_convert`, `save_text`, `open_repo`, `open_pane`,
 `reset_permission`, `reset_config`, `retry_daemon`, `resize_panel`,
-`hide_panel`, `open_settings`, `quit_gokeys`, `log`. The front end's own capability is
+`hide_panel`, `open_settings`, `finish_setup`, `open_setup`,
+`leave_setup`, `open_link`, `guide_open`, `guide_close`, `guide_back`,
+`guide_drag`, `guide_state`, `quit_gokeys`, `log`. The front end's own capability is
 `capabilities/settings-window.json`: the app's commands need no permission, but
 the core calls it makes (`event.listen`, `toggleMaximize`) do, and without them
 the window keeps drawing the mock's default labels.

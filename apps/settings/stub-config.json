@@ -28,6 +28,7 @@
   "schema_version": 1,
   "send_key_step_by_step": false,
   "show_icon_on_dock": false,
+  "smart_typing": false,
   "spell_checking": true,
   "switch_key_status": 2046820870,
   "temp_off_open_key": false,

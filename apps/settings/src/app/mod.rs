@@ -14,6 +14,7 @@
 //! been given.
 
 mod commands;
+mod guide;
 mod link;
 mod panel;
 mod picker;
@@ -93,8 +94,11 @@ fn run_window(
             );
 
             // Write the document on the first run, so the file the window edits
-            // is visible from the start and the next launch starts here.
+            // is visible from the start and the next launch starts here. The
+            // guide this first run owes is recorded first, or that write would
+            // itself make the next launch look like an existing person's.
             if !path.exists() {
+                shared.mark_setup_pending();
                 if let Err(error) = config_store::save(&path, &shared.config()) {
                     eprintln!("gokeys: cannot write {}: {error}", path.display());
                 }
@@ -169,8 +173,17 @@ fn run_window(
             commands::resize_panel,
             commands::hide_panel,
             commands::open_settings,
+            commands::finish_setup,
+            commands::open_setup,
+            commands::leave_setup,
+            commands::open_link,
             commands::quit_gokeys,
             commands::quit_predecessor,
+            guide::guide_open,
+            guide::guide_close,
+            guide::guide_back,
+            guide::guide_drag,
+            guide::guide_state,
         ])
         // Included from the build script, which reruns when the front end
         // changes (`build.rs`); `generate_context!` would only regenerate when
@@ -240,7 +253,15 @@ pub fn show(app: &tauri::AppHandle) {
 fn build_window(app: &tauri::AppHandle) -> tauri::Result<tauri::WebviewWindow> {
     use tauri::{WebviewUrl, WebviewWindowBuilder};
 
-    let builder = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("index.html".into()))
+    // A first run opens the guide; everyone else lands in Settings, where a
+    // missing grant has its own notice and the guide one click away
+    // (`Shared::setup_needed`).
+    let start = if app.state::<Arc<Shared>>().setup_needed() {
+        "setup.html"
+    } else {
+        "index.html"
+    };
+    let builder = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App(start.into()))
         .title("")
         .inner_size(crate::place::WIDTH, crate::place::HEIGHT)
         .min_inner_size(crate::place::MIN_WIDTH, crate::place::MIN_HEIGHT)

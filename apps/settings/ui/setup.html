@@ -1,0 +1,101 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><title>goKeys</title>
+<link rel="stylesheet" href="reset.css"><link rel="stylesheet" href="look.css"><link rel="stylesheet" href="controls.css"><link rel="stylesheet" href="setup.css">
+<style>
+html,body{height:100%}
+body{font:400 var(--f)/var(--lead) BVP,system-ui;background:var(--bg);color:var(--ink);overflow:auto}
+/* The window's own drag strip: the traffic lights sit over the illustration. */
+#drag{position:fixed;inset:0 0 auto 0;height:40px;z-index:4;-webkit-app-region:drag}
+.setup{min-height:100%}
+.illustration{padding-top:58px}
+.steps{display:flex;flex-direction:column;justify-content:space-between;width:min(100%,640px);margin:auto;min-height:100vh;padding:58px var(--gk-setup-inset) 34px;gap:var(--gk-section-gap)}
+.head{margin-left:-4px;display:flex;align-items:center;justify-content:space-between;gap:var(--gk-control-gap);min-height:36px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:600;letter-spacing:-.04em;font-size:20px}
+.brand img{width:32px;height:32px;border-radius:7px;display:block}
+.step{font-size:var(--f-s);color:var(--mut);display:flex;align-items:center;gap:8px;white-space:nowrap}
+.progress{display:flex;gap:5px}.progress i{width:18px;height:4px;border-radius:var(--pill);background:var(--rule)}.progress i.on{background:var(--on)}
+.step .ok{color:var(--ok);font-weight:500}
+.content{display:grid;align-content:start;gap:var(--gk-section-gap)}
+.intro{display:grid;gap:10px}
+h1{font-size:var(--f-lead);letter-spacing:-.045em;font-weight:600;line-height:1.27}
+/* The heading is where a screen reader starts a page, not a control: focusing it
+ * on every step must not paint a box round it. */
+.setup h1[tabindex]:focus,.setup h1[tabindex]:focus-visible{outline:none;box-shadow:none}
+p{color:var(--mut)}.small{font-size:var(--f-s);color:var(--mut)}
+:focus{outline:none}:focus-visible{outline:var(--gk-focus-width) solid var(--focus);outline-offset:var(--gk-focus-gap)}
+button{min-height:var(--gk-target)}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:12px;border:0;padding:0;margin:0;min-width:0}
+.choice{border:1px solid var(--rule);border-radius:var(--r-c);display:grid;grid-template-columns:1fr auto;align-items:center;padding:14px 16px;gap:4px;text-align:left;min-height:var(--gk-target);font-weight:500;background:none;color:inherit;cursor:pointer}
+.choice small{grid-column:1/-1;justify-self:start;font-weight:400}
+.choice input{appearance:none;width:18px;height:18px;margin:0;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--mut);transition:background-color var(--fast) var(--ease)}
+.choice input:checked{background:var(--tick) var(--on);box-shadow:none}
+.choice:has(:checked),.choice.on{background:var(--soft);border-color:var(--on);color:var(--on)}
+.choice:has(:focus-visible){outline:var(--gk-focus-width) solid var(--focus);outline-offset:var(--gk-focus-gap)}
+.composer{display:grid;gap:5px}
+.entry{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--rule);min-height:52px}
+.entry:focus-within{border-color:var(--on)}
+.entry input,.entry output{min-width:0;flex:1;width:0;padding:0;line-height:44px;background:none;border:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit}
+.entry input{box-shadow:inset 0 -1px 0 var(--rule)}.entry input:focus-visible{outline:none}
+.entry output{font-weight:500;text-align:right;color:var(--on);font-size:var(--gk-type-subtitle)}
+.entry svg{color:var(--mut);flex:none}
+.rows{display:grid}
+.row{display:flex;align-items:center;justify-content:space-between;gap:var(--gk-control-gap);min-height:var(--gk-settings-row);padding:5px 0;border-bottom:1px solid var(--rule);width:100%;text-align:left}
+.rows .row:last-child{border-bottom:0}
+.row .name{min-width:0;overflow-wrap:anywhere}.name small{display:block;margin-top:2px}
+.row input[type=checkbox]{appearance:none;margin:0;flex:none;width:38px;height:23px;border-radius:var(--pill);background:var(--off);cursor:pointer;padding:0;display:grid;align-items:center;transition:background-color var(--fast) var(--ease)}
+.row input[type=checkbox]:checked{background:var(--action)}
+.row input[type=checkbox]:after{content:'';display:block;width:17px;height:17px;background:var(--knob);border-radius:50%;transition:transform var(--fast) var(--ease)}
+.row input[type=checkbox]:checked:after{transform:translateX(15px)}
+.keyFace{display:flex;align-items:center;justify-content:center;min-height:var(--gk-control-height);gap:var(--gk-control-gap);border-radius:var(--r-c);padding-inline:var(--gk-control-inset);border:1px solid var(--rule);background:var(--side);min-width:52px;font-weight:600;white-space:nowrap}
+.hotkey{border-radius:var(--r-c);letter-spacing:.04em}
+.hotkey:is(:hover,.listening) .keyFace{color:var(--on);background:var(--soft);border-color:var(--on)}
+.recordmsg{font-size:var(--f-s);color:var(--on);min-height:0;margin:0}
+.recordmsg:not(:empty){padding:7px 0}
+.pick{position:relative;height:var(--gk-target);padding-inline:2px;color:var(--on);font-weight:500;border-bottom:1px solid var(--on);white-space:nowrap}
+.pick::after{content:"";display:inline-block;width:.3em;height:.3em;margin:0 .1em .16em .28em;border:solid;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.rights{display:grid;gap:10px}
+.rights .row small{flex:none}
+.ok,.attention{color:var(--ok);font-weight:500;font-size:var(--f-s);display:inline-flex;align-items:center;gap:7px}
+.attention{color:var(--on)}
+.missing{background:var(--warnbg);border-radius:var(--r-l);padding:16px 18px;display:flex;align-items:center;gap:20px;color:var(--warn)}
+.missingtext{display:flex;gap:12px;align-items:flex-start;flex:1}
+.warningtitle{font-weight:600}.missing p{font-size:var(--f-s);margin-top:4px;color:inherit}
+.help{display:grid;gap:10px}
+.help summary{font-size:var(--f-s);font-weight:500;color:var(--on);cursor:pointer;min-height:var(--gk-target);display:flex;align-items:center;gap:8px;list-style:none;padding-inline:var(--gk-text-button-inset);margin-inline:calc(-1 * var(--gk-text-button-inset))}
+.help summary::-webkit-details-marker{display:none}
+.help summary:before{content:"+";font-size:var(--gk-type-subtitle);line-height:1}
+.help[open] summary:before{content:"−"}
+.help summary:hover{text-decoration:underline;text-underline-offset:3px}
+.note{color:var(--mut);font-size:var(--f-s);margin:0;flex:1 0 100%;order:-1}.note:not(:empty){color:var(--warn)}
+.foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--gk-control-gap);min-height:46px}
+.primary,.primary:hover{background:var(--action);padding:0 22px;border-radius:var(--r-c);box-shadow:var(--gk-action-shadow);color:var(--onb);min-height:46px;font-weight:600;display:inline-flex;align-items:center;gap:9px}
+.primary:hover{filter:brightness(1.08)}
+.quiet{color:var(--mut);font-size:var(--f-s);padding-inline:var(--gk-text-button-inset);margin-inline:calc(-1 * var(--gk-text-button-inset))}
+.quiet:hover{color:var(--on)}
+.foot .grow{flex:1}
+.supportFoot .primary{margin-left:auto}
+.supportIntro{display:grid;gap:var(--gk-section-gap)}.supportList{display:grid}
+.supportLink{display:grid;grid-template-columns:auto 1fr auto;gap:12px;padding-inline:10px;text-align:left;align-items:center;min-height:76px;color:var(--ink);font-weight:500;line-height:var(--lead);width:100%;background:none;border:0}
+.supportLink+.supportLink{border-top:1px solid var(--rule)}
+.supportLink svg:first-child{color:var(--on)}
+.supportLink svg:last-child{color:var(--mut)}
+.supportLink:hover{color:var(--on)}
+.supportLink small{font-weight:400;display:block;margin-top:2px;color:var(--mut)}
+.supportBank{display:grid;gap:6px;padding:10px;border-radius:var(--r-c);background:var(--soft)}
+.textbtn{min-height:var(--gk-target);color:var(--on);font-weight:500;display:inline-flex;align-items:center;gap:8px;justify-self:start}
+@media(max-width:768px){.steps{gap:20px;padding-inline:30px}.choice{padding:12px}}
+@media(max-height:650px){.steps{padding-block:28px}.row{min-height:50px;padding-block:2px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<header id="drag" data-tauri-drag-region aria-hidden="true"></header>
+<main class="setup" id="setup" data-page="method">
+ <aside class="illustration">
+  <div class="setup-art" data-art="typing" id="art" aria-hidden="true"></div>
+  <p class="caption" id="caption" aria-hidden="true"></p>
+ </aside>
+ <section class="steps">
+  <div class="head"><span class="brand"><img src="logo.svg" alt="" width="32" height="32">goKeys</span><div class="step" id="progress"></div></div>
+  <div class="content" id="page"></div>
+  <div class="foot" id="foot"><p class="note" id="status" role="status"></p></div>
+ </section>
+</main>
+<script src="rules.js"></script><script src="copy.js"></script><script src="controls.js"></script><script src="setup-art.js"></script><script src="support.js"></script><script src="common.js"></script><script src="setup.js" defer></script></html>

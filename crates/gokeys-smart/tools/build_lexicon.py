@@ -10,7 +10,8 @@ The format is read by `src/lexicon.rs`.
 
     magic  b"VKLX01\\0\\0"
     u32    table count
-    Then, for each table (en, vi, teencode, syllable), in that order:
+    Then, for each table (en, vi, teencode, syllable, teencode keys, teencode
+    forms), in that order:
       u32 count
       u32 blob_len
       u8[blob_len]      forms, concatenated, sorted by bytes
@@ -40,6 +41,73 @@ def base_of(form):
         for ch in group:
             table[ch] = base
     return "".join(table.get(ch, ch) for ch in form)
+
+
+# --------------------------------------------------------------- Telex keys
+#
+# The reverse of the engine's Telex: the letters a person presses to type one
+# Vietnamese spelling. Only what teencode needs: the vowel modifiers (`aw aa ee
+# oo ow uw`), `dd`, and the five tone keys.
+
+import unicodedata
+
+MODIFIERS = {
+    "ă": "aw", "â": "aa", "ê": "ee", "ô": "oo", "ơ": "ow", "ư": "uw", "đ": "dd",
+}
+TONES = {"\u0300": "f", "\u0301": "s", "\u0309": "r", "\u0303": "x", "\u0323": "j"}
+VOWELS = set("aăâeêioôơuưy")
+MODIFIED = set("ăâêôơư")
+
+
+def decompose(form):
+    """(key letters that type the form, position for the tone key, tone key).
+
+    Every key sequence is *typed* keys, not spelled letters: `â` is `aa`, `ơ` is
+    `ow`, `đ` is `dd`. That is the only way the table can match what a person
+    actually presses.
+    """
+    # Split into (letter, modifier-key, tone-key) per character first.
+    parts = []
+    for ch in unicodedata.normalize("NFC", form):
+        base = unicodedata.normalize("NFD", ch)
+        plain = unicodedata.normalize("NFC", "".join(c for c in base if c not in TONES))
+        tone = None
+        for c in base:
+            if c in TONES:
+                tone = TONES[c]
+        parts.append((plain, tone))
+    out = []
+    tone = None
+    tone_at = None
+    for plain, t in parts:
+        keys = MODIFIERS.get(plain, plain)
+        if plain in MODIFIED and tone_at is None:
+            tone_at = sum(len(k) for k in out) + len(keys)
+        out.append(keys)
+        if t is not None:
+            tone = t
+    text = "".join(out)
+    if tone is None:
+        return text, None
+    if tone_at is None:
+        for i in range(len(text) - 1, -1, -1):
+            if text[i] in "aeiouy":
+                tone_at = i + 1
+                break
+        else:
+            return text, None
+    return text, (tone_at, tone)
+
+
+def telex_keys(form):
+    """The key orders people use for one form: the tone at the end of the word,
+    and right after the vowel the mark sits on."""
+    text, tone = decompose(form)
+    if tone is None:
+        return [text]
+    at, key = tone
+    keys = {text + key, text[:at] + key + text[at:]}
+    return sorted(keys)
 
 
 def log_freq(freq):
@@ -98,7 +166,27 @@ def main():
     vi = vi_raw
     syll = [(base, agg / (n + 1)) for base, (agg, n) in families.items()]
 
-    tables = [build_table(en), build_table(vi), build_table(tc, raw=True), build_table(syll)]
+    # Teencode as it is typed: for every form, the Telex keys that type it (the
+    # tone at the end of the word, and right after the vowel). The engine cannot
+    # compose `zậy` when `z` is not a consonant, so the keys are a reading of
+    # their own, and this table is what names it.
+    # The keys table stores the form's *bytes* (index into the teencode blob)
+    # rather than its rank, so the lookup needs no second table.
+    # The teencode table is sorted by form; the rank of a form is its position.
+    forms = sorted(r[0] for r in read_tsv("teencode.tsv"))
+    keys = {}
+    for rank, form in enumerate(forms):
+        for variant in telex_keys(form):
+            keys.setdefault(variant, rank)
+    tc_keys = [(k, rank) for k, rank in sorted(keys.items())]
+
+    tables = [
+        build_table(en),
+        build_table(vi),
+        build_table(tc, raw=True),
+        build_table(syll),
+        build_table(tc_keys, raw=True),
+    ]
     blob = bytearray(b"VKLX01\0\0")
     blob.extend(struct.pack("<I", len(tables)))
     for t in tables:
@@ -107,8 +195,8 @@ def main():
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "wb") as fh:
         fh.write(blob)
-    print("en %d  vi %d  teencode %d  syllable %d  bytes %d"
-          % (len(en), len(vi), len(tc), len(syll), len(blob)))
+    print("en %d  vi %d  teencode %d  syllable %d  teencode keys %d  bytes %d"
+          % (len(en), len(vi), len(tc), len(syll), len(tc_keys), len(blob)))
 
 
 if __name__ == "__main__":

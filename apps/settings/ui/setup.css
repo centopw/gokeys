@@ -1,0 +1,517 @@
+/* The guided setup's illustration column and the one motion each page owns.
+ *
+ * Loaded by the setup surface (ui-wire's setup.js); the values come from
+ * look.css, which carries the approved Guided Setup A tokens. Nothing here
+ * paints outside .setup, and nothing animates a property that is not a
+ * transform or an opacity.
+ *
+ * Markup contract, in the order a page needs it:
+ *
+ *   <div class="setup" data-page="...">
+ *     <div class="illustration">
+ *       <div class="setup-art" data-art="typing|behavior|permissions|ready|support">
+ *         ... SetupArt.<page>(this element) fills it ...
+ *       </div>
+ *       <p class="caption">...</p>
+ *     </div>
+ *     <div class="steps"> ... the page's own content ... </div>
+ *   </div>
+ *
+ * Only the art, its column, the reactions it answers with, and the shared focus
+ * ring live here; each page's own layout stays in the surface that builds it.
+ */
+
+/* ---- the column ---------------------------------------------------------- */
+.setup {
+  display: grid;
+  grid-template-columns: var(--gk-illustration-width) minmax(0, 1fr);
+  min-height: 100%;
+}
+.setup > .illustration {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 32px 24px;
+  overflow: hidden;
+  background: var(--gk-illustration);
+  color: var(--gk-caption);
+  isolation: isolate;
+}
+.setup .caption {
+  position: relative;
+  max-width: 290px;
+  margin: 0;
+  color: var(--gk-caption);
+  font-size: var(--gk-type-small);
+  line-height: 1.55;
+  text-align: center;
+}
+
+/* ---- the art ------------------------------------------------------------ */
+/* The illustrations are drawn on a 370x320 grid and scale with the column; the
+ * SVG never takes a click, and its own paint colours are local to it. */
+.setup-art {
+  position: relative;
+  width: min(100%, 370px);
+  aspect-ratio: 370 / 320;
+}
+.setup-art > .art {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  user-select: none;
+  pointer-events: none;
+}
+.setup-art .cap {
+  position: absolute;
+  display: block;
+  transform-origin: center;
+  pointer-events: none;
+}
+.setup-art svg.art {
+  width: 100%;
+  height: auto;
+}
+.setup-art .reactions {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+/* The three answers to the three ways of helping, hidden until chosen. */
+.setup-art .shine {
+  fill: var(--gk-star);
+}
+.setup-art .typingDots {
+  fill: var(--gk-accent);
+}
+.setup-art .hearts {
+  fill: var(--gk-heart);
+}
+.setup-art .reactions g {
+  opacity: 0;
+  transition: opacity var(--gk-feedback) var(--gk-ease);
+}
+
+/* ---- typing style: the keys press in order, then ế forms ------------------ */
+.setup-art .cap {
+  animation: keystroke var(--gk-feedback) var(--gk-ease) var(--press, 0ms);
+}
+.setup-art .cap:nth-child(2) {
+  --press: calc(2 * var(--gk-stagger));
+}
+.setup-art .cap:nth-child(3) {
+  --press: calc(4 * var(--gk-stagger));
+}
+.setup-art .keymain {
+  animation: composeGlyph var(--gk-feedback) var(--gk-travel) calc(6 * var(--gk-stagger));
+}
+@keyframes keystroke {
+  0%,
+  100% {
+    transform: var(--seat);
+  }
+  52% {
+    transform: var(--seat) translateY(7%) scale(0.95);
+  }
+}
+@keyframes composeGlyph {
+  0%,
+  100% {
+    transform: var(--seat);
+  }
+  28% {
+    transform: var(--seat) translateY(3%);
+  }
+  65% {
+    transform: var(--seat) translateY(-4%) scale(1.035);
+  }
+}
+
+/* ---- behavior: two windows separate, the mark and the badge answer -------- */
+.setup-art .workspaces .farSheet,
+.setup-art .workspaces .frontSheet,
+.setup-art .workspaces .powerBadge,
+.setup-art .workspaces .accentMark,
+.setup-art .workspaces .powerSymbol,
+.setup-art .workspaces .caret {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.setup-art .farSheet {
+  animation: separateApps var(--gk-move) var(--gk-travel);
+  transition: transform var(--gk-move) var(--gk-travel);
+}
+.setup-art .frontSheet {
+  animation: foregroundApp var(--gk-move) var(--gk-travel);
+  transition: transform var(--gk-enter) var(--gk-ease);
+}
+@keyframes separateApps {
+  from {
+    transform: translate(-36px, 72px) rotate(-15deg);
+  }
+}
+@keyframes foregroundApp {
+  from {
+    transform: translate(22px, -28px) rotate(7deg);
+  }
+}
+.setup-art .accentMark {
+  transition: transform var(--gk-enter) var(--gk-travel);
+}
+.setup-art .workspaces[data-modern="true"] .accentMark {
+  transform: translateX(37px);
+}
+.setup-art .powerLight {
+  transition: opacity var(--gk-feedback) var(--gk-ease);
+}
+.setup-art .powerSymbol {
+  stroke: var(--gk-knob);
+  transition: transform var(--gk-enter) var(--gk-ease);
+}
+.setup-art .workspaces[data-power="false"] .powerLight {
+  opacity: 0;
+}
+.setup-art .workspaces[data-power="false"] .powerSymbol {
+  stroke: var(--gk-switch-off);
+  transform: scale(0.93);
+}
+.setup-art .powerBadge {
+  transition: transform var(--gk-enter) var(--gk-travel);
+}
+.setup-art .workspaces[data-power="false"] .powerBadge {
+  transform: translateY(3px) scale(0.94);
+}
+
+/* ---- permissions: the shackle catches, the case takes the weight --------- */
+.setup-art .shackle,
+.setup-art .lockCase,
+.setup-art .keyhole,
+.setup-art .seal {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.setup-art .shackle {
+  animation: catchLock var(--gk-move) var(--gk-ease);
+}
+.setup-art .lockCase {
+  animation: caseWeight var(--gk-move) var(--gk-ease);
+}
+.setup-art .seal {
+  animation: pinPermission var(--gk-enter) var(--gk-travel) calc(2 * var(--gk-stagger)) backwards;
+}
+@keyframes catchLock {
+  0%,
+  20% {
+    transform: translateY(-19px);
+  }
+  65% {
+    transform: translateY(5px);
+  }
+  85% {
+    transform: translateY(-2px);
+  }
+}
+@keyframes caseWeight {
+  0%,
+  42% {
+    transform: translateY(0);
+  }
+  64% {
+    transform: translateY(7px) rotate(1deg);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+@keyframes pinPermission {
+  from {
+    opacity: 0.2;
+    transform: translate(8px, -7px) rotate(10deg) scale(1.15);
+  }
+}
+.setup-art .vault[data-monitor="true"] .keyhole {
+  animation: scanKeys var(--gk-enter) var(--gk-ease);
+}
+@keyframes scanKeys {
+  from {
+    opacity: 0.25;
+    transform: scaleX(0.74);
+  }
+}
+/* An unlocked shackle stays lifted: no animation can put it back. */
+.setup-art .vault[data-unlocked="true"] .shackle {
+  animation: none;
+  transform: translateY(-11px) rotate(-15deg);
+  transform-origin: bottom left;
+}
+.setup-art .keyhole {
+  transition: transform var(--gk-feedback) var(--gk-ease);
+}
+
+/* ---- ready: the monitor wakes, the loupe reaches the letter -------------- */
+.setup-art .screenOn,
+.setup-art .pointer,
+.setup-art .magnifier,
+.setup-art .modeGlyph {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.setup-art .screenOn {
+  animation: wakeScreen var(--gk-enter) var(--gk-travel);
+}
+@keyframes wakeScreen {
+  0% {
+    opacity: 0.4;
+    transform: scaleY(0.13);
+  }
+  65% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+.setup-art .pointer {
+  animation: reachMenu var(--gk-move) var(--gk-travel);
+}
+@keyframes reachMenu {
+  from {
+    transform: translate(-62px, 58px);
+  }
+}
+.setup-art .magnifier {
+  animation: magnifyMark var(--gk-enter) var(--gk-travel) calc(4 * var(--gk-stagger)) backwards;
+  transition: transform var(--gk-feedback) var(--gk-ease);
+}
+@keyframes magnifyMark {
+  from {
+    transform: scale(0.28);
+  }
+  72% {
+    transform: scale(1.05);
+  }
+}
+
+/* ---- support: the keycaps arrive, then answer the row that is chosen ----- */
+.setup-art[data-art="support"] .cap {
+  animation: keyArrives var(--gk-move) var(--gk-ease) var(--lag, 0ms) backwards,
+    var(--react, none) var(--gk-move) var(--gk-travel);
+}
+.setup-art[data-art="support"] .cap:nth-child(2) {
+  --lag: var(--gk-stagger);
+  --turn: 8deg;
+}
+.setup-art[data-art="support"] .keymain {
+  --lag: calc(2 * var(--gk-stagger));
+}
+@keyframes keyArrives {
+  from {
+    opacity: 0.25;
+    transform: var(--seat) translateY(9%) rotate(var(--turn, -8deg)) scale(0.86);
+  }
+  68% {
+    opacity: 1;
+    transform: var(--seat) translateY(-2%) scale(1.035);
+  }
+  to {
+    transform: var(--seat);
+  }
+}
+/* A row lights its own answer: hover in the pointer, focus from the keyboard.
+ * While a row has the keyboard a parked pointer lights nothing, so no two
+ * answers can be up at once. */
+.setup:has([data-kind="star"]:focus-within) .shine,
+.setup:has([data-kind="star"]:hover):not(:has([data-kind]:focus-within)) .shine,
+.setup:has([data-kind="bubble"]:focus-within) .typingDots,
+.setup:has([data-kind="bubble"]:hover):not(:has([data-kind]:focus-within)) .typingDots,
+.setup:has([data-kind="cup"]:focus-within) .hearts,
+.setup:has([data-kind="cup"]:hover):not(:has([data-kind]:focus-within)) .hearts {
+  opacity: 1;
+}
+.setup:has([data-kind="star"]:focus-within) .shine path,
+.setup:has([data-kind="star"]:hover):not(:has([data-kind]:focus-within)) .shine path,
+.setup:has([data-kind="bubble"]:focus-within) .typingDots circle,
+.setup:has([data-kind="bubble"]:hover):not(:has([data-kind]:focus-within)) .typingDots circle,
+.setup:has([data-kind="cup"]:focus-within) .hearts path,
+.setup:has([data-kind="cup"]:hover):not(:has([data-kind]:focus-within)) .hearts path {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+/* Each spark, dot and heart arrives a beat after the one before it: the lag is
+ * read in the shorthand's own delay slot, so the group's answer still starts
+ * when it is chosen. */
+.setup:has([data-kind="star"]:focus-within) .shine path,
+.setup:has([data-kind="star"]:hover):not(:has([data-kind]:focus-within)) .shine path {
+  animation: sparkle var(--gk-enter) var(--gk-ease) var(--lag, 0ms) backwards;
+}
+.setup:has([data-kind="bubble"]:focus-within) .typingDots circle,
+.setup:has([data-kind="bubble"]:hover):not(:has([data-kind]:focus-within)) .typingDots circle {
+  animation: dots var(--gk-enter) var(--gk-ease) var(--lag, 0ms) backwards;
+}
+.setup:has([data-kind="cup"]:focus-within) .hearts,
+.setup:has([data-kind="cup"]:hover):not(:has([data-kind]:focus-within)) .hearts {
+  animation: waft var(--gk-move) var(--gk-ease) var(--lag, 0ms) backwards;
+}
+.setup-art .shine path:nth-child(2),
+.setup-art .typingDots circle:nth-child(2),
+.setup-art .hearts path:nth-child(2) {
+  --lag: var(--gk-stagger);
+}
+.setup-art .shine path:nth-child(3),
+.setup-art .typingDots circle:nth-child(3),
+.setup-art .hearts path:nth-child(3) {
+  --lag: calc(2 * var(--gk-stagger));
+}
+@keyframes sparkle {
+  from {
+    opacity: 0.2;
+    transform: scale(0.6) rotate(-18deg);
+  }
+  68% {
+    opacity: 1;
+    transform: scale(1.2) rotate(10deg);
+  }
+  to {
+    transform: scale(1) rotate(0);
+  }
+}
+@keyframes dots {
+  from {
+    opacity: 0.3;
+    transform: translateY(6px);
+  }
+  58% {
+    opacity: 1;
+    transform: translateY(-4px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes waft {
+  from {
+    opacity: 0;
+    transform: translate(-2px, 13px);
+  }
+  60% {
+    opacity: 0.75;
+    transform: translate(3px, -2px);
+  }
+  to {
+    transform: translate(0, 0);
+  }
+}
+/* The keycaps answer too, with their own gesture per row — and with the same
+ * rule as the reactions: while a row has the keyboard, a parked pointer lights
+ * nothing, so one row answers, never two. */
+.setup:has([data-kind="star"]:focus-within) .cap[data-cap="star"],
+.setup:has([data-kind="star"]:hover):not(:has([data-kind]:focus-within)) .cap[data-cap="star"] {
+  --react: toss;
+}
+.setup:has([data-kind="bubble"]:focus-within) .cap[data-cap="bubble"],
+.setup:has([data-kind="bubble"]:hover):not(:has([data-kind]:focus-within)) .cap[data-cap="bubble"] {
+  --react: sayHi;
+}
+.setup:has([data-kind="cup"]:focus-within) .keymain,
+.setup:has([data-kind="cup"]:hover):not(:has([data-kind]:focus-within)) .keymain {
+  --react: beatKey;
+}
+@keyframes toss {
+  0%,
+  100% {
+    transform: var(--seat);
+  }
+  55% {
+    transform: var(--seat) translateY(-9%) rotate(18deg) scale(1.08);
+  }
+}
+@keyframes sayHi {
+  0%,
+  100% {
+    transform: var(--seat);
+  }
+  40% {
+    transform: var(--seat) translateY(-7%) rotate(-14deg);
+  }
+  70% {
+    transform: var(--seat) translateY(-3%) rotate(2deg);
+  }
+}
+@keyframes beatKey {
+  0%,
+  100% {
+    transform: var(--seat);
+  }
+  35% {
+    transform: var(--seat) scale(1.09);
+  }
+  63% {
+    transform: var(--seat) scale(0.99);
+  }
+  82% {
+    transform: var(--seat) scale(1.05);
+  }
+}
+/* ---- focus -------------------------------------------------------------- */
+/* The support rows carry the control radius, so their ring is not square. */
+.setup .supportLink {
+  border-radius: var(--r-c);
+}
+/* One visible ring, 2 px wide and 2 px clear, with the soft halo the guide asks
+ * for. Text fields are left out: the try-typing field's one indicator is the
+ * accent underline under it (setup.html), never a box round the field. A switch
+ * is not a text field and keeps the ring and the halo.
+ * The shape stays the control's own: no radius here. */
+.setup :is(button, a, summary, input[type="checkbox"], [role="button"], [role="radio"], [role="switch"], [tabindex]):focus-visible {
+  outline: var(--gk-focus-width) solid var(--gk-focus);
+  outline-offset: var(--gk-focus-gap);
+  box-shadow: 0 0 0 3px var(--gk-focus-halo);
+}
+/* A text picker's visible control is its label inside a 44 px target: the ring
+ * is drawn on a box that hugs the label, so the target keeps its size and the
+ * eye still sees one ring on the control it names. */
+.setup button.pick:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.setup button.pick:focus-visible::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -6px;
+  right: -6px;
+  height: 1.7em;
+  transform: translateY(-50%);
+  border: var(--gk-focus-width) solid var(--gk-focus);
+  border-radius: 6px;
+  box-shadow: 0 0 0 3px var(--gk-focus-halo);
+  pointer-events: none;
+}
+/* Where the button draws a 34 px face inside a taller target (the shortcut key),
+ * the ring goes on the face and the target carries none. */
+.setup :is(button, [role="button"]):has(> .keyFace):focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.setup :is(button, [role="button"]):has(> .keyFace):focus-visible > .keyFace {
+  outline: var(--gk-focus-width) solid var(--gk-focus);
+  outline-offset: var(--gk-focus-gap);
+  box-shadow: 0 0 0 3px var(--gk-focus-halo);
+}
+
+/* ---- reduced motion ------------------------------------------------------ */
+/* No animation and no transition anywhere in the guide: every rule above ends
+ * in a state a person can use, so this is the end state, not a blank page. */
+@media (prefers-reduced-motion: reduce) {
+  .setup,
+  .setup *,
+  .setup *::before,
+  .setup *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -1,0 +1,185 @@
+/* The Mac permission banner (`guide.html`): one row on a rounded surface, the
+ * way the approved Guided Setup A reference draws it. Tokens come from
+ * look.css (light and dark); motion is transform only, and off for a person who
+ * asked for less. The window is transparent, so the surface is the page. */
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: transparent;
+  color: var(--gk-text);
+  font: 400 var(--gk-type-small)/var(--gk-leading) var(--gk-font);
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+  overflow: hidden;
+}
+
+#banner {
+  box-sizing: border-box;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--gk-control-gap);
+  padding: 12px 14px 12px 18px;
+  border-radius: var(--gk-radius-surface);
+  background: var(--gk-surface);
+  box-shadow: var(--gk-window-shadow);
+  animation: guide-in var(--gk-enter) var(--gk-ease);
+}
+
+@keyframes guide-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* The app icon doubles as the drop: a dashed edge says so, and the real icon
+ * lifts under the pointer. */
+.grab {
+  position: relative;
+  flex: none;
+  width: 62px;
+  height: 62px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--gk-radius-control);
+  background: none;
+  display: grid;
+  place-items: center;
+  cursor: grab;
+  touch-action: none;
+}
+
+.grab:active {
+  cursor: grabbing;
+}
+
+/* No installed bundle: nothing to drag, so the dashed edge and the grab
+ * cursor go away and the icon is only the way to the pane. */
+#banner[data-installed="0"] .grab {
+  cursor: pointer;
+}
+
+#banner[data-installed="0"] .grab::before {
+  border-style: none;
+}
+
+.grab::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 1.5px dashed var(--gk-accent);
+  border-radius: var(--gk-radius-surface);
+  pointer-events: none;
+}
+
+.grab img {
+  width: 62px;
+  height: 62px;
+  display: block;
+  clip-path: inset(9.7% round 22%);
+  pointer-events: none;
+  transition: transform var(--gk-feedback) var(--gk-ease);
+}
+
+.grab:hover img {
+  transform: translateY(-2px) scale(1.04);
+}
+
+.grab:focus-visible,
+.primary:focus-visible,
+.close:focus-visible {
+  outline: var(--gk-focus-width) solid var(--gk-focus);
+  outline-offset: var(--gk-focus-gap);
+}
+
+.copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.copy h1 {
+  margin: 0;
+  font-size: var(--gk-type-subtitle);
+  line-height: 1.35;
+  letter-spacing: -0.035em;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.copy p {
+  margin: 4px 0 0;
+  color: var(--gk-secondary);
+  /* Two lines of the longest instruction fit; the rest is cut, never pushed
+   * out of the fixed-height window. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.primary {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--gk-control-height);
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--gk-radius-control);
+  background: var(--gk-action);
+  box-shadow: var(--gk-action-shadow);
+  color: var(--gk-on-action);
+  font: 500 var(--gk-type-small)/1 var(--gk-font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.primary:hover {
+  filter: brightness(1.08);
+}
+
+.primary svg {
+  transition: transform var(--gk-feedback) var(--gk-ease);
+}
+
+.primary:hover svg {
+  transform: translateX(2px);
+}
+
+.close {
+  flex: none;
+  width: var(--gk-control-height);
+  height: var(--gk-control-height);
+  padding: 0;
+  border: 0;
+  border-radius: var(--gk-radius-control);
+  display: grid;
+  place-items: center;
+  background: none;
+  color: var(--gk-secondary);
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--gk-sidebar);
+  color: var(--gk-text);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #banner,
+  .grab img,
+  .primary svg {
+    animation: none;
+    transition: none;
+  }
+}

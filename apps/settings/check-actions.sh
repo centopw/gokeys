@@ -22,12 +22,12 @@ SURFACES=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --keep) KEEP=1 ;;
-    window | panel) SURFACES+=("$1") ;;
+    window | panel | setup) SURFACES+=("$1") ;;
     *) echo "check-actions: unknown argument $1" >&2; exit 2 ;;
   esac
   shift
 done
-if [ ${#SURFACES[@]} -eq 0 ]; then SURFACES=(window panel); fi
+if [ ${#SURFACES[@]} -eq 0 ]; then SURFACES=(window panel setup); fi
 
 WORK=$(mktemp -d /tmp/gokeys-actions.XXXXXX)
 PORT=$(( 49000 + RANDOM % 2000 ))
@@ -55,7 +55,7 @@ cp "$ROOT/apps/settings/checks/actions-probe.js" "$WORK/ui/probe.js"
 python3 - "$WORK/ui" <<'PY'
 import sys, pathlib
 work = pathlib.Path(sys.argv[1])
-for name, script in [("index.html", "app.js"), ("panel.html", "panel.js")]:
+for name, script in [("index.html", "app.js"), ("panel.html", "panel.js"), ("setup.html", "setup.js")]:
     html = (work / name).read_text()
     html = html.replace('<link rel="stylesheet" href="reset.css">',
                         '<link rel="stylesheet" href="reset.css"><script src="stub.js"></script>')
@@ -74,12 +74,14 @@ sleep 0.6
 
 JOBS=()
 printf '%s\n' "${SURFACES[@]}" | grep -qx window && JOBS+=(window window-missing window-old-engine window-openkey)
+printf '%s\n' "${SURFACES[@]}" | grep -qx setup && JOBS+=(setup-method setup-prefs setup-access setup-ready setup-support)
 printf '%s\n' "${SURFACES[@]}" | grep -qx panel && JOBS+=(panel-home panel-khi panel-tat panel-app panel-phim panel-may)
 
 url() {
   case "$1" in
     window) echo "index.test.html" ;;
     window-*) echo "index.test.html?state=${1#window-}" ;;
+    setup-*) echo "setup.test.html?screen=${1#setup-}" ;;
     *) echo "panel.test.html?p=${1#panel-}" ;;
   esac
 }

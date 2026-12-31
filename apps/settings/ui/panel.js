@@ -95,10 +95,10 @@ async function persistField(field, value) {
 function targetApp() {
   const daemon = view?.daemon;
   const id = daemon?.foreground_app;
-  if (!id || id.startsWith("com.centopw.")) return "Mọi ứng dụng";
+  if (!id || id.startsWith("com.centopw.")) return "Tất cả ứng dụng";
   // The name the daemon's own render carries: correct before any app list has
   // loaded, and empty for a service that has no app the person opens.
-  return daemon.foreground_app_name || "Mọi ứng dụng";
+  return daemon.foreground_app_name || "Tất cả ứng dụng";
 }
 
 /* ---- markup -------------------------------------------------------------- */
@@ -211,14 +211,15 @@ const PAGES = {
         )}</button></div>`,
       );
     } else if (!granted) {
+      const n = view.daemon.permission === "partial" ? T.notice.partial : T.notice.permission;
       notices.push(
-        `<div class="note" role="status"><span>${esc(T.notice.permission.title)}</span><button class="go" data-go="pane">${esc(
-          T.notice.permission.go,
+        `<div class="note" role="status"><span>${esc(n.title)}</span><button class="go" data-go="guide">${esc(
+          T.guide.open,
         )}</button></div>`,
       );
     }
     if (view.notice) notices.push(`<div class="note" role="status"><span>${esc(view.notice)}</span></div>`);
-    // Never "Mọi ứng dụng": with per-app memory off, or the app unknown, the
+    // Never "Tất cả ứng dụng": with per-app memory off, or the app unknown, the
     // title is the panel's own name for what it sets.
     const title = targetApp();
     return `${notices.join("")}<div class="top"><h1>${esc(title)}</h1><span class="quiet">${esc(
@@ -503,7 +504,7 @@ document.addEventListener("click", (event) => {
         );
       });
     }
-    else invoke("open_pane", { pane: "accessibility" }).catch((error) => report(`open_pane: ${error}`));
+    else if (action === "guide") openSetup("access").catch((error) => report(`open_setup: ${error}`));
     return;
   }
   const remove = target.closest("button[data-del]");

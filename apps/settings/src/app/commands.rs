@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use gokeys_daemon::ipc::{Request, Response};
 use serde::Serialize;
+use tauri::Manager as _;
 use tauri::State;
 
 use super::picker;
@@ -542,6 +543,92 @@ pub fn hide_panel(app: tauri::AppHandle) {
 pub fn open_settings(app: tauri::AppHandle) {
     super::panel::hide(&app, false);
     super::show(&app);
+}
+
+/// The guide is over: "Để sau", "Mọi cài đặt" and Ready all land here, and the
+/// record beside the config keeps it from opening again by itself.
+#[tauri::command]
+pub fn finish_setup(state: State<'_, Arc<Shared>>) {
+    state.finish_setup();
+}
+
+/// The guide's last page and its "Để sau": record the guide as over, drop the
+/// permission banner, and put Settings in the same webview.
+#[tauri::command]
+pub fn leave_setup(app: tauri::AppHandle, state: State<'_, Arc<Shared>>) -> Result<(), String> {
+    state.finish_setup();
+    guide_close_silently(&app);
+    // Loading Settings again is a fresh document, so the page itself keeps the
+    // scroll position and the drafts it had (`ui/app.js`, sessionStorage) and
+    // puts them back on its first paint.
+    navigate(&app, "index.html")
+}
+
+/// "Mở hướng dẫn" and "Xem lại hướng dẫn": bring the window forward on the
+/// setup page, at `screen` when it names one.
+///
+/// The window is one webview, so this navigates it rather than opening a
+/// second copy; a screen this build does not draw starts at the first page.
+#[tauri::command]
+pub fn open_setup(app: tauri::AppHandle, screen: String) -> Result<(), String> {
+    let screen = match screen.as_str() {
+        "method" | "prefs" | "access" | "ready" | "support" => screen.as_str(),
+        _ => "method",
+    };
+    super::panel::hide(&app, false);
+    super::show(&app);
+    // Settings keeps its scroll position and half-typed fields across this
+    // navigation itself: `pagehide` writes them to `sessionStorage` and boot
+    // puts them back (`ui/app.js`).
+    // `again=1`: this is "Xem lại hướng dẫn" over Settings, so its last page
+    // says "Về cài đặt" and goes back there; a first run has its own ending.
+    navigate(&app, &format!("setup.html?screen={screen}&again=1"))
+}
+
+/// Show one of this front end's own pages in the settings webview.
+///
+/// The window is built on its first show, so a guide opened from the panel
+/// always has a window to navigate.
+fn navigate(app: &tauri::AppHandle, page: &str) -> Result<(), String> {
+    let window = app
+        .get_webview_window("settings")
+        .ok_or("the settings window did not open")?;
+    let url = window
+        .url()
+        .map_err(|error| error.to_string())?
+        .join(page)
+        .map_err(|error| error.to_string())?;
+    window.navigate(url).map_err(|error| error.to_string())
+}
+
+/// Hide the permission banner without taking the window's turn: a guide that
+/// was opened from Settings has no banner, and that is not a failure.
+fn guide_close_silently(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window(super::guide::LABEL) {
+        if let Err(error) = window.hide() {
+            eprintln!("gokeys: cannot hide the guide banner: {error}");
+        }
+    }
+}
+
+/// Open one of this product's own pages in the browser: the source, its issue
+/// tracker, or its sponsors page. The host is checked here rather than in the
+/// page, so a bug in the page cannot hand `open` an arbitrary scheme.
+#[tauri::command]
+pub fn open_link(url: String) -> Result<(), String> {
+    let allowed = url.starts_with("https://github.com/centopw/gokeys");
+    if !allowed {
+        return Err(format!("not a goKeys page: {url}"));
+    }
+    let status = Command::new("open")
+        .arg(&url)
+        .status()
+        .map_err(|error| format!("cannot run open: {error}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("open exited with {status}"))
+    }
 }
 
 /// "Thoát VieKeys" / "Thoát OpenKey": the running old engine keeps goKeys

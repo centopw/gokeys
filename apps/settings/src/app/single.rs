@@ -471,7 +471,8 @@ mod tests {
             .expect("write");
         client
             .set_read_timeout(Some(std::time::Duration::from_secs(1)))
-            .expect("timeout");
+            // macOS refuses this once the other side has answered and closed.
+            .ok();
         let mut said = [0u8; 8];
         let read = client.read(&mut said).expect("the answer");
         assert_eq!(&said[..read], b"ok\n");
@@ -494,7 +495,8 @@ mod tests {
         client.write_all(b"open sesame\n").expect("write");
         client
             .set_read_timeout(Some(std::time::Duration::from_secs(1)))
-            .expect("timeout");
+            // macOS refuses this once the other side has answered and closed.
+            .ok();
         let mut said = [0u8; 8];
         let read = client.read(&mut said).expect("the answer");
         assert_eq!(&said[..read], b"no\n");
@@ -521,7 +523,8 @@ mod tests {
             .expect("write");
         client
             .set_read_timeout(Some(std::time::Duration::from_secs(1)))
-            .expect("timeout");
+            // macOS refuses this once the other side has answered and closed.
+            .ok();
         let mut said = [0u8; 8];
         let read = client.read(&mut said).expect("the answer");
         assert_eq!(
@@ -552,7 +555,8 @@ mod tests {
         client.write_all(b" 32.0 24.0\n").expect("write the rest");
         client
             .set_read_timeout(Some(std::time::Duration::from_secs(1)))
-            .expect("timeout");
+            // macOS refuses this once the other side has answered and closed.
+            .ok();
         let mut said = [0u8; 8];
         let read = client.read(&mut said).expect("the answer");
         assert_eq!(&said[..read], b"ok\n");
@@ -580,7 +584,8 @@ mod tests {
             .expect("write");
         client
             .set_read_timeout(Some(std::time::Duration::from_secs(2)))
-            .expect("timeout");
+            // macOS refuses this once the other side has answered and closed.
+            .ok();
         let mut said = [0u8; 8];
         let read = client.read(&mut said).expect("the answer");
         assert_eq!(&said[..read], b"ok\n");
@@ -647,7 +652,8 @@ mod tests {
             .expect("write");
         client
             .set_read_timeout(Some(std::time::Duration::from_secs(1)))
-            .expect("timeout");
+            // macOS refuses this once the other side has answered and closed.
+            .ok();
         let mut said = [0u8; 8];
         let read = client.read(&mut said).expect("the answer");
         assert_eq!(&said[..read], b"ok\n");

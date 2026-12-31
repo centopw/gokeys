@@ -1,10 +1,72 @@
-/* Shared by the window and the menu-bar panel: font, colours, ticks, key caps, buttons. */
-@font-face{font-family:BVP;src:url(BeVietnamPro-Regular.ttf);font-weight:400}@font-face{font-family:BVP;src:url(BeVietnamPro-Medium.ttf);font-weight:500}@font-face{font-family:BVP;src:url(BeVietnamPro-SemiBold.ttf);font-weight:600}
-:root{--bg:#fff;--ink:#0d1a3a;--on:#1a46d2;--soft:#e9eefd;--mut:#5b6785;--rule:#dde3f2;--focus:var(--on);--onb:#fff;--warn:#8f3d05;--warnbg:#fff1e3;--veil:rgb(13 26 58/.45);--shadow:0 0 0 1px var(--rule),0 12px 32px rgb(13 26 58/.18);
---f-lead:30px;--f:15px;--f-s:13px;--gut:56px;--col:128px;--r:6px;--r-l:12px;--pill:16px;--tick:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.500 8.300l2.300 2.300 4.700-5' fill='none' stroke='%23fff' stroke-width='1.800' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
-[data-t=dark]{--bg:#0b1638;--ink:#eef2ff;--on:#a9c0ff;--soft:#1a2a5e;--mut:#97a5cf;--rule:#223162;--onb:#0b1638;--warn:#ffc28f;--warnbg:#3a2616;--veil:rgb(3 7 22/.6);--shadow:0 0 0 1px var(--rule),0 12px 32px rgb(0 0 0/.5);--tick:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.500 8.300l2.300 2.300 4.700-5' fill='none' stroke='%230b1638' stroke-width='1.800' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
-html{color-scheme:light}[data-t=dark]{color-scheme:dark}
+/* Shared by the window, the setup guide and the menu-bar panel.
+ *
+ * The values are the approved Guided Setup A tokens (tokens.css beside the
+ * reference in docs/gokeys/ui/guided-setup). The reference is never loaded by
+ * the app; this file is the one place the app's CSS reads them, and both
+ * windows and the setup load it. The short names below (`--bg`, `--ink`, `--on`)
+ * are the app's own and stay as aliases so older rules keep working. */
+@font-face{font-family:BVP;src:url(BeVietnamPro-Regular.ttf);font-weight:400;font-display:swap}
+@font-face{font-family:BVP;src:url(BeVietnamPro-Medium.ttf);font-weight:500;font-display:swap}
+@font-face{font-family:BVP;src:url(BeVietnamPro-SemiBold.ttf);font-weight:600;font-display:swap}
+
+:root{
+color-scheme:light;
+--gk-surface:#fff;--gk-sidebar:#f4f6fa;--gk-hover:#edf2ff;--gk-selected:#d7e4ff;--gk-rule:#dce1eb;
+--gk-text:#162039;--gk-secondary:#55637b;--gk-accent:#2453d8;--gk-action:#2759e6;--gk-on-action:#fff;
+--gk-positive:#086d57;--gk-status-dot:#168269;--gk-warning:#89430e;--gk-warning-surface:#fff4e5;
+--gk-switch-off:#929eaf;--gk-knob:#fff;
+--gk-illustration:linear-gradient(160deg,#f2f7ff,#dee8ff 54%,#cadcff);
+--gk-caption:#132754;--gk-star:#f2ad23;--gk-heart:#ed5973;
+--gk-action-shadow:inset 0 1px 0 #ffffff30,0 2px 5px #172e621a;
+--gk-window-shadow:0 18px 52px #09212624,0 1px 3px #18383735;
+--gk-menu-shadow:0 4px 8px #1934660b,0 14px 38px #0d244322;
+--gk-radius-small:6px;--gk-radius-control:9px;--gk-radius-menu:15px;--gk-radius-surface:16px;--gk-radius-pill:999px;
+--gk-font:"Be Vietnam Pro",system-ui,sans-serif;
+--gk-type-small:13px;--gk-type-body:15px;--gk-type-subtitle:20px;--gk-type-title:32px;--gk-leading:1.55;
+--gk-window-min:760px;--gk-window-height-min:560px;--gk-panel-width:348px;--gk-illustration-width:43%;
+--gk-setup-inset:clamp(30px,12.5vw - 66px,78px);--gk-section-gap:24px;--gk-behavior-gap:20px;
+--gk-behavior-row:60px;--gk-settings-row:56px;--gk-panel-row:50px;--gk-target:44px;--gk-control-height:34px;
+--gk-control-inset:12px;--gk-control-gap:12px;--gk-text-button-inset:10px;--gk-menu-gap:12px;--gk-menu-edge:12px;
+--gk-menu-inset:8px;--gk-option-gap:4px;--gk-option-inset:10px;
+--gk-focus:var(--gk-accent);--gk-focus-width:2px;--gk-focus-gap:2px;
+--gk-focus-halo:color-mix(in srgb,var(--gk-focus) 14%,transparent);
+--gk-feedback:140ms;--gk-enter:240ms;--gk-move:300ms;--gk-stagger:35ms;
+--gk-ease:cubic-bezier(.2,0,0,1);--gk-travel:cubic-bezier(.2,.8,.2,1);
+
+/* The app's own names, aliased onto the approved values. */
+--bg:var(--gk-surface);--ink:var(--gk-text);--on:var(--gk-accent);--soft:var(--gk-hover);
+--sel:var(--gk-selected);--mut:var(--gk-secondary);--rule:var(--gk-rule);--focus:var(--gk-focus);
+--onb:var(--gk-on-action);--action:var(--gk-action);--warn:var(--gk-warning);--warnbg:var(--gk-warning-surface);
+--ok:var(--gk-positive);--dot:var(--gk-status-dot);--side:var(--gk-sidebar);--off:var(--gk-switch-off);
+--knob:var(--gk-knob);--star:var(--gk-star);--heart:var(--gk-heart);--illus:var(--gk-illustration);
+--caption:var(--gk-caption);
+--veil:rgb(13 26 58/.45);--shadow:var(--gk-menu-shadow);
+--f-lead:var(--gk-type-title);--f:var(--gk-type-body);--f-s:var(--gk-type-small);
+--lead:var(--gk-leading);--gut:56px;--col:128px;
+--r:var(--gk-radius-small);--r-c:var(--gk-radius-control);--r-m:var(--gk-radius-menu);
+--r-l:var(--gk-radius-surface);--pill:var(--gk-radius-pill);
+--fast:var(--gk-feedback);--in:var(--gk-enter);--move:var(--gk-move);--ease:var(--gk-ease);--travel:var(--gk-travel);
+--tick:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.500 8.300l2.300 2.300 4.700-5' fill='none' stroke='%23fff' stroke-width='1.800' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+
+/* The reference chooses data-theme; the app sets data-t from the system. */
+:root[data-theme="dark"],:root[data-t="dark"]:not([data-theme]){
+color-scheme:dark;
+--gk-surface:#141b2b;--gk-sidebar:#1c263a;--gk-hover:#202f50;--gk-selected:#223c72;--gk-rule:#34435d;
+--gk-text:#f2f5ff;--gk-secondary:#afbbd4;--gk-accent:#a9c5ff;--gk-action:#325fda;
+--gk-positive:#9be6c4;--gk-status-dot:#67ddb3;--gk-warning:#ffce93;--gk-warning-surface:#3e2f23;
+--gk-switch-off:#65738b;
+--gk-illustration:linear-gradient(160deg,#182543,#243867 60%,#1b3162);
+--gk-caption:#ecf3ff;
+--gk-window-shadow:0 20px 50px #0004,0 0 0 1px #ffffff21;
+--gk-menu-shadow:0 3px 6px #080f1e2a,0 15px 42px #030b1980;
+--veil:rgb(3 7 22/.6);
+--tick:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.500 8.300l2.300 2.300 4.700-5' fill='none' stroke='%230b1638' stroke-width='1.800' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+
+@media (max-width:768px){:root{--gk-type-title:26px;--gk-type-subtitle:19px;--gk-type-body:14px;--gk-setup-inset:30px}}
+@media (max-height:650px){:root{--gk-section-gap:16px}}
+
+/* ---- the shared pieces both windows and the setup draw ------------------- */
 .ph{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px 0 6px;margin:1px 6px 1px 0;border-radius:var(--pill);color:var(--mut);white-space:nowrap;transition:background-color var(--fast) var(--ease),color var(--fast) var(--ease)}.ph:hover{background:var(--soft)}.ph:has(:checked){color:var(--on);font-weight:500}.ph:focus-within{outline:2px solid var(--focus)}
-.ph input,.m input[type=checkbox]{appearance:none;outline-offset:2px;width:16px;height:16px;margin:0;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--mut);transition:background-color var(--fast) var(--ease);flex:none}.ph input{outline:none}input[type=checkbox]:checked{background:var(--tick) var(--on)!important;box-shadow:none!important}
-.hk,.link{color:var(--on);font-weight:500;padding:0 8px;height:26px;line-height:26px;border-radius:var(--r);white-space:nowrap}.hk{background:var(--soft);font-weight:600}.hk.none{font-weight:500}.link:hover{background:var(--soft)}.hk.rec{background:var(--on);color:var(--onb)}.links{display:flex;flex-wrap:wrap;gap:4px;margin-left:-8px;align-items:center}
-.go{height:30px;line-height:30px;border-radius:var(--pill);padding:0 16px;background:var(--on);color:var(--onb);font-weight:600;font-size:14px;white-space:nowrap}
+.ph input,.m input[type=checkbox]{appearance:none;outline-offset:2px;width:16px;height:16px;margin:0;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--mut);transition:background-color var(--fast) var(--ease);flex:none}.ph input{outline:none}/* Only the tick rows: the guide's switches draw their own knob. */.ph input:checked,.m input[type=checkbox]:checked{background:var(--tick) var(--on)!important;box-shadow:none!important}
+.hk,.link{color:var(--on);font-weight:500;padding:0 8px;height:26px;line-height:26px;border-radius:var(--r);white-space:nowrap}.hk{background:var(--soft);font-weight:600}.hk.none{font-weight:500}.link:hover{background:var(--soft)}.hk.rec{background:var(--action);color:var(--onb)}.links{display:flex;flex-wrap:wrap;gap:4px;margin-left:-8px;align-items:center}
+.go{height:30px;line-height:30px;border-radius:var(--pill);padding:0 16px;background:var(--action);color:var(--onb);font-weight:600;font-size:14px;white-space:nowrap}

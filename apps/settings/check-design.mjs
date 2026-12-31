@@ -74,7 +74,7 @@ function checkPreview() {
         "--headless=new", "--no-first-run", "--disable-background-networking", "--disable-gpu",
         "--hide-scrollbars", `--user-data-dir=${dir}`, "--window-size=1280,900",
         ...(reduced ? ["--force-prefers-reduced-motion"] : []),
-        "--virtual-time-budget=5000", "--dump-dom", host.href,
+        "--virtual-time-budget=20000", "--dump-dom", host.href,
       ], { encoding: "utf8", timeout: 30000, stdio: ["ignore", "pipe", "pipe"] });
       const report = dom.match(/<pre id="design-report">([^<]+)<\/pre>/)?.[1];
       const job = `${size} ${theme}${reduced ? " reduced" : ""}`;

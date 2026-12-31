@@ -26,14 +26,14 @@
 | macOS 12 trở lên, chip Apple và Intel | **Bản thử nghiệm (beta).** Tác giả dùng hằng ngày. |
 | Windows, Linux | Chưa dùng được. Đã có mã nguồn nhưng chưa có bản cài đặt. |
 
-Sắp tới: chế độ gõ thông minh, tự nhận biết từng từ để gõ `tôi quên password rồi` mà không cần đổi qua lại.
+**Gõ thông minh (thử nghiệm).** Tự nhận biết từng từ, nên gõ được `tôi quên password rồi` mà không cần đổi qua lại. Tính năng này tắt sẵn; bật trong **Tất cả cài đặt → Chính tả và dấu**. Từ nào sai thì nhấn <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>Z</kbd> để đổi lại. Chỉ dùng với bảng mã Unicode, và hợp với Telex hơn VNI.
 
 ## Cài đặt trên Mac
 
 1. Tải **goKeys.dmg** ở trang [Releases](https://github.com/centopw/gokeys/releases) rồi mở ra.
 2. Kéo **goKeys** vào **Applications**.
 3. Mở goKeys. Lần đầu macOS sẽ không cho mở vì bản thử nghiệm chưa đăng ký với Apple. Vào **Cài đặt hệ thống → Quyền riêng tư & Bảo mật**, kéo xuống dưới và bấm **Vẫn mở**.
-4. goKeys cần quyền để đọc và gõ phím. Bật **goKeys** trong mục **Trợ năng**, và trong mục **Giám sát đầu vào** nếu macOS hỏi.
+4. Làm theo hướng dẫn trong cửa sổ. goKeys cần quyền để đọc và gõ phím: bật **goKeys** trong mục **Trợ năng**, và trong mục **Giám sát đầu vào** nếu macOS hỏi.
 5. Thoát các bộ gõ tiếng Việt khác để chữ không bị gõ hai lần.
 
 Thanh menu hiện chữ **V** là gõ được.

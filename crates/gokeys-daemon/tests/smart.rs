@@ -1,0 +1,651 @@
+//! Smart typing, end to end: keys through the real processor and engine, the
+//! field read back, with the words and sentences taken from the development
+//! corpus (`data/smart/eval/dev.tsv`).
+//!
+//! What is proven here is the wiring, not the word lists' numbers (the crate's
+//! own `examples/smart_eval.rs` measures those): a break rewrites the word
+//! through the injector, the flip key puts the other reading back and the choice
+//! is remembered, a macro wins, an app switch drops the sentence, a refused post
+//! leaves the word alone, and with the setting off the field is exactly what the
+//! engine produced before this feature existed.
+
+use std::sync::{Arc, Mutex};
+
+use gokeys_core::{
+    AppId, Code, Config, Edit, Engine, Ext, Key, Language, Macro, MacroTable, Modifiers, Platform,
+    Replay,
+};
+use gokeys_daemon::apps::{AppEntry, AppTable};
+use gokeys_daemon::processor::Processor;
+use gokeys_platform::{Disposition, Injector, KeyProcessor};
+
+/// The flip chord, `⌃⌥Z`.
+fn flip_key() -> Key {
+    Key::new(Code::Char('z')).with_mods(Modifiers {
+        ctrl: true,
+        alt: true,
+        ..Modifiers::NONE
+    })
+}
+
+/// The character a key types into the field. A shortcut (Command, Control,
+/// Option) types none: the application handles it.
+fn typed(key: &Key) -> Option<char> {
+    if key.mods.ctrl || key.mods.alt || key.mods.cmd {
+        return None;
+    }
+    match key.code {
+        Code::Char(c) => Some(c),
+        Code::Space => Some(' '),
+        Code::Return => Some('\n'),
+        Code::Tab => Some('\t'),
+        _ => None,
+    }
+}
+
+/// One key as a test types it.
+fn char_key(c: char) -> Key {
+    if c == ' ' {
+        Key::new(Code::Space)
+    } else {
+        Key::new(Code::Char(c))
+    }
+}
+
+/// An injector that applies its edits to a shared text field, the way the probe
+/// sink in `gokeys-macos` does: delete, insert, and let a pass-through key
+/// through.
+struct Field {
+    text: Arc<Mutex<String>>,
+    /// Refuse every replacement, the way a lost post-event grant does.
+    refuse: Arc<Mutex<bool>>,
+    /// What was posted, for the assertions about the path.
+    posted: Arc<Mutex<Vec<Edit>>>,
+    /// The order the field saw: a smart correction, then the key the OS typed
+    /// after it. The separator must come second or the correction would delete
+    /// text the field does not have.
+    log: Arc<Mutex<Vec<String>>>,
+}
+
+impl Field {
+    fn apply_to(&mut self, edit: &Edit) {
+        let mut text = self.text.lock().expect("field");
+        match edit {
+            Edit::PassThrough { .. } => {}
+            Edit::Replace {
+                back, text: insert, ..
+            }
+            | Edit::Macro {
+                back, text: insert, ..
+            } => {
+                for _ in 0..*back {
+                    text.pop();
+                }
+                text.push_str(insert);
+            }
+        }
+    }
+}
+
+impl Injector for Field {
+    fn apply(&mut self, edit: &Edit) -> bool {
+        if *self.refuse.lock().expect("refuse") {
+            return false;
+        }
+        self.log.lock().expect("log").push(format!(
+            "post:{}:{}",
+            edit.back(),
+            edit.text().unwrap_or("")
+        ));
+        self.apply_to(edit);
+        self.posted.lock().expect("posts").push(edit.clone());
+        true
+    }
+
+    fn replay(&mut self, key: Key) -> bool {
+        if *self.refuse.lock().expect("refuse") {
+            return false;
+        }
+        if let Some(c) = typed(&key) {
+            self.text.lock().expect("field").push(c);
+        }
+        true
+    }
+
+    fn passed_through(&mut self, key: Key, _ext: Ext) {
+        // The OS types the key untouched.
+        let mut text = self.text.lock().expect("field");
+        match key.code {
+            Code::Backspace => {
+                text.pop();
+            }
+            Code::Char(_) | Code::Space | Code::Return | Code::Tab => {
+                if let Some(c) = typed(&key) {
+                    self.log.lock().expect("log").push(format!("type:{c}"));
+                    text.push(c);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A processor over a shared field, typed at like a person would.
+struct World {
+    processor: Processor,
+    text: Arc<Mutex<String>>,
+    refuse: Arc<Mutex<bool>>,
+    posted: Arc<Mutex<Vec<Edit>>>,
+    log: Arc<Mutex<Vec<String>>>,
+}
+
+impl World {
+    fn new(config: Config) -> Self {
+        let text = Arc::new(Mutex::new(String::new()));
+        let refuse = Arc::new(Mutex::new(false));
+        let posted = Arc::new(Mutex::new(Vec::new()));
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let field = Field {
+            text: Arc::clone(&text),
+            refuse: Arc::clone(&refuse),
+            posted: Arc::clone(&posted),
+            log: Arc::clone(&log),
+        };
+        Self {
+            processor: Processor::new(config, Box::new(field)),
+            text,
+            refuse,
+            posted,
+            log,
+        }
+    }
+
+    /// What the field holds now.
+    fn field(&self) -> String {
+        self.text.lock().expect("field").clone()
+    }
+
+    /// Keep the OS from posting a replacement: a lost post-event grant.
+    fn refuse_posts(&self) {
+        *self.refuse.lock().expect("refuse") = true;
+    }
+
+    fn allow_posts(&self) {
+        *self.refuse.lock().expect("refuse") = false;
+    }
+
+    fn posts(&self) -> Vec<Edit> {
+        self.posted.lock().expect("posts").clone()
+    }
+
+    /// What the field saw, in order: corrections and the characters the OS
+    /// typed.
+    fn log(&self) -> Vec<String> {
+        self.log.lock().expect("log").clone()
+    }
+
+    fn key(&mut self, key: Key) -> Disposition {
+        // The injector hears about every key the OS types (`passed_through`,
+        // a refused post included), so the field needs no second copy here.
+        self.processor.process(key)
+    }
+
+    /// Type `text`, one key per character; spaces are Space keys.
+    fn type_text(&mut self, text: &str) {
+        for c in text.chars() {
+            self.key(char_key(c));
+        }
+    }
+
+    fn flip(&mut self) -> Disposition {
+        self.key(flip_key())
+    }
+}
+
+fn smart_config() -> Config {
+    let mut config = Config::legacy_defaults(Platform::MacOs);
+    config.smart_typing = true;
+    config
+}
+
+/// The field a bare engine produces for `keys`: what the daemon did before this
+/// feature existed, computed through no processor at all.
+fn engine_alone(config: &Config, keys: &str) -> String {
+    let mut config = config.clone();
+    config.smart_typing = false;
+    let mut engine = Engine::new(config);
+    let mut field = String::new();
+    for c in keys.chars() {
+        let key = char_key(c);
+        match engine.feed(key) {
+            Edit::PassThrough { .. } => field.push(c),
+            Edit::Replace {
+                back, text, replay, ..
+            }
+            | Edit::Macro {
+                back, text, replay, ..
+            } => {
+                for _ in 0..back {
+                    field.pop();
+                }
+                field.push_str(&text);
+                if replay != Replay::No {
+                    field.push(c);
+                }
+            }
+        }
+    }
+    field
+}
+
+#[test]
+fn a_break_puts_the_english_word_back() {
+    let mut world = World::new(smart_config());
+    // dev-0006: "Cái {en:test} này {en:flaky}, em bỏ qua tạm rồi mở {en:ticket}
+    // sau". `test` composes as `tét` (the `s` is the acute) and the break turns
+    // it back into the word; `flaky` and `ticket` are already what was typed.
+    world.type_text("Cais test nayf flaky, em bor qua tamj rooif mowr ticket sau");
+    assert_eq!(
+        world.field(),
+        "Cái test này flaky, em bỏ qua tạm rồi mở ticket sau",
+        "the whole sentence, with the English words kept"
+    );
+}
+
+#[test]
+fn the_vietnamese_reading_stays_when_it_is_the_word() {
+    let mut world = World::new(smart_config());
+    // dev-0143: "Nay chợ vắng, tao mua được mớ rau rẻ" — nothing to change.
+    world.type_text("Nay chowj vawngs, tao mua dduowcj mows rau rer");
+    assert_eq!(world.field(), "Nay chợ vắng, tao mua được mớ rau rẻ");
+}
+
+#[test]
+fn the_flip_key_puts_the_other_reading_back_and_remembers_it() {
+    let mut world = World::new(smart_config());
+    world.type_text("test ");
+    assert_eq!(world.field(), "test ", "the break kept the word");
+
+    assert_eq!(world.flip(), Disposition::Consumed, "the chord is ours");
+    assert_eq!(
+        world.field(),
+        "tét ",
+        "the flip put the Vietnamese reading back"
+    );
+
+    // The choice is remembered for that word: typing it again keeps the
+    // Vietnamese reading without a second flip.
+    world.type_text("test ");
+    assert_eq!(world.field(), "tét tét ", "the flip is remembered");
+
+    // A second flip goes back, and the field keeps one separator.
+    assert_eq!(world.flip(), Disposition::Consumed);
+    assert_eq!(world.field(), "tét test ");
+}
+
+#[test]
+fn the_flip_is_gone_once_another_key_is_typed() {
+    let mut world = World::new(smart_config());
+    world.type_text("test ");
+    world.type_text("x");
+    let before = world.field();
+    assert_eq!(world.flip(), Disposition::Consumed);
+    assert_eq!(world.field(), before, "the word is no longer the last one");
+}
+
+#[test]
+fn a_shortcut_wins_over_the_word_lists() {
+    let mut world = World::new(smart_config());
+    world
+        .processor
+        .set_macros(MacroTable::from_entries([Macro::new("btw", "by the way")]));
+    world.type_text("btw ");
+    assert_eq!(
+        world.field(),
+        "by the way ",
+        "the macro expanded and smart typing left it alone"
+    );
+    assert!(
+        world.posts().iter().all(|edit| edit.text() != Some("btw")),
+        "smart typing posted nothing over the expansion: {:?}",
+        world.posts()
+    );
+}
+
+#[test]
+fn the_flip_rebuilds_the_punctuation_it_replaced() {
+    let mut world = World::new(smart_config());
+    world.type_text("test,");
+    assert_eq!(world.field(), "test,");
+    assert_eq!(world.flip(), Disposition::Consumed);
+    assert_eq!(world.field(), "tét,", "the comma came back with the word");
+}
+
+#[test]
+fn secure_input_leaves_every_word_as_the_engine_composed_it() {
+    let mut world = World::new(smart_config());
+    // A password prompt holds the keyboard: the OS drops what this daemon posts
+    // and the field hides its text, so smart typing does nothing at all.
+    world.processor.note_secure_input(true);
+    world.type_text("test ");
+    assert_eq!(world.field(), "tét ");
+    assert!(
+        world.posts().iter().all(|edit| edit.text() != Some("test")),
+        "no correction was attempted: {:?}",
+        world.posts()
+    );
+
+    // It comes back: the sentence starts from nothing, and the next word works.
+    world.processor.note_secure_input(false);
+    world.type_text("test ");
+    assert_eq!(world.field(), "tét test ");
+}
+
+#[test]
+fn backspaces_into_the_word_before_a_corrected_one_keep_the_text() {
+    // `verifier #438` item 1: after a correction, the restore chain brought
+    // back the previous word with a count written for a caret the corrected
+    // word was standing on, and the next edit deleted text from the word before
+    // it (`ticket test` + Backspaces + `st` gave `tickst`).
+    for (keys, after, expected) in [
+        ("ticket test ", "st ", "ticket test "),
+        ("ticket bus ", "bus ", "ticket bbus "),
+        ("flaky, was ", "t ", "flaky, wt "),
+    ] {
+        let mut world = World::new(smart_config());
+        world.type_text(keys);
+        for _ in 0..3 {
+            world.key(Key::new(Code::Backspace));
+        }
+        let kept: String = keys.chars().take(keys.chars().count() - 3).collect();
+        assert_eq!(
+            world.field(),
+            kept,
+            "three Backspaces delete exactly three characters of {keys:?}"
+        );
+        world.type_text(after);
+        assert_eq!(
+            world.field(),
+            expected,
+            "typing on after the Backspaces, from {keys:?}"
+        );
+    }
+}
+
+#[test]
+fn a_refused_flip_changes_nothing_and_the_next_one_asks_again() {
+    let mut world = World::new(smart_config());
+    world.type_text("anh test ");
+    assert_eq!(world.field(), "anh test ");
+    world.refuse_posts();
+    assert_eq!(world.flip(), Disposition::Consumed);
+    assert_eq!(
+        world.field(),
+        "anh test ",
+        "the refused flip left the word as it was"
+    );
+    world.allow_posts();
+    assert_eq!(world.flip(), Disposition::Consumed);
+    assert_eq!(
+        world.field(),
+        "anh tét ",
+        "the next flip asks for the same reading again, not the opposite of one nobody saw"
+    );
+}
+
+#[test]
+fn the_flip_chord_belongs_to_the_app_when_smart_typing_does_nothing_there() {
+    // An excluded app is promised every key, the flip chord included.
+    let mut apps = AppTable::new();
+    apps.set(
+        &AppId::new("com.example.terminal"),
+        AppEntry {
+            language: None,
+            encoding: None,
+            excluded: true,
+        },
+    );
+    let mut excluded = World::new(smart_config());
+    excluded.processor.set_apps(apps);
+    excluded
+        .processor
+        .note_app(&AppId::new("com.example.terminal"));
+    assert_eq!(excluded.flip(), Disposition::PassThrough);
+
+    // English mode: smart typing does nothing there either.
+    let mut english = World::new(Config {
+        language: Language::English,
+        ..smart_config()
+    });
+    assert_eq!(english.flip(), Disposition::PassThrough);
+}
+
+#[test]
+fn another_app_drops_the_sentence() {
+    // `bus`/`bú` is decided by the sentence: a Vietnamese run keeps `bú`, and
+    // with nothing behind it the English word wins.
+    let mut world = World::new(smart_config());
+    world.type_text("anh em noi bus ");
+    assert_eq!(world.field(), "anh em noi bú ");
+
+    let mut world = World::new(smart_config());
+    world.type_text("anh em noi ");
+    world.processor.note_app(&AppId::new("com.example.other"));
+    world.type_text("bus ");
+    assert_eq!(
+        world.field(),
+        "anh em noi bus ",
+        "the sentence before the switch no longer leans"
+    );
+}
+
+#[test]
+fn a_click_or_an_arrow_drops_the_sentence() {
+    for (name, act) in [
+        (
+            "click",
+            Box::new(|world: &mut World| world.processor.note_pointer()) as Box<dyn Fn(&mut World)>,
+        ),
+        (
+            "arrow",
+            Box::new(|world: &mut World| {
+                world.key(Key::new(Code::Left));
+            }),
+        ),
+    ] {
+        let mut world = World::new(smart_config());
+        world.type_text("anh em noi ");
+        act(&mut world);
+        world.type_text("bus ");
+        assert_eq!(
+            world.field(),
+            "anh em noi bus ",
+            "after a {name} the sentence leans on nothing"
+        );
+    }
+}
+
+#[test]
+fn a_language_switch_drops_the_sentence() {
+    // The sentence was Vietnamese; the toggle puts the engine in English and
+    // the words before the switch say nothing about the next ones.
+    let mut world = World::new(smart_config());
+    world.type_text("anh em noi ");
+    let toggle = Key::new(Code::Char('z')).with_mods(Modifiers {
+        alt: true,
+        ..Modifiers::NONE
+    });
+    assert_eq!(world.key(toggle), Disposition::Consumed);
+    assert_eq!(
+        world.processor.engine().config().language,
+        Language::English,
+        "the chord switched the mode"
+    );
+    // Back to Vietnamese: the first word is decided with nothing behind it.
+    assert_eq!(world.key(toggle), Disposition::Consumed);
+    world.type_text("bus ");
+    assert_eq!(world.field(), "anh em noi bus ");
+}
+
+#[test]
+fn english_mode_does_nothing() {
+    let mut world = World::new(Config {
+        language: Language::English,
+        ..smart_config()
+    });
+    world.type_text("tieengs ");
+    assert_eq!(world.field(), "tieengs ", "English mode passes the keys");
+    assert!(
+        world.posts().is_empty(),
+        "nothing was posted: {:?}",
+        world.posts()
+    );
+}
+
+#[test]
+fn a_refused_post_keeps_the_word_and_its_restore() {
+    let mut world = World::new(smart_config());
+    world.type_text("test");
+    // Only the correction the break posts is refused, the way a lost
+    // post-event grant refuses it.
+    world.refuse_posts();
+    world.key(Key::new(Code::Space));
+    assert_eq!(
+        world.field(),
+        "tét ",
+        "the refused correction left the composed word"
+    );
+    // The engine still owns the word, so the Backspace over the separator does
+    // what it did before: nothing is lost.
+    world.allow_posts();
+    world.key(Key::new(Code::Backspace));
+    let after = world.field();
+    assert!(
+        !after.is_empty() && after.starts_with("tét"),
+        "the restore stayed inside the word: {after:?}"
+    );
+}
+
+#[test]
+fn the_correction_lands_before_the_separator_and_two_words_in_a_row_are_right() {
+    let mut world = World::new(smart_config());
+    // Two words with nothing typed between them: each correction is posted
+    // before its own separator is let through, so `back` counts the word alone.
+    world.type_text("test is ");
+    assert_eq!(world.field(), "test is ", "both words, both separators");
+    let steps: Vec<String> = world
+        .log()
+        .into_iter()
+        .filter(|step| step == "post:3:test" || step == "post:1:is" || step == "type: ")
+        .collect();
+    assert_eq!(
+        steps,
+        [
+            "post:3:test".to_owned(),
+            "type: ".to_owned(),
+            "post:1:is".to_owned(),
+            "type: ".to_owned(),
+        ],
+        "each correction comes before the separator that follows it"
+    );
+    // What the corrections asked to delete is each word's own characters, and
+    // they carry `NormalKey` like the engine's own restore: `GrammarRewrite`
+    // would opt an address bar out of the autocomplete workaround.
+    let corrections: Vec<(u16, String, Ext)> = world
+        .posts()
+        .into_iter()
+        .filter(|edit| matches!(edit.text(), Some("test") | Some("is")))
+        .map(|edit| {
+            (
+                edit.back(),
+                edit.text().unwrap_or("").to_owned(),
+                edit.ext(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        corrections,
+        [
+            (3, "test".to_owned(), Ext::NormalKey),
+            (1, "is".to_owned(), Ext::NormalKey),
+        ],
+        "back counts the word, never the separator"
+    );
+}
+
+#[test]
+fn a_rewritten_word_is_not_restored_with_the_wrong_count() {
+    let mut world = World::new(smart_config());
+    world.type_text("test ");
+    assert_eq!(world.field(), "test ");
+    // The field shows four characters where the engine composed three. The
+    // break dropped the saved word, so a Backspace over the separator deletes
+    // exactly one character: no restore, no eaten text.
+    world.key(Key::new(Code::Backspace));
+    assert_eq!(
+        world.field(),
+        "test",
+        "the Backspace is the OS's: one character, nothing restored"
+    );
+    // Nothing was posted for it, so no restore edit rewrote the word.
+    let posts_after: Vec<Edit> = world.posts();
+    world.key(Key::new(Code::Backspace));
+    assert_eq!(world.field(), "tes");
+    assert_eq!(world.posts(), posts_after, "no restore was posted either");
+    // Typing on starts a word at the caret: its edits touch the new word only.
+    world.type_text("as");
+    assert_eq!(world.field(), "tesá", "the mark rewrote one character");
+}
+
+#[test]
+fn a_return_ends_the_word_and_the_correction_lands_before_it() {
+    let mut world = World::new(smart_config());
+    world.type_text("test");
+    world.key(Key::new(Code::Return));
+    assert_eq!(
+        world.field(),
+        "test\n",
+        "the word is corrected and the line break follows it"
+    );
+}
+
+#[test]
+fn with_the_setting_off_the_field_is_the_engine_alone() {
+    let off = Config::legacy_defaults(Platform::MacOs);
+    // Words smart typing would change, and words it would not.
+    for keys in [
+        "test ",
+        "Cais test ",
+        "car ",
+        "is ",
+        "anh em noi ",
+        "tieengs ",
+        "khoong ",
+        "DDL ",
+        "PR ",
+        "test\n",
+        "nguwowif ",
+    ] {
+        let mut world = World::new(off.clone());
+        world.type_text(keys);
+        assert_eq!(
+            world.field(),
+            engine_alone(&off, keys),
+            "off must be the engine's own output for {keys:?}"
+        );
+    }
+}
+
+#[test]
+fn the_flip_chord_is_an_ordinary_shortcut_when_the_setting_is_off() {
+    let mut on = World::new(smart_config());
+    assert_eq!(on.flip(), Disposition::Consumed);
+
+    let mut off = World::new(Config::legacy_defaults(Platform::MacOs));
+    assert_eq!(
+        off.flip(),
+        Disposition::PassThrough,
+        "with the setting off the chord belongs to the system, as before"
+    );
+    assert!(off.field().is_empty());
+}

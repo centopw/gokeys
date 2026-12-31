@@ -175,7 +175,7 @@ MUTANTS = {
     "tip-clamp": [
         (
             "controls.js",
-            "    const left = clamp(rect.left + (rect.width - boxWidth) / 2, EDGE, width - EDGE - boxWidth);",
+            "    const left = clamp(rect.left + (rect.width - boxWidth) / 2, TIP_EDGE, width - TIP_EDGE - boxWidth);",
             "    const left = rect.left + (rect.width - boxWidth) / 2;",
         )
     ],
@@ -184,6 +184,174 @@ MUTANTS = {
             "controls.css",
             "  animation: gk-menu-in var(--fast) var(--ease);",
             "  animation: gk-menu-in 400ms var(--ease);",
+        )
+    ],
+    # ---- the guide's illustrations and the approved sizes ------------------
+    "art-mark": [
+        (
+            "setup-art.js",
+            '      host.dataset.art = name;\n',
+            "",
+        )
+    ],
+    # The whole typing page stops: one part still moving would be motion too.
+    "art-motion": [
+        ("setup.css", "  animation: keystroke var(--gk-feedback) var(--gk-ease) var(--press, 0ms);", "  animation: none;"),
+        (
+            "setup.css",
+            "  animation: composeGlyph var(--gk-feedback) var(--gk-travel) calc(6 * var(--gk-stagger));",
+            "  animation: none;",
+        ),
+    ],
+    "art-shared": [("setup.css", "  animation: wakeScreen var(--gk-enter) var(--gk-travel);", "  animation: keyArrives var(--gk-move) var(--gk-ease);")],
+    "art-props": [
+        (
+            "setup.css",
+            "@keyframes keystroke {\n  0%,\n  100% {\n    transform: var(--seat);",
+            "@keyframes keystroke {\n  0%,\n  100% {\n    left: 0;\n    transform: var(--seat);",
+        )
+    ],
+    "art-wake": [
+        (
+            "setup-art.js",
+            "      host.innerHTML = page.build(args);",
+            "      if (host.childElementCount) return;\n      host.innerHTML = page.build(args);",
+        )
+    ],
+    "art-focus": [("setup.css", "  outline: var(--gk-focus-width) solid var(--gk-focus);", "  outline: 1px solid var(--gk-focus);")],
+    "art-focus-input": [
+        (
+            "setup.css",
+            '.setup :is(button, a, summary, input[type="checkbox"], [role="button"], [role="radio"], [role="switch"], [tabindex]):focus-visible {',
+            '.setup :is(button, a, summary, input, input[type="checkbox"], [role="button"], [role="radio"], [role="switch"], [tabindex]):focus-visible {',
+        )
+    ],
+    "art-focus-face": [
+        (
+            "setup.css",
+            '.setup :is(button, [role="button"]):has(> .keyFace):focus-visible {',
+            '.setup :is(button, [role="button"]):has(> .keyFace)X:focus-visible {',
+        )
+    ],
+    "hover-caps": [
+        (
+            "setup.css",
+            '.setup:has([data-kind="bubble"]:focus-within) .cap[data-cap="bubble"],\n.setup:has([data-kind="bubble"]:hover):not(:has([data-kind]:focus-within)) .cap[data-cap="bubble"] {',
+            '.setup:has([data-kind="bubble"]:is(:hover, :focus-within)) .cap[data-cap="bubble"] {',
+        )
+    ],
+    "art-focus-pick": [
+        (
+            "setup.css",
+            ".setup button.pick:focus-visible {\n  outline: none;\n  box-shadow: none;\n}",
+            ".setup button.pick:focus-visible {\n  outline-offset: 2px;\n}",
+        )
+    ],
+    "art-typing-redraw": [
+        ("setup-art.js", "        if (!changed) return;\n", "")
+    ],
+    "art-keyhole-stale": [
+        (
+            "setup-art.js",
+            '            const keyhole = el.querySelector(".keyholeGlyph");\n            if (keyhole) keyhole.innerHTML = keyholeGlyph(state.monitor);\n',
+            "",
+        )
+    ],
+    "art-switch-halo": [
+        (
+            "setup.css",
+            '.setup :is(button, a, summary, input[type="checkbox"], [role="button"], [role="radio"], [role="switch"], [tabindex]):focus-visible {',
+            '.setup :is(button, a, summary, [role="button"], [role="radio"]):focus-visible {',
+        )
+    ],
+    "art-row-radius": [("setup.css", "  border-radius: var(--r-c);\n}", "}")],
+    "art-row-ring": [
+        (
+            "setup.css",
+            ', [role="radio"], [role="switch"], [tabindex]):focus-visible {',
+            ', [role="radio"], [role="switch"]):focus-visible {',
+        )
+    ],
+    "art-update-inplace": [
+        (
+            "setup-art.js",
+            "        if (page.update) page.update(host, args);\n        else render();",
+            "        render();",
+        )
+    ],
+    "art-update-word": [
+        (
+            "setup-art.js",
+            '    if (word) word.textContent = cfg.use_smart_switch_key ? "Hello" : cfg.modern_orthography ? "Hoà" : "Hòa";',
+            '    if (word) word.textContent = "Hòa";',
+        )
+    ],
+    "art-update-play": [
+        (
+            "setup-art.js",
+            "      play: render,",
+            "      play: () => { args = { ...initial }; render(); },",
+        )
+    ],
+    "art-typing-method": [
+        (
+            "setup-art.js",
+            "        { build: (state) => keyArt(0, state.method), place: seat },",
+            '        { build: (state) => keyArt(0, "telex"), place: seat },',
+        )
+    ],
+    "art-lag": [
+        (
+            "setup.css",
+            ".setup-art .shine path:nth-child(2),\n.setup-art .typingDots circle:nth-child(2),\n.setup-art .hearts path:nth-child(2) {\n  --lag: var(--gk-stagger);",
+            ".setup-art .shine path:nth-child(2),\n.setup-art .typingDots circle:nth-child(2),\n.setup-art .hearts path:nth-child(2) {\n  --lag: 0ms;",
+        )
+    ],
+    "support-cup-tab": [("support.js", "      element.tabIndex = 0;\n", "")],
+    "art-reduced": [
+        (
+            "setup.css",
+            "  .setup,\n  .setup *,\n  .setup *::before,\n  .setup *::after {\n    animation: none !important;\n    transition: none !important;\n  }",
+            "  .setup,\n  .setup *,\n  .setup *::before,\n  .setup *::after {\n    transition: none !important;\n  }",
+        ),
+        (
+            "reset.css",
+            "@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}",
+            "",
+        ),
+    ],
+    "support-list": [("support.js", "    if (hasCoffee()) {", "    if (true) {")],
+    "support-open": [("support.js", '  const ISSUES = REPO + "/issues/new";', '  const ISSUES = REPO + "/issues";')],
+    "support-coffee": [
+        (
+            "support.js",
+            'invoke("clipboard_write", { text: DETAILS.account })',
+            'invoke("clipboard_write", { text: DETAILS.holder })',
+        )
+    ],
+    "support-reaction": [
+        (
+            "setup.css",
+            '.setup:has([data-kind="cup"]:focus-within) .hearts,\n.setup:has([data-kind="cup"]:hover):not(:has([data-kind]:focus-within)) .hearts {\n  opacity: 1;\n}',
+            '.setup:has([data-kind="cup"]:focus-within) .hearts,\n.setup:has([data-kind="cup"]:hover):not(:has([data-kind]:focus-within)) .hearts {\n  opacity: 0;\n}',
+        )
+    ],
+    "menu-size": [("controls.css", "  padding: var(--gk-menu-inset);", "  padding: 6px;")],
+    "menu-option": [("controls.css", "  min-height: var(--gk-target);", "  min-height: 32px;")],
+    "menu-gap": [("controls.css", "  margin-top: var(--gk-option-gap);", "  margin-top: 0;")],
+    "menu-clear": [("controls.js", "  const EDGE = 12;", "  const EDGE = 8;")],
+    "tip-stale": [
+        (
+            "controls.js",
+            "    if ((event.target === doc || event.target === page) && (page?.scrollTop ?? 0) === tipTop) return;\n",
+            "",
+        )
+    ],
+    "menu-stale": [
+        (
+            "controls.js",
+            "    if ((target === doc || target === page) && (page?.scrollTop ?? 0) === state.pageTop) return;\n",
+            "",
         )
     ],
     "reduced": [

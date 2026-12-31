@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="vi"><meta charset="utf-8"><title>goKeys controls</title>
 <script>const theme = new URLSearchParams(location.search).get("t"); if (theme) document.documentElement.dataset.t = theme;</script>
-<link rel="stylesheet" href="reset.css"><link rel="stylesheet" href="look.css"><link rel="stylesheet" href="controls.css">
+<link rel="stylesheet" href="reset.css"><link rel="stylesheet" href="look.css"><link rel="stylesheet" href="controls.css"><link rel="stylesheet" href="setup.css">
 <style>
 body{font:400 var(--f)/30px BVP,system-ui;background:var(--bg);color:var(--ink)}
 main{padding:24px 32px;max-width:760px}
@@ -17,6 +17,35 @@ h1{font-size:var(--f-lead);line-height:46px;font-weight:500;letter-spacing:-.02e
 .scroller{height:96px;overflow:auto;border:1px solid var(--rule);border-radius:var(--r);padding:8px 10px}
 .scroller p{height:150px}
 .grow{min-height:60px}
+/* The guide's own surface, on one page for the probe: every page's art at once,
+ * a support list under them, and a field for the ring. */
+#setup{display:grid;grid-template-columns:1fr;gap:20px;margin-top:28px;padding-top:20px;border-top:1px solid var(--rule)}
+#setup .illustration{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;align-items:start;padding:14px;border-radius:var(--r-l)}
+#setup .caption{grid-column:1/-1}
+#setup .steps{border:1px solid var(--rule);border-radius:var(--r-l);padding:16px}
+#support-page .supportLink{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;min-height:76px;padding-inline:10px;text-align:left;color:var(--ink);font:inherit;font-weight:500;background:none;border:0;width:100%}
+#support-page .supportLink small{display:block;font-weight:400;color:var(--mut)}
+#support-page .supportBank{display:grid;gap:6px;padding:10px;border-radius:var(--r-c);background:var(--soft);color:var(--mut)}
+#support-page .supportBank b{color:var(--ink)}
+#support-page .textbtn{min-height:var(--gk-target);color:var(--on);font-weight:500;display:inline-flex;align-items:center;gap:8px;justify-self:start;background:none;border:0;font:inherit}
+/* The guide's try-typing field, copied shape for shape from setup.html: an
+ * underline, and no ring of its own. */
+#art-entry{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--rule);min-height:52px}
+#art-field{min-width:0;flex:1;padding:0;height:38px;border:0;background:none;color:var(--ink);font:inherit;box-shadow:inset 0 -1px 0 var(--rule)}
+/* setup.html's own rule, same shape and specificity: the field's underline is
+ * its one indicator. */
+.entry input:focus-visible{outline:none}
+/* The shortcut's key face inside its 44 px target, as the guide draws it. */
+.hotkey{min-height:var(--gk-target);border:0;background:none;padding:0;font:inherit;color:var(--ink)}
+/* The behavior page's switch, as setup.html draws it. */
+#art-switch{appearance:none;margin:0;flex:none;width:38px;height:23px;border-radius:var(--pill,999px);background:var(--off);cursor:pointer;padding:0;display:grid;align-items:center}
+#art-switch:checked{background:var(--action)}
+#art-switch::after{content:'';display:block;width:17px;height:17px;background:var(--knob);border-radius:50%}
+#art-switch:checked::after{transform:translateX(15px)}
+/* The tone picker as the guide draws it: a 44 px target around a label. */
+.pick{position:relative;height:var(--gk-target);padding-inline:2px;color:var(--on);font-weight:500;border:0;border-bottom:1px solid var(--on);background:none;white-space:nowrap}
+.pick::after{content:"";display:inline-block;width:.3em;height:.3em;margin:0 .1em .16em .28em;border:solid;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.keyFace{display:flex;align-items:center;justify-content:center;min-height:var(--gk-control-height);border-radius:var(--r-c);border:1px solid var(--rule);padding-inline:10px;background:var(--bg)}
 @media(max-width:420px){main{padding:16px}h1{font-size:20px;line-height:32px}h1 .pick{font-weight:500}.row{grid-template-columns:1fr;padding:8px 0}.row>span:first-child{display:none}}
 body.panel{width:348px}
 body.panel main{padding:16px;max-width:none}
@@ -51,8 +80,35 @@ body.panel .scroller{width:100%}
   <div class="row"><span>Cuộn</span>
     <div class="scroller" id="scroll-box"><button class="pick" id="scenc" aria-label="Bảng mã cuộn">Unicode</button>
       <p>Một trang dài, để chứng minh cuộn trang thì đóng danh sách.</p></div></div>
+  <section class="setup" id="setup" aria-label="Thiết lập">
+    <div class="illustration">
+      <div class="setup-art" id="art-typing"></div>
+      <div class="setup-art" id="art-behavior"></div>
+      <div class="setup-art" id="art-permissions"></div>
+      <div class="setup-art" id="art-ready"></div>
+      <div class="setup-art" id="art-support"></div>
+      <p class="caption">Mỗi trang một chuyển động riêng.</p>
+    </div>
+    <div class="steps">
+      <div class="entry" id="art-entry"><input id="art-field" type="text" value="Gõ thử" aria-label="Gõ thử"></div>
+      <button class="hotkey" id="art-hotkey" type="button"><span class="keyFace">⌃⇧V</span></button>
+      <button class="pick" id="art-tone" type="button">Giọng Bắc</button>
+      <input type="checkbox" role="switch" id="art-switch" aria-label="Giữ ngôn ngữ">
+      <div id="support-page"></div>
+    </div>
+  </section>
 </main>
 
+<script src="setup-art.js"></script>
+<script src="support.js"></script>
+<script>
+  // A render for the one check that needs a real pointer: the support page and
+  // its keycaps, mounted by the page itself so no probe state is in the way.
+  if (new URLSearchParams(location.search).get("mount") === "support") {
+    SetupArt.support(document.getElementById("art-support"));
+    Support.mount(document.getElementById("support-page"));
+  }
+</script>
 <script src="controls.js"></script>
 <script>
 ((ns) => {

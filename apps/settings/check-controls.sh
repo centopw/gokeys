@@ -18,6 +18,10 @@ if [ ! -x "$CHROME" ]; then
   echo "check-controls: Chrome is not at $CHROME" >&2
   exit 2
 fi
+if ! command -v node >/dev/null 2>&1; then
+  echo "check-controls: node is missing (the hover check drives Chrome itself)" >&2
+  exit 2
+fi
 
 KEEP=0
 SHOTS=""
@@ -74,6 +78,38 @@ tip-desc:tip-shape:window-light
 tip-clamp:tip-shape:window-light
 motion:motion:window-light
 reduced:motion:reduced
+art-mark:art-pages:window-light
+art-motion:art-motion:window-light
+art-shared:art-motion:window-light
+art-props:art-props:window-light
+art-wake:art-wake:window-light
+art-focus:art-focus:window-light
+art-focus-input:art-focus:window-light
+art-focus-face:art-focus:window-light
+art-focus-pick:art-focus:window-light
+hover-caps:hover:window-light
+art-typing-redraw:art-update:window-light
+art-keyhole-stale:art-update:window-light
+art-switch-halo:art-focus:window-light
+art-row-radius:art-focus:window-light
+art-row-ring:support-coffee:window-light
+art-update-word:art-update:window-light
+art-update-play:art-update:window-light
+art-update-inplace:art-update:window-light
+art-typing-method:art-update:window-light
+art-lag:art-motion:window-light
+support-cup-tab:support-coffee:window-light
+art-reduced:art-motion:reduced
+support-list:support-list:window-light
+support-open:support-open:window-light
+support-coffee:support-coffee:window-light
+support-reaction:support-reaction:window-light
+menu-size:menu-size:window-light
+menu-option:menu-size:window-light
+menu-gap:menu-size:window-light
+menu-clear:clamp:window-light
+menu-stale:menu-size:window-light
+tip-stale:scroll:window-light
 "
 
 if [ "$PROVE" -eq 1 ]; then
@@ -232,6 +268,18 @@ if [ -z "$JOB" ] || [ "$JOB" = "window-light" ] || [ "$JOB" = "panel-light" ]; t
     shot ui-kit-window-light-tip 980,720 "t=light&shot=tip" & SPIDS+=($!)
     for pid in "${SPIDS[@]}"; do wait "$pid"; done
   fi
+fi
+
+# The one state a page's own script cannot make: a real pointer resting on one
+# row while the keyboard is on another. Chrome's own input dispatch sets it.
+if [ -z "$JOB" ] || [ "$JOB" = "window-light" ]; then
+  if out=$(node "$CHECKS/controls-hover.mjs" "http://127.0.0.1:$PORT/controls-demo.html?t=light&mount=support" 2>&1); then
+    [ "$QUIET" -eq 0 ] && echo "$out"
+  else
+    echo "$out"
+    CODE=1
+  fi
+  TOTAL=$((TOTAL + 1))
 fi
 
 if [ "$CODE" -eq 0 ]; then

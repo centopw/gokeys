@@ -10,9 +10,9 @@
 
 /// Longest first, and the empty onset last: a syllable may start with a vowel
 /// (`em`, `an`, `ơi`).
-const ONSETS: [&str; 28] = [
+const ONSETS: [&str; 29] = [
     "ngh", "ng", "nh", "ch", "gh", "gi", "kh", "ph", "qu", "th", "tr", "b", "c", "d", "đ", "g",
-    "h", "k", "l", "m", "n", "p", "q", "r", "s", "t", "v", "",
+    "h", "k", "l", "m", "n", "p", "q", "r", "s", "t", "v", "x", "",
 ];
 
 const NUCLEI: [&str; 55] = [
@@ -23,9 +23,10 @@ const NUCLEI: [&str; 55] = [
 ];
 
 /// Nuclei that only appear with no coda (`ai`, `ao`, `ôi`, `ươi`…).
-const OPEN_ONLY: [&str; 29] = [
+const OPEN_ONLY: [&str; 30] = [
     "ai", "ao", "au", "ay", "âu", "ây", "eo", "êu", "ia", "iêu", "iu", "oi", "ôi", "ơi", "ua",
     "uây", "ui", "uôi", "uya", "uyu", "ưa", "ưi", "ưu", "ươi", "ươu", "yêu", "oai", "oao", "oay",
+    "oeo",
 ];
 
 const CODAS: [&str; 8] = ["c", "ch", "m", "n", "ng", "nh", "p", "t"];
@@ -130,6 +131,17 @@ pub fn is_syllable(word: &str) -> bool {
         }
     }
     splits(&plain, tone)
+}
+
+/// Is this letter a Vietnamese consonant (`đ`, `t`, `n`…)?
+pub(crate) fn is_consonant(c: char) -> bool {
+    let lc = c.to_lowercase().next().unwrap_or(c);
+    CONSONANTS.contains(&lc) || (lc.is_ascii_lowercase() && !("aeiouy".contains(lc)))
+}
+
+/// The letter a character is, ignoring its tone (`ế` -> `ê`, `ạ` -> `a`).
+pub(crate) fn base(c: char) -> char {
+    letter(c).map(|(base, _)| base).unwrap_or(c)
 }
 
 /// The spelling with its tone marks removed (`tiếng` -> `tiêng`).

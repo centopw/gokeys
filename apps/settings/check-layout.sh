@@ -28,12 +28,12 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --keep) KEEP=1 ;;
     --shots) SHOTS=$2; shift ;;
-    window | panel) SURFACES+=("$1") ;;
+    window | panel | setup) SURFACES+=("$1") ;;
     *) echo "check-layout: unknown argument $1" >&2; exit 2 ;;
   esac
   shift
 done
-if [ ${#SURFACES[@]} -eq 0 ]; then SURFACES=(window panel); fi
+if [ ${#SURFACES[@]} -eq 0 ]; then SURFACES=(window panel setup); fi
 
 WORK=$(mktemp -d /tmp/gokeys-layout.XXXXXX)
 PORT=$(( 47000 + RANDOM % 2000 ))
@@ -260,7 +260,7 @@ JS
 python3 - "$WORK/ui" <<'PY'
 import sys, pathlib
 work = pathlib.Path(sys.argv[1])
-for name, script, probe in [("index.html", "app.js", "probe.js"), ("panel.html", "panel.js", "probe.js")]:
+for name, script, probe in [("index.html", "app.js", "probe.js"), ("panel.html", "panel.js", "probe.js"), ("setup.html", "setup.js", "probe.js")]:
     html = (work / name).read_text()
     html = html.replace('<link rel="stylesheet" href="reset.css">',
                         '<link rel="stylesheet" href="reset.css"><script src="stub.js"></script>')
@@ -299,6 +299,18 @@ if printf '%s\n' "${SURFACES[@]}" | grep -qx panel; then
     done
   done
 fi
+if printf '%s\n' "${SURFACES[@]}" | grep -qx setup; then
+  for size in 980x720 760x560 1280x800 1440x900; do
+    for theme in light dark; do
+      for screen in method prefs access ready support; do
+        JOBS+=("setup|$size|$theme|screen-$screen")
+      done
+      for state in missing partial stopped; do
+        JOBS+=("setup|$size|$theme|screen-access&state=$state")
+      done
+    done
+  done
+fi
 
 render() {
   local job=$1 surface size theme variant
@@ -308,12 +320,14 @@ render() {
   case "$variant" in
     normal) ;;
     page-*) query="$query&p=${variant#page-}" ;;
+    screen-*) query="$query&screen=${variant#screen-}" ;;
     state-*) query="$query&state=${variant#state-}" ;;
     empty | many | long) query="$query&$variant=1" ;;
     *) query="$query&state=$variant" ;;
   esac
   local file=index
   [ "$surface" = panel ] && file=panel
+  [ "$surface" = setup ] && file=setup
   local name
   name=$(echo "$surface-$size-$theme-$variant" | tr '/ ' '__')
   for attempt in 1 2; do

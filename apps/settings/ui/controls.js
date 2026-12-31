@@ -24,8 +24,11 @@
 (() => {
   "use strict";
   const doc = document;
-  const EDGE = 8;
-  const GAP = 4;
+  // The approved popup: 12 px from its face and 12 px of screen clearance;
+  // a tip keeps its 8 px and may sit closer to the window's edge.
+  const EDGE = 12;
+  const GAP = 12;
+  const TIP_EDGE = 8;
   const TIP_WAIT = 450;
 
   /* Vietnamese labels are matched with and without their marks: "viet" has to
@@ -311,7 +314,14 @@
     state.activeValue = state.options[Number(row.dataset.i)].value;
     state.button.setAttribute("aria-activedescendant", row.id);
     state.search?.setAttribute("aria-activedescendant", row.id);
-    if (reveal) row.scrollIntoView({ block: "nearest" });
+    // The list scrolls itself. scrollIntoView would also move the page, and a
+    // page scroll closes the list: on a long page a list could shut as it opened.
+    if (reveal) {
+      const box = state.list.getBoundingClientRect();
+      const here = row.getBoundingClientRect();
+      if (here.top < box.top) state.list.scrollTop -= box.top - here.top;
+      else if (here.bottom > box.bottom) state.list.scrollTop += here.bottom - box.bottom;
+    }
   }
 
   function open(state, how, startAt) {
@@ -321,6 +331,7 @@
     state.pointerY = how === "mouse" ? lastPointerY : null;
     state.openedByPress = how === "mouse";
     state.roomHook = state.config.needRoom;
+    state.pageTop = doc.scrollingElement?.scrollTop ?? 0;
     openMenu = state;
 
     build(state);
@@ -593,6 +604,10 @@
     const target = event.target;
     // A scroll left over from a list that is already gone is not this page's.
     if (state.menu.contains(target) || target?.isConnected === false) return;
+    // Nor is a scroll the page finished before this list opened: its event can
+    // still arrive a frame later, and it must not shut a list nobody scrolled.
+    const page = doc.scrollingElement;
+    if ((target === doc || target === page) && (page?.scrollTop ?? 0) === state.pageTop) return;
     close(state, { focus: false });
   };
 
@@ -630,6 +645,7 @@
   let tipEl = null;
   let tipOwner = null;
   let tipTimer = 0;
+  let tipTop = 0;
   let tipTouch = false;
   let tipWatch = 0;
   let pressAt = 0;
@@ -669,13 +685,13 @@
     // placed must not depend on which frame the animation is on.
     const boxWidth = tipEl.offsetWidth;
     const boxHeight = tipEl.offsetHeight;
-    const left = clamp(rect.left + (rect.width - boxWidth) / 2, EDGE, width - EDGE - boxWidth);
-    let top = rect.bottom + EDGE;
-    if (top + boxHeight > height - EDGE && rect.top - EDGE - boxHeight >= EDGE) {
-      top = rect.top - EDGE - boxHeight;
+    const left = clamp(rect.left + (rect.width - boxWidth) / 2, TIP_EDGE, width - TIP_EDGE - boxWidth);
+    let top = rect.bottom + TIP_EDGE;
+    if (top + boxHeight > height - TIP_EDGE && rect.top - TIP_EDGE - boxHeight >= TIP_EDGE) {
+      top = rect.top - TIP_EDGE - boxHeight;
     }
     tipEl.style.left = Math.round(left) + "px";
-    tipEl.style.top = Math.round(clamp(top, EDGE, height - EDGE - boxHeight)) + "px";
+    tipEl.style.top = Math.round(clamp(top, TIP_EDGE, height - TIP_EDGE - boxHeight)) + "px";
   }
 
   function showTip(el) {
@@ -689,6 +705,9 @@
     if (!tipEl) makeTip();
     // While it shows, a rebuild that takes its control away takes it too.
     watchTipOwner();
+    // The page's scroll position when the tip went up: a scroll event that
+    // reports the same position is a left-over and must not take it down.
+    tipTop = doc.scrollingElement?.scrollTop ?? 0;
     tipEl.replaceChildren(doc.createTextNode(text));
     const key = el.getAttribute("data-tip-key");
     if (key) {
@@ -793,11 +812,18 @@
     if (event.key === "Escape" && tipOwner) hideTip();
   }, true);
 
-  doc.addEventListener("scroll", () => {
-    if (tipOwner) hideTip();
+  doc.addEventListener("scroll", (event) => {
+    if (!tipOwner) return;
+    const page = doc.scrollingElement;
+    if ((event.target === doc || event.target === page) && (page?.scrollTop ?? 0) === tipTop) return;
+    hideTip();
   }, true);
 
-  window.addEventListener("resize", () => hideTip());
+  // A resize moves the control, not the person's intention: the tip follows it
+  // instead of disappearing, and a tip that is still waiting is left alone.
+  window.addEventListener("resize", () => {
+    if (tipOwner && tipEl) placeTip(tipOwner);
+  });
 
   window.Menu = {
     attach,

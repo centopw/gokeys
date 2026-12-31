@@ -1,0 +1,244 @@
+//! Smart typing: at each word break, keep the Vietnamese reading the engine
+//! composed or put the keys back as the person typed them.
+//!
+//! The decision belongs to [`gokeys_smart`]: the word lists say which reading
+//! is the word, and the sentence so far leans the close calls. This module is
+//! the part a word list cannot do — the sentence's memory and what the field and
+//! the engine's history must be told — so the processor stays a router:
+//!
+//! * [`SmartTyping::at_break`] runs before the break key reaches the engine and
+//!   answers what the field should hold instead of the engine's word;
+//! * [`SmartTyping::settled`] runs after the key's own edit was posted and
+//!   remembers the word for the flip key;
+//! * [`SmartTyping::flip`] is the flip key: the other reading of the word the
+//!   last break decided, remembered for that word ([`gokeys_smart::Smart::learn`]).
+//!
+//! Nothing here touches the OS, the field or the engine: the processor posts
+//! the text it is given through the injector path every engine edit takes, and
+//! tells the engine when its saved word no longer describes the field.
+
+use gokeys_core::{Code, InFlight, Key};
+use gokeys_smart::{Choice, Context, Decision, Smart, Typed};
+
+/// The longest word this ever rewrites. The transport refuses a deletion batch
+/// beyond its own limit (64), and nothing that long is a word.
+const LONGEST_WORD: usize = 64;
+
+/// The sentence, the word lists, and the word one key can still flip.
+pub struct SmartTyping {
+    smart: Smart,
+    context: Context,
+    last: Option<Word>,
+}
+
+/// What the flip key asks of the field.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Flip {
+    /// Characters to delete before the caret: the word and its separator.
+    pub back: u16,
+    /// What to type in their place.
+    pub text: String,
+    /// The engine still holds that word in history, so a Backspace over the
+    /// separator would restore text the field no longer shows: drop it.
+    pub forget: bool,
+    /// The reading this puts on the field, and the choice it stands for; kept
+    /// until the post is known to have landed ([`SmartTyping::flipped`]).
+    choice: Choice,
+    target: String,
+}
+
+/// One word at the break, before the field is touched.
+pub struct AtBreak {
+    /// Characters to delete before the caret, the word's own.
+    pub back: u16,
+    /// The text to put in place of the engine's word, when it must change.
+    pub replace_with: Option<String>,
+    decided: Word,
+}
+
+/// A word the break decided, as the field and the history have it.
+struct Word {
+    /// The keys as the person typed them.
+    keys: String,
+    /// The Vietnamese reading the engine composed.
+    composed: String,
+    /// What the field holds for the word now.
+    shown: String,
+    /// The Vietnamese reading a flip goes back to.
+    viet: String,
+    /// The character that ended the word, when a flip can re-type it (a space
+    /// or punctuation; empty for Return, Tab and the like).
+    separator: String,
+    /// The engine saved this word in its history for a Backspace restore.
+    in_history: bool,
+    /// The word says something about the sentence's language.
+    evidence: bool,
+}
+
+impl SmartTyping {
+    /// Load the word lists once: 754 KB of read-only data plus the index the
+    /// crate builds in one pass. Never on the key path.
+    pub fn new() -> Self {
+        Self {
+            smart: Smart::new(),
+            context: Context::new(),
+            last: None,
+        }
+    }
+
+    /// Forget the sentence and the word the flip key could still change: the
+    /// caret, the language or the app moved.
+    pub fn clear(&mut self) {
+        self.context.clear();
+        self.last = None;
+    }
+
+    /// The word the break key ends: what the field should hold instead of the
+    /// engine's composition, if anything.
+    ///
+    /// `separator` is the character the key types beside the word, for the flip
+    /// key; `None` when the key types none (Return, Tab, Escape, the arrows).
+    pub fn at_break(&mut self, word: InFlight, separator: Option<String>) -> AtBreak {
+        let typed = Typed {
+            keys: word.keys,
+            composed: word.composed,
+            undone: None,
+        };
+        let decision = self.smart.decide(&typed, &self.context);
+        let (evidence, choice) = (decision.evidence, decision.choice);
+        let shown = decision
+            .text(&typed)
+            .map_or_else(|| typed.keys.clone(), str::to_owned);
+        // The sentence leans on this word whatever happens to the field: the
+        // decision is the same decision either way.
+        self.context.record(&typed.keys, decision);
+        let viet = if choice == Choice::Vietnamese {
+            shown.clone()
+        } else {
+            typed.composed.clone()
+        };
+        // The engine's count is the field's. When it holds more than the word's
+        // own characters (a bracket the split gave back, punctuation kept in
+        // the word) deleting that many would eat text before the word, so the
+        // word stays as it is.
+        let back = typed.composed.chars().count();
+        let span_ok = word.on_field == back && back <= LONGEST_WORD;
+        // The crate is the one that knows when a word is unsure: its ties keep
+        // the Vietnamese reading, and the only uncertainty left here is the
+        // field's, handled above.
+        let replace_with = (span_ok && shown != typed.composed).then_some(shown.clone());
+        AtBreak {
+            back: u16::try_from(back).unwrap_or(u16::MAX),
+            replace_with,
+            decided: Word {
+                shown,
+                keys: typed.keys,
+                composed: typed.composed,
+                viet,
+                separator: separator.unwrap_or_default(),
+                in_history: true,
+                evidence,
+            },
+        }
+    }
+
+    /// The break's own key has been posted: remember the word the flip key can
+    /// still change.
+    ///
+    /// `replaced` says whether the field took the replacement; a refused post
+    /// leaves the engine's word in the field, and the engine's history entry is
+    /// then still the truth.
+    pub fn settled(&mut self, at_break: AtBreak, replaced: bool) {
+        let mut word = at_break.decided;
+        word.in_history = !replaced;
+        if !replaced {
+            word.shown = word.composed.clone();
+        }
+        // Two readings that are the same text cannot be flipped; a key that
+        // did not type a character beside the word leaves nothing to rebuild
+        // the field from.
+        let flippable = word.separator.chars().count() == 1 && word.keys != word.viet;
+        self.last = flippable.then_some(word);
+    }
+
+    /// The other key came: the flip is gone.
+    pub fn clear_flip(&mut self) {
+        self.last = None;
+    }
+
+    /// The flip key: what the other reading of the last word would put on the
+    /// field.
+    ///
+    /// Nothing is remembered here. The post can be refused, and then the word,
+    /// the table and the sentence must be exactly what they were — remembering
+    /// first made a refused flip followed by a second one rewrite the wrong
+    /// span (`anh test ` -> `anh ttest `, `verifier #438` item 2).
+    pub fn flip(&self) -> Option<Flip> {
+        let word = self.last.as_ref()?;
+        // The flip goes between the two readings the lists weighed: the
+        // Vietnamese one and the keys as typed. A third reading (the undo's
+        // `test` from `tesst`) flips to the Vietnamese word, because that is
+        // what the engine had.
+        let (choice, target) = if word.shown == word.viet {
+            (Choice::AsTyped, word.keys.clone())
+        } else {
+            (Choice::Vietnamese, word.viet.clone())
+        };
+        if target == word.shown {
+            return None;
+        }
+        let back = word.shown.chars().count() + word.separator.chars().count();
+        // The transport refuses a deletion batch this long, and a flip that
+        // cannot reach the field must not eat the word it meant to change.
+        if back > LONGEST_WORD {
+            return None;
+        }
+        let back = u16::try_from(back).ok()?;
+        Some(Flip {
+            back,
+            text: format!("{target}{}", word.separator),
+            forget: word.in_history,
+            choice,
+            target,
+        })
+    }
+
+    /// The flip reached the field: remember it, so the same word is decided
+    /// that way from now on, and a second flip goes back.
+    pub fn flipped(&mut self, flip: Flip) {
+        let Some(mut word) = self.last.take() else {
+            return;
+        };
+        self.smart.learn(&word.keys, flip.choice);
+        self.context.record(
+            &word.keys,
+            Decision {
+                choice: flip.choice,
+                sure: Decision::CERTAIN,
+                text: (flip.choice == Choice::Vietnamese && flip.target != word.composed)
+                    .then(|| flip.target.clone()),
+                evidence: word.evidence,
+            },
+        );
+        // A second flip goes back: the field now holds the other reading, and
+        // that word is no longer in the engine's history.
+        word.shown = flip.target;
+        word.in_history = false;
+        self.last = Some(word);
+    }
+}
+
+impl Default for SmartTyping {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// The character a break key types beside the word, when a flip can re-type it.
+pub fn separator_of(key: &Key) -> Option<String> {
+    match key.code {
+        Code::Space => Some(" ".to_owned()),
+        Code::Char(c) => Some(c.to_string()),
+        _ => None,
+    }
+}

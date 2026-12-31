@@ -42,7 +42,7 @@ PY
 python3 - "$WORK/ui" <<'PY'
 import sys, pathlib
 work = pathlib.Path(sys.argv[1])
-for name, script in [("index.html", "app.js"), ("panel.html", "panel.js")]:
+for name, script in [("index.html", "app.js"), ("panel.html", "panel.js"), ("setup.html", "setup.js")]:
     html = (work / name).read_text()
     html = html.replace('<link rel="stylesheet" href="reset.css">',
                         '<link rel="stylesheet" href="reset.css"><script src="stub.js"></script>')
@@ -176,6 +176,7 @@ run panel-phim panel.test.html "?p=phim" 348 900 & PIDS+=($!); slot
 run panel-may panel.test.html "?p=may" 348 900 & PIDS+=($!); slot
 run panel-heights-0 panel.test.html "?p=home&heights=1&apps=0&t=light" 348 900 & PIDS+=($!); slot
 run panel-heights-8 panel.test.html "?p=home&heights=1&apps=8&t=dark" 348 900 & PIDS+=($!); slot
+for screen in method prefs access ready support; do run "setup-$screen" setup.test.html "?screen=$screen" 980 720 & PIDS+=($!); slot; done
 [ "${#PIDS[@]}" -eq 0 ] || wait "${PIDS[@]}"
 
 # A screen with a fault is run once more by itself: a starved timer passes then,

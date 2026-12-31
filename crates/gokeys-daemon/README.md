@@ -18,6 +18,7 @@ lives here.
 | `host` | `macros.json` + `apps.json` loading and atomic writes, damaged-file quarantine, the per-app decision, the icon appearance, the login item |
 | `legacy_import` | one-time import of `com.tuyenmai.openkey` (settings, the `macroData` blob, the `smartSwitchKey` blob), read-only |
 | `predecessor` | the app the rename replaced (VieKeys): copies its `config.json`, `apps.json` and `macros.json` into our folder as a convenience — judged by the document, never over a goKeys file, never its permission fingerprint, `config.json` last, and only a file that reads and parses (an unreadable or damaged one is left where it is with one sentence in the status) — keeps the tap off while the old engine still holds its lock, and asks that engine to quit (`Request::QuitPredecessor`, `gokeysd quit-viekeys`) for the window's notice. The legacy OpenKey app is watched the same way through `gokeys_macos::openkey`: either one pauses capture, names itself in the status and resumes when it quits |
+| `smart` | smart typing's sentence, its words and the flip key: the field and the engine's history are the processor's business, the decision is `gokeys-smart`'s |
 | `login_item` | the `LaunchAgent` plist: `KeepAlive SuccessfulExit=false` + `ThrottleInterval`, written only for an `.app` inside `/Applications` |
 | `clipboard` | quick convert in place, both pasteboard representations kept, the two legacy alerts |
 | `settings_window` | `gokeys-settings --page <key>`, launching the window beside the daemon; and `show_panel` — the menu-bar panel request on `window.sock` with a one-click acknowledgement socket, 1.5 s, nothing sent after the deadline (board #239) |
@@ -52,6 +53,7 @@ Every host setting in `docs/05-feature-parity.md` §1 is read:
 | `use_macro_in_english_mode` | macros also fire in English mode |
 | `use_smart_switch_key` | the app's remembered language is applied on a switch |
 | `remember_encoding` | the app's remembered charset is applied on a switch (independent of the language) |
+| `smart_typing` | `gokeys-smart` decides each word break: the Vietnamese reading the engine composed, or the keys as typed. Off by default. While it is on, the engine's own `restore_if_wrong_spelling` yields to it (one policy per break). A word is rewritten through the injector like any other edit, the sentence is dropped on a click, an arrow, Escape, an app switch, a language switch and Secure Input, and `⌃⌥Z` puts the other reading of the last word back and remembers that word (`Smart::learn`); the chord is goKeys' only while the setting does something in the frontmost app (Vietnamese mode, not excluded, no Secure Input), and everywhere else the app keeps it. Nothing typed is written to disk or logged; the word lists load once, off the key path |
 | `temp_off_spelling` | a bare ⌃ tap flips spell checking for one word |
 | `temp_off_open_key` | a bare ⌘ tap suspends composing for one word |
 | `show_icon_on_dock` / `gray_icon` | the activation policy and the template status icon, live |

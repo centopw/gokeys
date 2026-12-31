@@ -31,6 +31,26 @@ const CTRL: u32 = 0x100;
 /// `HAS_BEEP`: play the switch sound when this chord fires.
 pub const BEEP: u32 = 0x8000;
 
+/// The key that puts the other reading of the last word back (smart typing):
+/// `⌃⌥Z`.
+///
+/// Fixed rather than a setting: the chord names no legacy feature, and a
+/// smart-typing switch without a way back would leave a wrong guess with
+/// nothing to undo it. It is only ours while smart typing is doing something
+/// in this app (Vietnamese mode, not excluded, no Secure Input); everywhere
+/// else it is an ordinary shortcut. The settings window names it beside the
+/// `smart_typing` row (`#432`).
+pub const SMART_FLIP: Chord = Chord {
+    keycode: 6,
+    mods: Modifiers {
+        ctrl: true,
+        alt: true,
+        shift: false,
+        cmd: false,
+    },
+    beep: false,
+};
+
 /// A chord decoded from the legacy bitfield.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Chord {

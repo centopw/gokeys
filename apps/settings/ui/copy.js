@@ -20,7 +20,7 @@ const T = {
   /* ---- choices: label, and the second line our own list shows ------------ */
   language: [
     ["vietnamese", "Tiếng Việt", ""],
-    ["english", "Tiếng Anh", "goKeys để nguyên mọi phím"],
+    ["english", "Tiếng Anh", "goKeys để nguyên tất cả phím"],
   ],
   /* The sentence says "tiếng Việt" in the middle of a clause. */
   languageInSentence: [
@@ -72,7 +72,14 @@ const T = {
     [
       "restore_if_wrong_spelling",
       "Khôi phục từ không phải tiếng Việt",
-      "Gõ windows vẫn ra windows, không thành ưindows",
+      "Gõ windows vẫn ra windows, không thành ưindows · Không áp dụng khi Gõ thông minh bật",
+    ],
+    /* daemon-host's switch (#428): at each word break it keeps the Vietnamese
+     * reading or the keys as typed. Its words are theirs, not mine. */
+    [
+      "smart_typing",
+      "Gõ thông minh (thử nghiệm)",
+      "Giữ nguyên từ tiếng Anh khi gõ tiếng Việt · Đổi lại từ vừa gõ: ⌃⌥Z · Chỉ dùng với bảng mã Unicode",
     ],
     ["free_mark", "Bỏ dấu tự do", "Dấu nằm yên ở chữ vừa đặt. hoafn → hòan; khi tắt: hoàn"],
     ["upper_case_first_char", "Viết hoa chữ đầu câu", "Tự viết hoa sau dấu chấm và khi xuống dòng"],
@@ -332,6 +339,109 @@ const T = {
         ? `goKeys đang dùng cài đặt mặc định. Bản cũ được giữ tại ${path}.`
         : "goKeys đang dùng cài đặt mặc định.",
     }),
+  },
+
+  /* ---- Guided Setup A (the first-run guide and "Xem lại hướng dẫn") ------ */
+  /* Guided Setup A's approved words, as the person reviewed them; the product
+   * differs only where it names the real grant instead of a simulation. */
+  guide: {
+    open: "Mở hướng dẫn",
+    review: "Xem lại hướng dẫn",
+    supportTip: "Tặng sao, gửi góp ý hoặc mời goKeys một ly cà phê",
+  },
+  setup: {
+    step: (number) => `Bước ${number}/3`,
+    done: "Hoàn tất",
+    optional: "Tuỳ chọn",
+    skip: "Để sau",
+    next: "Tiếp tục",
+    back: "Quay lại",
+    settings: "Tất cả cài đặt",
+    backToSettings: "Về cài đặt",
+    finish: "Xong",
+    later: "Lúc khác",
+    /* One page per entry: heading and the sentence under it. */
+    pages: [
+      {
+        title: "Chọn kiểu gõ",
+        detail: "Gõ thử ngay tại đây, chưa cần cấp quyền.",
+      },
+      {
+        title: "Thói quen gõ",
+        detail: "Chọn phím tắt và cách goKeys hoạt động.",
+      },
+      {
+        title: "Quyền truy cập",
+        detail:
+          "goKeys đọc phím để ghép dấu và nhập chữ vào ứng dụng khác. Nội dung chỉ được xử lý trên máy, không lưu lại.",
+      },
+      {
+        title: "Sẵn sàng gõ",
+        detail: "",
+      },
+      {
+        title: "Ủng hộ goKeys",
+        detail: "Nếu goKeys giúp bạn gõ tiếng Việt dễ hơn, bạn có thể góp sức để bộ gõ ngày càng tốt hơn.",
+      },
+    ],
+    typing: {
+      label: "Gõ thử",
+      placeholderTelex: "Thử gõ: tieengs Vieetj",
+      placeholderVni: "Thử gõ: tie61ng Vie65t",
+      tip: "Gõ thử với cài đặt đang chọn",
+      methodTip: "Gõ thử tại đây, chưa cần cấp quyền",
+    },
+    prefs: {
+      shortcut: "Đổi Việt / Anh",
+      shortcutTip: "Bấm để đặt phím khác",
+      tone: "Đặt dấu",
+      memory: "Nhớ ngôn ngữ từng ứng dụng",
+      memoryTip: "Quay lại ứng dụng nào thì dùng lại chế độ gõ lần trước ở đó",
+      startup: "Khởi động cùng máy",
+      startupTip: "goKeys chạy sẵn sau khi đăng nhập",
+    },
+    access: {
+      accessibility: "Trợ năng",
+      monitoring: "Giám sát đầu vào",
+      granted: "Đã bật",
+      missing: "Chưa bật",
+      stale: "Cần cấp lại",
+      revoked: "Vừa bị tắt",
+      unknown: "Chưa kiểm tra",
+      needed: "Cần bật",
+      optional: "Nếu macOS yêu cầu",
+      checked: "Đã kiểm tra",
+      missingTitle: "Chưa cấp quyền Trợ năng",
+      missingDetail: "Bạn vẫn có thể gõ thử tại đây. Bật goKeys trong Trợ năng để gõ trong ứng dụng khác.",
+      partialTitle: "Thiếu quyền Giám sát đầu vào",
+      partialDetail: "Máy này cần thêm quyền Giám sát đầu vào. Mở mục này và bật goKeys.",
+      staleTitle: "Cần cấp quyền lại",
+      staleDetail: "goKeys vừa được cập nhật nên quyền cũ không còn dùng được.",
+      revokedTitle: "Quyền gõ vừa bị tắt",
+      revokedDetail: "Cấp lại quyền để tiếp tục gõ tiếng Việt.",
+      open: "Mở Cài đặt hệ thống",
+      help: "Đã bật nhưng vẫn chưa gõ được?",
+      helpDetail:
+        "Trong Trợ năng, xoá goKeys khỏi danh sách, thêm lại từ Ứng dụng rồi bật công tắc. Kiểm tra cả Giám sát đầu vào nếu macOS yêu cầu.",
+    },
+    ready: {
+      menu: "Thanh menu",
+      menuDetail: "Chọn biểu tượng để đổi kiểu gõ.",
+      method: "Kiểu gõ",
+      hint: (chord) =>
+        chord === "chưa đặt"
+          ? "Chọn V hoặc E trên thanh menu để đổi ngôn ngữ."
+          : `Nhấn ${chord} để đổi giữa tiếng Việt và tiếng Anh.`,
+    },
+    captions: {
+      method: (method) => (method === "vni" ? "e + 6 + 1" : "e + e + s"),
+      prefs: (chord) => (chord === "chưa đặt" ? "Đặt phím" : chord),
+      access: "Trợ năng",
+      partial: "Giám sát đầu vào",
+      ready: "V",
+      support: "Cảm ơn bạn!",
+    },
+    failed: (what) => `${what} không thành công. Hãy thử lại.`,
   },
 
   /* ---- the panel -------------------------------------------------------- */

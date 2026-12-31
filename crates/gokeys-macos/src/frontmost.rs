@@ -201,9 +201,9 @@ pub fn is_english_language(tag: &str) -> bool {
 /// The decision [`input_source_may_compose`] makes, without the Text Input
 /// Sources calls, so the policy is testable.
 ///
-/// `input_method` is `Some(true)` for a source that is not a keyboard layout,
-/// `None` when the interface type could not be read (then the language tag
-/// decides, as it always did).
+/// `is_keyboard_layout` is `Some(true)` for a keyboard layout, `Some(false)`
+/// for an input method and `None` when the type could not be read. Both of the
+/// last two leave the language tag to decide, as it always did.
 pub fn may_compose_from(
     is_keyboard_layout: Option<bool>,
     ascii_capable: Option<bool>,
@@ -213,10 +213,10 @@ pub fn may_compose_from(
         // with, whatever its language: German, French and US International are
         // not `en`, and OpenKey stopped composing on them (XK#16).
         Some(true) => Some(ascii_capable.unwrap_or(false)),
-        // An input method turns the keys into its own text (Japanese, Chinese,
-        // Korean, Apple's Vietnamese); composing over it would fight it.
-        Some(false) => Some(false),
-        None => None,
+        // An input method is its own thing, and the language tag decides, as it
+        // always did: Apple's Vietnamese and a Japanese IME in kana mode pause,
+        // and a Romaji IME (`en`), which people type Latin text with, composes.
+        Some(false) | None => None,
     }
 }
 
@@ -320,14 +320,16 @@ mod tests {
     }
 
     /// A6: German, French and US International are keyboard layouts that type
-    /// ASCII, so Vietnamese composes on them; an input method (Japanese,
-    /// Chinese, Korean, Apple's Vietnamese) pauses it.
+    /// ASCII, so Vietnamese composes on them; an input method leaves the
+    /// language tag to decide (Apple's Vietnamese pauses, a Romaji IME on `en`
+    /// composes).
     #[test]
     fn every_ascii_layout_may_compose_and_no_input_method_does() {
         assert_eq!(may_compose_from(Some(true), Some(true)), Some(true));
         assert_eq!(may_compose_from(Some(true), Some(false)), Some(false));
-        assert_eq!(may_compose_from(Some(false), None), Some(false));
-        assert_eq!(may_compose_from(Some(false), Some(true)), Some(false));
+        // An input method is left to the language tag: a Romaji IME (`en`)
+        // composes, Apple's Vietnamese (`vi`) does not.
+        assert_eq!(may_compose_from(Some(false), None), None);
         // The type could not be read: the language tag decides, as before.
         assert_eq!(may_compose_from(None, None), None);
     }

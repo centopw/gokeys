@@ -12,11 +12,14 @@ use std::sync::mpsc::SyncSender;
 use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use std::time::{Duration, Instant};
 
-use gokeys_core::{Config, Edit, Encoding, Engine, Ext, Key, Language, Modifiers, Replay};
+use gokeys_core::{
+    Code, Config, Edit, Encoding, Engine, Ext, InFlight, Key, Language, Modifiers, Replay,
+};
 use gokeys_platform::{AppId, Disposition, Injector, KeyOutcome, KeyProcessor, Permission};
 
 use crate::apps::{self, AppAction, AppEntry, AppTable, UseOptions};
-use crate::hotkey::{Chord, Hotkeys};
+use crate::hotkey::{Chord, Hotkeys, SMART_FLIP};
+use crate::smart::{separator_of, SmartTyping};
 
 /// Something the tap callback learned that the daemon must act on off the hot
 /// path: persist a change, or touch the clipboard.
@@ -229,6 +232,14 @@ pub struct Processor {
     excluded: bool,
     /// The app whose entry is in force, for the exclusion test above.
     current_app: Option<AppId>,
+    /// Smart typing, loaded when `config.smart_typing` is on: the word lists,
+    /// the sentence so far and the word the flip key can still change. `None`
+    /// when the setting is off, and then no key behaves differently.
+    smart: Option<SmartTyping>,
+    /// Another app holds Secure Input (a password prompt): the OS drops what
+    /// this daemon posts, and a field that hides its text is the last place to
+    /// rewrite a word. Set by the run loop from the transport's health.
+    secure_input: bool,
 }
 
 impl std::fmt::Debug for Processor {
@@ -245,13 +256,14 @@ impl Processor {
     pub fn new(config: Config, injector: Box<dyn Injector>) -> Self {
         let mut injector = injector;
         injector.set_config(&config);
+        let smart = config.smart_typing.then(SmartTyping::new);
         Self {
             app_rules: UseOptions {
                 use_language: config.use_smart_switch_key,
                 use_encoding: config.remember_encoding,
             },
             hotkeys: Hotkeys::from_config(&config),
-            engine: Engine::new(config),
+            engine: Engine::new(engine_config(&config)),
             injector,
             counters: ProcessCounters::default(),
             trace: None,
@@ -265,6 +277,8 @@ impl Processor {
             apps: AppTable::new(),
             excluded: false,
             current_app: None,
+            smart,
+            secure_input: false,
         }
     }
 
@@ -357,6 +371,12 @@ impl Processor {
         &self.engine
     }
 
+    /// Whether smart typing is loaded: the word lists are the one thing that is
+    /// only in memory while the setting is on.
+    pub fn smart_typing(&self) -> bool {
+        self.smart.is_some()
+    }
+
     /// Counters observed so far.
     pub fn counters(&self) -> ProcessCounters {
         self.counters
@@ -377,7 +397,18 @@ impl Processor {
         }
         self.injector.set_config(&config);
         self.hotkeys = Hotkeys::from_config(&config);
-        self.engine.set_config(config);
+        // Turning smart typing on loads the word lists here, off the key path
+        // and once; turning it off frees them. The sentence it remembered
+        // belonged to a setting that is no longer in force.
+        match (config.smart_typing, self.smart.is_some()) {
+            (true, false) => self.smart = Some(SmartTyping::new()),
+            (false, true) => self.smart = None,
+            _ => {}
+        }
+        if let Some(smart) = self.smart.as_mut() {
+            smart.clear();
+        }
+        self.engine.set_config(engine_config(&config));
         self.engine.reset();
     }
 
@@ -396,6 +427,11 @@ impl Processor {
         match action {
             HotkeyAction::Switch => {
                 self.counters.language_switches = self.counters.language_switches.saturating_add(1);
+                // The sentence was in the other language: the flip's table
+                // stays (it is per word), the sentence does not.
+                if let Some(smart) = self.smart.as_mut() {
+                    smart.clear();
+                }
                 let mut config = self.engine.config().clone();
                 config.language = match config.language {
                     Language::Vietnamese => Language::English,
@@ -444,6 +480,156 @@ impl Processor {
     pub fn feed(&mut self, key: Key) -> Edit {
         self.engine.feed(key)
     }
+
+    /// The word the break key is about to end, read before the key is fed:
+    /// smart typing's input, and nothing when the setting is off, the mode is
+    /// English, the field may be a password or the key ends no word.
+    fn word_at_break(&mut self, key: &Key) -> Option<InFlight> {
+        if self.smart.is_none()
+            || self.secure_input
+            || self.engine.config().encoding != Encoding::Unicode
+            || self.engine.config().language != Language::Vietnamese
+            || !may_end_a_word(key)
+        {
+            return None;
+        }
+        let word = self.engine.in_flight()?;
+        // A word the field no longer holds (a second separator after it) is not
+        // this key's: deciding it again would count it twice in the sentence.
+        let shown = word.composed.chars().count();
+        let typed = word.keys.chars().count();
+        (word.on_field > 0 && word.on_field == shown && shown <= typed && typed < 32)
+            .then_some(word)
+    }
+
+    /// Did the key just fed end the word? The engine keeps an ended word for a
+    /// Backspace restore with nothing of it left on the field, so "no
+    /// characters of it there" is what says the key ended it.
+    ///
+    /// A character that only joins the word (`[`, `-`) leaves those characters
+    /// on the field, and then the word is not this key's to decide.
+    fn word_ended(&mut self) -> bool {
+        self.engine
+            .in_flight()
+            .is_none_or(|word| word.on_field == 0)
+    }
+
+    /// Decide the word the break ended and put the answer on the field. Only
+    /// called when the key's edit let the character through: a macro, or the
+    /// engine's own restore, owns the break and its word.
+    fn settle_break(&mut self, word: InFlight, separator: Option<String>) {
+        let Some(at_break) = self
+            .smart
+            .as_mut()
+            .map(|smart| smart.at_break(word, separator))
+        else {
+            return;
+        };
+        let replaced = match at_break.replace_with.as_deref() {
+            Some(text) => {
+                let posted = self.post_replacement(at_break.back, text);
+                if posted {
+                    // The field no longer shows the word the break saved, and
+                    // its saved count would delete the wrong characters on a
+                    // Backspace over the separator.
+                    self.engine.forget_last_saved_word();
+                }
+                posted
+            }
+            None => false,
+        };
+        if let Some(smart) = self.smart.as_mut() {
+            smart.settled(at_break, replaced);
+        }
+    }
+
+    /// The flip key: the other reading of the word the last break decided.
+    ///
+    /// The word is only remembered as flipped once the post reached the field:
+    /// a refused flip leaves everything as it was, so the next one asks for the
+    /// same reading again instead of the opposite of one nobody saw.
+    fn flip_last_word(&mut self) -> Disposition {
+        let flip = self.smart.as_ref().and_then(SmartTyping::flip);
+        let Some(flip) = flip else {
+            // Nothing to flip, or the other reading is already on the field.
+            // The chord is still ours: it must not reach the application.
+            return Disposition::Consumed;
+        };
+        if self.post_replacement(flip.back, &flip.text) {
+            if flip.forget {
+                self.engine.forget_last_saved_word();
+            }
+            if let Some(smart) = self.smart.as_mut() {
+                smart.flipped(flip);
+            }
+        }
+        Disposition::Consumed
+    }
+
+    /// Secure Input came on or went off. While it is on the OS drops what this
+    /// daemon posts, and the field belongs to an app that asked for its text to
+    /// be hidden: smart typing does nothing there at all.
+    pub fn note_secure_input(&mut self, on: bool) {
+        self.secure_input = on;
+        if on {
+            if let Some(smart) = self.smart.as_mut() {
+                smart.clear();
+            }
+        }
+    }
+
+    /// Post a replacement the engine did not produce (smart typing's answer),
+    /// through the injector and counted like any other post.
+    ///
+    /// A refused post changes nothing: the word keeps what the engine composed,
+    /// and its history entry is still the truth.
+    fn post_replacement(&mut self, back: u16, text: &str) -> bool {
+        // `NormalKey`, like the engine's own restore at a word break: the
+        // browser autocomplete workaround is skipped for `GrammarRewrite`, and
+        // in an address bar with a suggestion selected the first Backspace then
+        // removes the suggestion instead of the word (`verifier #438` item 4).
+        let edit = Edit::Replace {
+            back,
+            text: text.to_owned(),
+            replay: Replay::No,
+            ext: Ext::NormalKey,
+        };
+        if self.injector.apply(&edit) {
+            self.counters.posted = self.counters.posted.saturating_add(1);
+            true
+        } else {
+            self.counters.post_failures = self.counters.post_failures.saturating_add(1);
+            false
+        }
+    }
+}
+
+/// True when the key may end a word, for the gate that keeps the engine call off
+/// the hot path: a letter never does, and everything else may (the engine has
+/// the last word — [`Engine::in_flight`] and [`Processor::word_ended`] answer
+/// for it). The unit test `every_break_the_engine_takes_is_a_candidate` keeps
+/// this list honest if the engine's own break set changes.
+fn may_end_a_word(key: &Key) -> bool {
+    match key.code {
+        Code::Space | Code::Return | Code::Tab | Code::Escape => true,
+        Code::Char(c) => !c.is_alphabetic(),
+        _ => false,
+    }
+}
+
+/// The configuration the engine sees.
+///
+/// Smart typing decides the word break with the word lists, so the engine's own
+/// "put the keys back" policy is off while it is on: one policy for the break is
+/// what keeps the two from fighting (`gokeys-smart` measured its numbers with
+/// that policy off). With smart typing off this is the caller's config, byte for
+/// byte, so nothing about the engine changes.
+fn engine_config(config: &Config) -> Config {
+    let mut config = config.clone();
+    if config.smart_typing {
+        config.restore_if_wrong_spelling = false;
+    }
+    config
 }
 
 /// How long the window may hold the chords off. A window that dies while
@@ -484,6 +670,28 @@ impl KeyProcessor for Processor {
                 return Disposition::Consumed;
             }
         }
+        // The flip key owns its chord only while smart typing is doing something
+        // in this app: loaded, Vietnamese mode, not an excluded app (which is
+        // promised every key), not a password prompt. In every other state the
+        // chord is a shortcut like any other, and the key goes where it went
+        // before the feature existed (`verifier #438` item 3).
+        if self.smart.is_some()
+            && !self.secure_input
+            && !self.excluded
+            && self.engine.config().language == Language::Vietnamese
+            && SMART_FLIP.matches_key(&key)
+        {
+            return self.flip_last_word();
+        }
+        if let Some(smart) = self.smart.as_mut() {
+            // The word the flip could still change belonged to the last break;
+            // any other key settles the sentence elsewhere. A modifier alone is
+            // part of the flip chord itself and changes nothing.
+            match key.code {
+                Code::Left | Code::Right | Code::Up | Code::Down | Code::Escape => smart.clear(),
+                _ => smart.clear_flip(),
+            }
+        }
 
         // An excluded application gets every key untouched. Nothing is fed, so
         // the injector's bookkeeping is not told either: the field never saw a
@@ -505,11 +713,26 @@ impl KeyProcessor for Processor {
             self.engine.reset();
             self.injector.new_session();
             self.injector.passed_through(key, Ext::WordBreak);
+            if let Some(smart) = self.smart.as_mut() {
+                smart.clear();
+            }
             return Disposition::PassThrough;
         }
         self.counters.keys = self.counters.keys.saturating_add(1);
+        let at_break = self.word_at_break(&key);
         let edit = self.engine.feed(key);
         if !edit.is_consumed() {
+            // Smart typing decides the word this key ends. The key's own text
+            // is the OS's (it is not consumed), so the correction goes first:
+            // the field holds the word, and the separator lands after it.
+            if let Some(word) = at_break {
+                // The correction is posted before this key's own character is
+                // let through, so `back` counts the word alone and the
+                // separator lands after it.
+                if self.word_ended() {
+                    self.settle_break(word, separator_of(&key));
+                }
+            }
             // The OS types this character; the injector still has to remember
             // it, or the next replacement deletes the wrong count (VNI Windows
             // and Unicode compound take two Backspaces per character).
@@ -585,6 +808,11 @@ impl KeyProcessor for Processor {
         // `mouseDown` branch).
         self.engine.reset();
         self.injector.new_session();
+        // The sentence ended where the click landed, and the word behind the
+        // caret is not the one the last break decided.
+        if let Some(smart) = self.smart.as_mut() {
+            smart.clear();
+        }
         // A click is also "the person was doing something else": a bare-modifier
         // chord held through it must not fire on the release, so the gesture is
         // disarmed here as well as by the counter (a click this tap saw needs no
@@ -676,6 +904,10 @@ impl KeyProcessor for Processor {
         // (`#65` item 2).
         self.engine.reset();
         self.injector.new_session();
+        // The sentence was the previous window's.
+        if let Some(smart) = self.smart.as_mut() {
+            smart.clear();
+        }
         // Nothing is known about which app came forward; the next `note_app`
         // decides. Keeping `excluded` would leave every key passing through for
         // an app we no longer know is frontmost.
@@ -693,6 +925,9 @@ impl KeyProcessor for Processor {
             // into, so the search box and the macro editor work as before.
             self.injector.set_app(app);
             self.engine.reset();
+            if let Some(smart) = self.smart.as_mut() {
+                smart.clear();
+            }
             self.excluded = false;
             // No app's entry is in force: a table change must not re-apply the
             // last real app's exclusion to our own window.
@@ -703,6 +938,11 @@ impl KeyProcessor for Processor {
         // `set_app` forgets the injector's lengths when the app actually
         // changes; the word in flight belonged to the previous one either way.
         self.injector.set_app(app);
+        // Another app, another sentence: the words before the switch say
+        // nothing about the one being typed now.
+        if let Some(smart) = self.smart.as_mut() {
+            smart.clear();
+        }
         self.current_app = Some(app.clone());
         self.engine.reset();
 
@@ -813,6 +1053,13 @@ impl SharedProcessor {
     /// Counters, when the processor can be read without waiting.
     pub fn counters(&self) -> Option<ProcessCounters> {
         self.locked().map(|processor| processor.counters())
+    }
+
+    /// Secure Input came on or went off (`note_secure_input` on the processor).
+    pub fn note_secure_input(&mut self, on: bool) {
+        if let Some(mut processor) = self.locked() {
+            processor.note_secure_input(on);
+        }
     }
 
     /// The shared processor handle, for the daemon's command path.
@@ -959,6 +1206,45 @@ mod tests {
 
     fn telex_config() -> Config {
         Config::legacy_defaults(Platform::MacOs)
+    }
+
+    #[test]
+    fn every_break_the_engine_takes_is_a_candidate() {
+        // `may_end_a_word` is the gate that keeps `Engine::in_flight` off the
+        // hot path: it must never skip a key the engine treats as a word break.
+        // Probed per character: type "ab", press the character, and ask the
+        // engine whether the word left the field (its `on_field` count is 0).
+        let mut breaks = Vec::new();
+        let mut missed = Vec::new();
+        for code in 0x20u8..=0x7e {
+            let c = char::from(code);
+            let key = Key::new(Code::Char(c));
+            let mut engine = Engine::new(telex_config());
+            for typed in "ab".chars() {
+                engine.feed(Key::new(Code::Char(typed)));
+            }
+            engine.in_flight().expect("a word in flight");
+            engine.feed(key);
+            // The engine keeps the word it ended with nothing of it on the
+            // field, and leaves a word it only added to on the field.
+            let ended = engine
+                .in_flight()
+                .is_none_or(|word| word.on_field == 0 || word.on_field < 2);
+            if ended {
+                breaks.push(c);
+                if !may_end_a_word(&key) {
+                    missed.push(c);
+                }
+            }
+        }
+        assert!(missed.is_empty(), "the gate misses {missed:?}");
+        // The probe really found breaks, and only punctuation is among them:
+        // no letter and no digit ends a word.
+        assert!(breaks.contains(&','), "punctuation ends a word: {breaks:?}");
+        assert!(
+            breaks.iter().all(|c| !c.is_alphanumeric()),
+            "a letter or digit is not a word break: {breaks:?}"
+        );
     }
 
     #[test]

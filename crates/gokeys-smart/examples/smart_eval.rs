@@ -306,9 +306,6 @@ fn keys_for(kind: Kind, text: &str, kb: Keyboard, verifier: &mut Verifier) -> St
             let ok = verifier.types(&first, text, kb);
             let second = encode(text, kb.other());
             let ok2 = verifier.types(&second, text, kb.other());
-            if std::env::var_os("SMART_DEBUG").is_some() && !ok2 {
-                eprintln!("unreachable {text:?}: {first:?} {ok} / {second:?} {ok2}");
-            }
             if ok {
                 return first;
             }
@@ -503,11 +500,43 @@ fn collect(row: &Row, kb: Keyboard, restore: bool, verifier: &mut Verifier) -> T
 }
 
 /// The text a word shows, given which reading won.
-fn reading(step: &Step, choice: Choice) -> &str {
-    match choice {
-        Choice::Vietnamese => &step.composed,
-        Choice::AsTyped => &step.keys,
+/// The text the person sees. `Decision::text` is the public answer and the
+/// harness must read it: a Vietnamese reading that replaces the composition
+/// (`ween` -> `wên`, not the engine's `ưên`) says so there, and ignoring it
+/// scores a correct decision as a miss.
+fn reading<'a>(step: &'a Step, decision: &'a Decision) -> &'a str {
+    if let Some(text) = decision.text.as_deref() {
+        return text;
     }
+    match decision.choice {
+        Choice::Vietnamese => &step.composed,
+        Choice::AsTyped | Choice::Undone => &step.keys,
+    }
+}
+
+/// Compose a word's keys with a scratch engine, and report the field one press
+/// ago when the last key repeated the one before it.
+fn compose_keys(verifier: &mut Verifier, config: &Config, keys: &str) -> (String, Option<String>) {
+    let mut engine = Engine::new(config.clone());
+    let mut field: Vec<char> = Vec::new();
+    let mut previous = Vec::new();
+    for c in keys.chars() {
+        previous = field.clone();
+        let edit = engine.feed(Key::new(Code::Char(c)));
+        apply(&mut field, &edit, Some(c));
+    }
+    let chars: Vec<char> = keys.chars().collect();
+    let doubled = chars.len() >= 2 && chars[chars.len() - 1] == chars[chars.len() - 2];
+    let _ = &mut *verifier;
+    (
+        field.iter().collect(),
+        doubled.then(|| previous.iter().collect()),
+    )
+}
+
+/// Whether this word says anything about the sentence's language.
+fn each_evidence(smart: &Smart, step: &Step) -> bool {
+    smart.evidence_for(&step.keys, &step.composed)
 }
 
 /// The sentence as the field would show it, from the chosen readings.
@@ -558,6 +587,8 @@ fn run_with(
             Mode::Off => Decision {
                 choice: Choice::Vietnamese,
                 sure: 1.0,
+                text: None,
+                evidence: true,
             },
             Mode::On => Decision {
                 // The engine's own restore already decided; read the field.
@@ -569,19 +600,26 @@ fn run_with(
                     Choice::AsTyped
                 },
                 sure: 1.0,
+                text: None,
+                evidence: true,
             },
             Mode::Oracle => Decision {
                 choice: if step.wanted == step.composed {
                     Choice::Vietnamese
-                } else {
+                } else if step.wanted == step.keys {
                     Choice::AsTyped
+                } else {
+                    Choice::Undone
                 },
                 sure: 1.0,
+                text: Some(step.wanted.clone()),
+                evidence: true,
             },
             Mode::Smart => {
                 let typed = Typed {
                     keys: step.keys.clone(),
                     composed: step.composed.clone(),
+                    undone: None,
                 };
                 let mut asked = context.clone();
                 if peek {
@@ -594,6 +632,8 @@ fn run_with(
                                 Decision {
                                     choice: Choice::AsTyped,
                                     sure: 1.0,
+                                    text: None,
+                                    evidence: true,
                                 },
                             );
                         } else if vi && !en {
@@ -602,6 +642,8 @@ fn run_with(
                                 Decision {
                                     choice: Choice::Vietnamese,
                                     sure: 1.0,
+                                    text: None,
+                                    evidence: true,
                                 },
                             );
                         }
@@ -610,7 +652,7 @@ fn run_with(
                 smart.decide(&typed, &asked)
             }
         };
-        let shown = reading(step, decision.choice);
+        let shown = reading(step, &decision);
         if explain {
             println!(
                 "{} {:>10} keys {:>12} composed {:>10} en {:>7} vi {:>7} lean {:>5.2} -> {:?} sure {:.2} {}",
@@ -694,6 +736,10 @@ fn main() {
     let mut check_keys = false;
     let mut ablate = false;
     let mut exact = false;
+    let mut misses = false;
+    let mut caps = false;
+    let mut capsent = false;
+    let mut doubled = false;
     let mut repair = false;
     let mut lookahead = false;
     let mut time = false;
@@ -728,9 +774,6 @@ fn main() {
                 only_cat = Some(args[i + 1].clone());
                 i += 2;
             }
-            "--probe" => {
-                i += 1;
-            }
             "--time" => {
                 time = true;
                 i += 1;
@@ -741,6 +784,22 @@ fn main() {
             }
             "--repair" => {
                 repair = true;
+                i += 1;
+            }
+            "--caps" => {
+                caps = true;
+                i += 1;
+            }
+            "--capsent" => {
+                capsent = true;
+                i += 1;
+            }
+            "--doubled" => {
+                doubled = true;
+                i += 1;
+            }
+            "--misses" => {
+                misses = true;
                 i += 1;
             }
             "--exact" => {
@@ -934,6 +993,7 @@ fn main() {
                         &Typed {
                             keys: step.keys.clone(),
                             composed: step.composed.clone(),
+                            undone: None,
                         },
                         &context,
                     );
@@ -941,7 +1001,7 @@ fn main() {
                         context.record(&step.keys, decision);
                         continue;
                     }
-                    let hit = reading(step, decision.choice) == step.wanted;
+                    let hit = reading(step, &decision) == step.wanted;
                     ok &= hit;
                     let slot = match step.kind {
                         Kind::En => &mut kind.0,
@@ -999,28 +1059,44 @@ fn main() {
                         &Typed {
                             keys: step.keys.clone(),
                             composed: step.composed.clone(),
+                            undone: None,
                         },
                         &context,
                     );
                     choices.push(decision.choice);
                     context.record(&step.keys, decision);
                     if repair && choices.len() >= 2 {
+                        // Re-ask the word *before* this one with the real context
+                        // it now has: the words before it, then this one. That is
+                        // the one-word look-back the brief asks about — the word
+                        // after, not the word itself.
                         let previous = &trace.steps[choices.len() - 2];
-                        // The context as it was when that word was decided.
                         let mut before = Context::new();
-                        for (i, s2) in trace.steps[..choices.len() - 1].iter().enumerate() {
+                        for (i, earlier) in trace.steps[..choices.len() - 2].iter().enumerate() {
                             before.record(
-                                &s2.keys,
+                                &earlier.keys,
                                 Decision {
                                     choice: choices[i],
                                     sure: 1.0,
+                                    text: None,
+                                    evidence: each_evidence(&smart, earlier),
                                 },
                             );
                         }
+                        before.record(
+                            &step.keys,
+                            Decision {
+                                choice: choices[choices.len() - 1],
+                                sure: 1.0,
+                                text: None,
+                                evidence: each_evidence(&smart, step),
+                            },
+                        );
                         let again = smart.decide(
                             &Typed {
                                 keys: previous.keys.clone(),
                                 composed: previous.composed.clone(),
+                                undone: None,
                             },
                             &before,
                         );
@@ -1033,7 +1109,17 @@ fn main() {
                 }
                 let mut ok = true;
                 for (step, choice) in trace.steps.iter().zip(&choices) {
-                    if step.kind != Kind::Number && reading(step, *choice) != step.wanted {
+                    if step.kind != Kind::Number
+                        && reading(
+                            step,
+                            &Decision {
+                                choice: *choice,
+                                sure: 1.0,
+                                text: None,
+                                evidence: true,
+                            },
+                        ) != step.wanted
+                    {
                         ok = false;
                     }
                 }
@@ -1062,8 +1148,217 @@ fn main() {
         return;
     }
 
-    if exact {
-        let (by_cat, all) = evaluate(
+    if capsent {
+        // Every dev sentence typed twice — as written, and in capitals — and the
+        // words that are right in one and wrong in the other. A capital word must
+        // get the reading of its lower-case twin; the cases where it does not are
+        // the ones a person sees as "the keyboard broke my sentence".
+        let mut config = Config::legacy_defaults(Platform::MacOs);
+        config.restore_if_wrong_spelling = false;
+        config.allow_consonant_zfwj = true;
+        config.use_macro = false;
+        let mut verifier = Verifier::new();
+        let (mut lost, mut gained, mut sentences) = (0usize, 0usize, 0usize);
+        let mut samples = Vec::new();
+        for row in &rows {
+            let mut lower = Context::new();
+            let mut upper = Context::new();
+            let mut sentence = false;
+            for chunk in &row.chunks {
+                for unit in chunk.iter().filter(|u| u.is_core()) {
+                    let text = &unit.text;
+                    let lkeys = keys_for(unit.kind, text, Keyboard::TelexEnd, &mut verifier);
+                    let ukeys = lkeys.to_uppercase();
+                    let (lc, lu) = compose_keys(&mut verifier, &config, &lkeys);
+                    let (uc, uu) = compose_keys(&mut verifier, &config, &ukeys);
+                    let lword = Typed {
+                        keys: lkeys.clone(),
+                        composed: lc,
+                        undone: lu,
+                    };
+                    let uword = Typed {
+                        keys: ukeys.clone(),
+                        composed: uc,
+                        undone: uu,
+                    };
+                    let ld = smart.decide(&lword, &lower);
+                    let ud = smart.decide(&uword, &upper);
+                    lower.record(&lkeys, ld.clone());
+                    upper.record(&ukeys, ud.clone());
+                    let lshown = ld.text(&lword).unwrap_or("").to_string();
+                    let ushown = ud.text(&uword).unwrap_or("").to_string();
+                    let lhit = lshown == *text;
+                    let uhit = ushown == text.to_uppercase();
+                    if lhit != uhit {
+                        if lhit {
+                            lost += 1;
+                        } else {
+                            gained += 1;
+                        }
+                        sentence = true;
+                        if samples.len() < 20 {
+                            samples.push(format!(
+                            "{:?}: lower {lkeys} -> {lshown:?} ({}), caps {ukeys} -> {ushown:?} ({})",
+                            text,
+                            if lhit { "right" } else { "wrong" },
+                            if uhit { "right" } else { "wrong" }
+                        ));
+                        }
+                    }
+                }
+            }
+            if sentence {
+                sentences += 1;
+            }
+        }
+        println!(
+            "capitals: {lost} words right in lower case and wrong in capitals, {gained} the other way, in {sentences} of {} sentences",
+            rows.len()
+        );
+        for s in samples {
+            println!("  {s}");
+        }
+        return;
+    }
+
+    if caps {
+        // Every listed syllable, typed in capitals, must come back as the word in
+        // capitals: headings, forms and notices are written this way.
+        let mut config = Config::legacy_defaults(Platform::MacOs);
+        config.restore_if_wrong_spelling = false;
+        config.allow_consonant_zfwj = true;
+        config.use_macro = false;
+        let mut verifier = Verifier::new();
+        let list = std::fs::read_to_string("data/smart/lexicon/vi.tsv").unwrap_or_default();
+        let (mut total, mut wrong, mut weight, mut lost) = (0usize, 0usize, 0.0f64, 0.0f64);
+        let mut samples = Vec::new();
+        for line in list.lines() {
+            let mut cols = line.split('\t');
+            let (Some(word), Some(freq)) = (cols.next(), cols.next()) else {
+                continue;
+            };
+            let freq: f64 = freq.parse().unwrap_or(0.0);
+            if word.chars().count() < 2 {
+                continue;
+            }
+            // A person typing capitals types *all* capitals, so the keys are the
+            // lower-case keys uppercased, and the requirement is that the answer
+            // is the capitalised lower-case answer — not the listed spelling,
+            // because capitals must not change the weighing (`been` and `BEEN`
+            // are both English, `bên` and `BÊN` are both Vietnamese).
+            let lower_keys = encode(word, Keyboard::TelexEnd);
+            let keys = lower_keys.to_uppercase();
+            let (lower_composed, lower_undone) = compose_keys(&mut verifier, &config, &lower_keys);
+            let lower = Typed {
+                keys: lower_keys.clone(),
+                composed: lower_composed,
+                undone: lower_undone,
+            };
+            let want = smart
+                .decide(&lower, &Context::new())
+                .text(&lower)
+                .unwrap_or_default()
+                .to_uppercase();
+            let (composed, undone) = compose_keys(&mut verifier, &config, &keys);
+            let typed = Typed {
+                keys: keys.clone(),
+                composed,
+                undone,
+            };
+            let decision = smart.decide(&typed, &Context::new());
+            let shown = decision.text(&typed).unwrap_or_default();
+            total += 1;
+            weight += freq;
+            if shown != want {
+                wrong += 1;
+                lost += freq;
+                if samples.len() < 15 {
+                    samples.push(format!("{lower_keys} -> {keys} -> {shown} (want {want})"));
+                }
+            }
+        }
+        println!(
+            "capitals: {total} syllables, {wrong} not the capitalised lower-case answer; by frequency {:.1}% lost",
+            100.0 * lost / weight.max(1.0)
+        );
+        for s in samples {
+            println!("  {s}");
+        }
+        return;
+    }
+
+    if doubled {
+        // The whole doubled-letter class: every English word in the list, each
+        // Telex key letter doubled at each of its places, decided with the real
+        // engine and this crate.
+        let config = Config::legacy_defaults(Platform::MacOs);
+        let mut config = config;
+        config.restore_if_wrong_spelling = false;
+        config.allow_consonant_zfwj = true;
+        config.use_macro = false;
+        let cases: Vec<(String, String)> = Vec::new();
+        let _ = cases;
+        let list = std::fs::read_to_string("data/smart/lexicon/en.tsv").unwrap_or_default();
+        let (mut total, mut wrong) = (0usize, Vec::new());
+        let (mut as_word, mut as_keys) = (0usize, 0usize);
+        let mut verifier2 = Verifier::new();
+        for line in list.lines() {
+            let mut cols = line.split('\t');
+            let (Some(word), Some(freq)) = (cols.next(), cols.next()) else {
+                continue;
+            };
+            let freq: f32 = freq.parse().unwrap_or(0.0);
+            if freq < 20.0 || word.chars().count() < 3 {
+                continue;
+            }
+            let chars: Vec<char> = word.chars().collect();
+            // The undo is the *last* key pressed twice, and the keys that take a
+            // mark away are the tone keys (`s f r x j`) and `w` for `ư`. Doubling
+            // a vowel or `d` inside a word is how people type `â`, `ê`, `ô`, `đ`
+            // (`thaat` -> `thât`), which is a different class.
+            {
+                let Some(&c) = chars.last() else { continue };
+                if !"sfrxjw".contains(c) {
+                    continue;
+                }
+                let mut keys: Vec<char> = chars.clone();
+                keys.push(c);
+                let keys: String = keys.iter().collect();
+                let (composed, undone) = compose_keys(&mut verifier2, &config, &keys);
+                let word_typed = Typed {
+                    keys: keys.clone(),
+                    composed,
+                    undone,
+                };
+                let decision = smart.decide(&word_typed, &Context::new());
+                let shown = decision.text(&word_typed).unwrap_or_default();
+                total += 1;
+                if shown == word {
+                    as_word += 1;
+                } else if shown == keys {
+                    // The keys came back unchanged. Defensible when the keys are
+                    // themselves a word or a name (`herr`, `wolff`), but it is not
+                    // the undo and must be counted separately.
+                    as_keys += 1;
+                    wrong.push(format!("{keys} -> keys (want {word})"));
+                } else {
+                    wrong.push(format!("{keys} -> {shown} (want {word})"));
+                }
+            }
+        }
+        println!(
+            "doubled class: {total} cases — {as_word} show the word, {as_keys} show the keys, {} show something else",
+            wrong.len() - as_keys
+        );
+        for w in wrong.iter().take(20) {
+            println!("  {w}");
+        }
+        return;
+    }
+
+    if misses {
+        let kind = std::env::var("KIND").unwrap_or_else(|_| "Tc".into());
+        let (by_cat, _all) = evaluate(
             &rows,
             Keyboard::TelexEnd,
             Mode::Smart,
@@ -1072,6 +1367,27 @@ fn main() {
             None,
             false,
         );
+        let mut list = Vec::new();
+        for (cat, t) in &by_cat {
+            for (what, n) in &t.confusions {
+                if what.contains(&format!("{kind} ")) {
+                    list.push((*n, cat.clone(), what.clone()));
+                }
+            }
+        }
+        list.sort_by_key(|entry| std::cmp::Reverse(entry.0));
+        for (n, cat, what) in &list {
+            println!("{n:>3}x {cat:<14} {what}");
+        }
+        return;
+    }
+
+    if exact {
+        let kb0 = match kb_sel {
+            Some(k) => k,
+            None => Keyboard::TelexEnd,
+        };
+        let (by_cat, all) = evaluate(&rows, kb0, mode, &smart, &mut verifier, None, false);
         let mut mixed = (0, 0);
         for (cat, t) in &by_cat {
             if !matches!(cat.as_str(), "pure_vi" | "pure_en") {
@@ -1106,7 +1422,14 @@ fn main() {
                 100.0 * t.right as f64 / t.sentences as f64
             );
         }
-        println!("heap: offsets+freqs = {} bytes", 58_920 * 6);
+        let forms = smart.english_forms()
+            + smart.vietnamese_forms()
+            + smart.teencode_forms()
+            + smart.syllable_forms();
+        println!(
+            "heap: offsets+freqs = {forms} forms x 6 bytes = {} bytes",
+            forms * 6
+        );
         return;
     }
 
@@ -1129,6 +1452,8 @@ fn main() {
                 Decision {
                     choice: Choice::Vietnamese,
                     sure: 1.0,
+                    text: None,
+                    evidence: true,
                 },
             );
         }
@@ -1140,6 +1465,7 @@ fn main() {
             let typed = Typed {
                 keys: keys.to_string(),
                 composed: composed.to_string(),
+                undone: None,
             };
             sink += usize::from(smart.decide(&typed, &context).choice == Choice::Vietnamese);
         }
@@ -1238,6 +1564,7 @@ fn evaluate_with(
             continue;
         }
         let out = run_with(row, kb, mode, smart, verifier, explain, peek);
+
         let ok = out.got == row.wanted;
         let t = by_cat.entry(row.cat.clone()).or_default();
         t.sentences += 1;

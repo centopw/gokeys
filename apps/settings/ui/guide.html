@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<title>goKeys</title>
+<link rel="stylesheet" href="reset.css">
+<link rel="stylesheet" href="look.css">
+<link rel="stylesheet" href="guide.css">
+<body>
+<main id="banner" data-step="drag" aria-labelledby="guide-title">
+  <button id="icon" class="grab" type="button" aria-label="goKeys: kéo vào danh sách Trợ năng, hoặc bấm để mở Cài đặt hệ thống">
+    <img src="goKeys.png" alt="goKeys" width="62" height="62" draggable="false">
+  </button>
+  <div class="copy" aria-live="polite">
+    <h1 id="guide-title"></h1>
+    <p id="guide-note"></p>
+  </div>
+  <button id="back" class="primary" type="button" hidden>Quay lại goKeys
+    <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg>
+  </button>
+  <button id="close" class="close" type="button" aria-label="Đóng hướng dẫn">
+    <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>
+  </button>
+</main>
+<script src="guide.js"></script>
+</body>
+</html>

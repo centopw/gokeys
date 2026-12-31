@@ -5,7 +5,7 @@
 //! IPC. The one exception is a save, which asks the daemon for its config
 //! first (see [`Shared::apply_patch`]) and runs on the command's own thread.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Mutex, MutexGuard};
@@ -54,6 +54,14 @@ pub struct Shared {
     /// The surfaces currently on screen ("window", "panel"): a visible page
     /// polls quickly so its Việt/Anh is current.
     visible: Mutex<std::collections::HashSet<String>>,
+    /// Whether the first-run guide has been finished (or put off). The
+    /// settings app keeps this, beside the config, so the daemon never has to
+    /// know a guide exists.
+    /// The guide's record beside the config: `Some(true)` over, `Some(false)`
+    /// owed, `None` when no record exists (read as: a first run owes it).
+    setup: Mutex<Option<bool>>,
+    /// This process started without a config file: the first run on this Mac.
+    fresh: bool,
 }
 
 impl Shared {
@@ -68,6 +76,10 @@ impl Shared {
         page: String,
     ) -> (Self, Receiver<LinkCommand>) {
         let (sender, receiver) = std::sync::mpsc::channel();
+        let setup = read_setup(&path);
+        // The daemon writes the config on its own first start; this process
+        // writes it a moment later. Either way, no file now means a first run.
+        let fresh = !path.exists();
         let shared = Self {
             config: Mutex::new(config),
             daemon: Mutex::new(DaemonView::offline()),
@@ -81,6 +93,8 @@ impl Shared {
             seen_engine: AtomicBool::new(false),
             panel_used: AtomicBool::new(false),
             visible: Mutex::new(std::collections::HashSet::new()),
+            setup: Mutex::new(setup),
+            fresh,
         };
         (shared, receiver)
     }
@@ -155,6 +169,56 @@ impl Shared {
     /// engine to quit with, or the panel that must open instantly next time.
     pub fn stays_after_close(&self) -> bool {
         self.seen_engine.load(Ordering::Relaxed) || self.panel_used.load(Ordering::Relaxed)
+    }
+
+    /// The guide is owed to this Mac until it is finished or put off.
+    ///
+    /// A first run starts it. After that it keeps coming back because the
+    /// pending state is written beside the config the moment a first run is
+    /// seen: opening the panel alone writes `config.json` (this process does),
+    /// so "no config at start" alone would lose an unfinished guide on the
+    /// second launch. A machine that already had a config never gets it.
+    pub fn setup_needed(&self) -> bool {
+        match *lock(&self.setup) {
+            Some(done) => !done,
+            None => self.fresh,
+        }
+    }
+
+    /// Remember, beside the config, that this Mac owes the guide. Written once,
+    /// on the start that first sees a first run, so any later launch knows.
+    pub fn mark_setup_pending(&self) {
+        let mut record = lock(&self.setup);
+        if record.is_some() || !self.fresh {
+            return;
+        }
+        *record = Some(false);
+        drop(record);
+        self.write_setup(false);
+    }
+
+    /// Record that the guide is over. The file beside the config survives a
+    /// restart; a write that fails still counts for this process, and says so
+    /// in the terminal rather than in the person's face.
+    pub fn finish_setup(&self) {
+        *lock(&self.setup) = Some(true);
+        self.write_setup(true);
+    }
+
+    /// The daemon's own writer: atomic, and it makes the state directory on a
+    /// first run. A write that fails says so in the terminal, never in the
+    /// person's face.
+    fn write_setup(&self, done: bool) {
+        let body = serde_json::json!({ "setup": done });
+        let path = self.ui_state_path();
+        if let Err(error) = gokeys_daemon::config_file::write_json(&path, &body) {
+            eprintln!("gokeys: cannot write {}: {error}", path.display());
+        }
+    }
+
+    /// The settings app's own record, beside the config it belongs to.
+    fn ui_state_path(&self) -> PathBuf {
+        self.path.with_file_name("ui.json")
     }
 
     /// The config the composer types with.
@@ -235,6 +299,16 @@ impl Shared {
         *daemon = view;
         true
     }
+}
+
+/// The guide's record beside `config.json`: `{"setup":true}` once it is over,
+/// `{"setup":false}` while the first run still owes it. No file is `None`.
+fn read_setup(config_path: &Path) -> Option<bool> {
+    let path = config_path.with_file_name("ui.json");
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|body| serde_json::from_str::<serde_json::Value>(&body).ok())
+        .and_then(|value| value.get("setup").and_then(|done| done.as_bool()))
 }
 
 /// A lock that survives a panic on another thread: a poisoned config is still
@@ -391,6 +465,84 @@ mod tests {
         older.encoding = Encoding::UnicodeCompound;
         assert!(!fixture.shared.adopt_config(older, seen));
         assert_eq!(fixture.shared.view().config.encoding, Encoding::Unicode);
+    }
+
+    /// A first run opens the guide; finishing records it beside the config and
+    /// a later process stays out of it.
+    #[test]
+    fn only_a_first_run_opens_the_guide() {
+        let fixture = Fixture::new("setup", Config::default());
+        assert!(fixture.shared.setup_needed(), "a first run shows the guide");
+        fixture.shared.finish_setup();
+        assert!(!fixture.shared.setup_needed());
+        assert!(!fixture.shared.setup_needed(), "finished is not owed");
+        let record = fixture.path.with_file_name("ui.json");
+        assert!(record.exists(), "the record sits beside the config");
+        let (shared, _commands) = Shared::new(
+            fixture.shared.config(),
+            fixture.path.clone(),
+            fixture.path.with_file_name("daemon.sock"),
+            None,
+            String::new(),
+        );
+        assert!(!shared.setup_needed(), "a later process reads the record");
+        let _ = std::fs::remove_dir_all(fixture.path.parent().unwrap());
+    }
+
+    /// The guide someone closed at step one must come back: the first start
+    /// writes `config.json` too (even for `--background`), so the next launch
+    /// sees a config and would otherwise drop an unfinished guide.
+    #[test]
+    fn an_unfinished_guide_survives_the_next_launch() {
+        let fixture = Fixture::new("pending", Config::default());
+        assert!(fixture.shared.setup_needed());
+        fixture.shared.mark_setup_pending();
+        // The first start's own write, as `run` does it.
+        crate::config_store::save(&fixture.path, &fixture.shared.config())
+            .expect("the first run writes its document");
+        let (shared, _commands) = Shared::new(
+            fixture.shared.config(),
+            fixture.path.clone(),
+            fixture.path.with_file_name("daemon.sock"),
+            None,
+            String::new(),
+        );
+        assert!(
+            shared.setup_needed(),
+            "an unfinished guide opens again on the next launch"
+        );
+        // Finishing it ends that for good.
+        shared.finish_setup();
+        let (later, _commands) = Shared::new(
+            fixture.shared.config(),
+            fixture.path.clone(),
+            fixture.path.with_file_name("daemon.sock"),
+            None,
+            String::new(),
+        );
+        assert!(!later.setup_needed());
+        let _ = std::fs::remove_dir_all(fixture.path.parent().unwrap());
+    }
+
+    /// Someone who already has a config is not a first run, even without a
+    /// record: the guide must never surprise an existing person.
+    #[test]
+    fn an_existing_config_is_not_a_first_run() {
+        let dir =
+            std::env::temp_dir().join(format!("gokeys-shared-existing-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("a temporary state directory");
+        let path = dir.join("config.json");
+        crate::config_store::save(&path, &Config::default()).expect("an existing config");
+        let (shared, _commands) = Shared::new(
+            Config::default(),
+            path.clone(),
+            dir.join("daemon.sock"),
+            None,
+            String::new(),
+        );
+        assert!(!shared.setup_needed());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The save is handed to the socket thread, which is the only writer of the

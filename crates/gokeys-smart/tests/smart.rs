@@ -7,6 +7,7 @@ fn word(keys: &str, composed: &str) -> Typed {
     Typed {
         keys: keys.to_string(),
         composed: composed.to_string(),
+        undone: None,
     }
 }
 
@@ -19,6 +20,8 @@ fn english_context() -> Context {
             Decision {
                 choice: Choice::AsTyped,
                 sure: 1.0,
+                text: None,
+                evidence: true,
             },
         );
     }
@@ -34,6 +37,8 @@ fn vietnamese_context() -> Context {
             Decision {
                 choice: Choice::Vietnamese,
                 sure: 1.0,
+                text: None,
+                evidence: true,
             },
         );
     }
@@ -41,11 +46,9 @@ fn vietnamese_context() -> Context {
 }
 
 fn chosen(smart: &Smart, keys: &str, composed: &str, context: &Context) -> String {
-    let decision = smart.decide(&word(keys, composed), context);
-    match decision.choice {
-        Choice::Vietnamese => composed.to_string(),
-        Choice::AsTyped => keys.to_string(),
-    }
+    let typed = word(keys, composed);
+    let decision = smart.decide(&typed, context);
+    decision.text(&typed).unwrap_or(keys).to_string()
 }
 
 #[test]
@@ -74,17 +77,15 @@ fn the_named_pairs_take_the_sentence_they_are_in() {
     let smart = Smart::new();
     let english = english_context();
     let vietnamese = vietnamese_context();
+    // Pairs where the Vietnamese syllable is a common word people write: the
+    // sentence decides them, which is what the mode is for.
     for (keys, composed) in [
-        ("test", "tét"),
         ("car", "cả"),
         ("of", "ò"),
         ("is", "í"),
         ("his", "hí"),
-        ("was", "ứa"),
         ("bus", "bú"),
         ("box", "bõ"),
-        ("her", "hẻ"),
-        ("room", "rôm"),
         ("has", "há"),
         ("keeps", "kếp"),
     ] {
@@ -98,6 +99,23 @@ fn the_named_pairs_take_the_sentence_they_are_in() {
             Choice::Vietnamese,
             "{keys} in a Vietnamese sentence"
         );
+    }
+}
+
+#[test]
+fn a_word_the_syllable_list_barely_knows_loses_to_the_english_word() {
+    let smart = Smart::new();
+    // `tét` and `rôm` are in the inventory, but at the edge of it: a spelling
+    // seen once in the subtitles is not a word people type, so the English word
+    // wins in every sentence, Vietnamese ones included.
+    for (keys, composed) in [("test", "tét"), ("room", "rôm"), ("was", "ứa")] {
+        for context in [Context::new(), english_context(), vietnamese_context()] {
+            assert_eq!(
+                smart.decide(&word(keys, composed), &context).choice,
+                Choice::AsTyped,
+                "{keys}"
+            );
+        }
     }
 }
 
@@ -162,24 +180,16 @@ fn teencode_keeps_the_shape_it_was_typed_in() {
 }
 
 #[test]
-fn a_sentence_of_english_can_still_claim_an_english_word() {
+fn chat_spelling_keeps_its_marks_in_every_sentence() {
     let smart = Smart::new();
-    // `bits` is an English word and the sentence is English, so it is taken as
-    // typed; the teencode pull only weighs in when the sentence does not say
-    // English. This is the trade the brief asks for: chat spelling wins inside
-    // Vietnamese, not against a word the sentence makes plain.
-    assert_eq!(
-        smart
-            .decide(&word("bits", "bít"), &english_context())
-            .choice,
-        Choice::AsTyped
-    );
-    assert_eq!(
-        smart
-            .decide(&word("bits", "bít"), &vietnamese_context())
-            .choice,
-        Choice::Vietnamese
-    );
+    // `bits` -> `bít` is the teencode reading and it outranks the English word in
+    // both languages: chat spelling is evidence of the word, not of the sentence.
+    for context in [Context::new(), english_context(), vietnamese_context()] {
+        assert_eq!(
+            smart.decide(&word("bits", "bít"), &context).choice,
+            Choice::Vietnamese
+        );
+    }
 }
 
 #[test]
@@ -224,9 +234,24 @@ fn capitals_do_not_change_the_reading() {
         smart.decide(&word("Car", "Cả"), &Context::new()).choice,
         Choice::Vietnamese
     );
+    // A word in capitals gets the same weighing as the word in lower case
+    // (`car` reads `cả`), so `CAR` reads `CẢ`; a token nobody typed as Telex —
+    // `PR`, `API`, `APA` — keeps its letters as an acronym.
     assert_eq!(
         smart.decide(&word("CAR", "CẢ"), &Context::new()).choice,
         Choice::Vietnamese
+    );
+    assert_eq!(
+        smart.decide(&word("PR", "PR"), &Context::new()).choice,
+        Choice::AsTyped
+    );
+    assert_eq!(
+        smart.decide(&word("API", "API"), &Context::new()).choice,
+        Choice::AsTyped
+    );
+    assert_eq!(
+        smart.decide(&word("APA", "ÂP"), &Context::new()).choice,
+        Choice::AsTyped
     );
     assert_eq!(
         smart
@@ -306,6 +331,8 @@ fn the_context_forgets_and_reports() {
             Decision {
                 choice: Choice::Vietnamese,
                 sure: 1.0,
+                text: None,
+                evidence: true,
             },
         );
     }
@@ -317,6 +344,8 @@ fn the_context_forgets_and_reports() {
         Decision {
             choice: Choice::AsTyped,
             sure: 1.0,
+            text: None,
+            evidence: true,
         },
     );
     assert_eq!(context.last(), Some("the"));
