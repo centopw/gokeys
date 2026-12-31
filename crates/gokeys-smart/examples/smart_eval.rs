@@ -1730,7 +1730,7 @@ fn evaluate_with(
                 *t.confusions.entry(key).or_default() += 1;
             }
         }
-        if !ok && t.failures.len() < 40 {
+        if !ok {
             t.failures
                 .push(format!("{}: {:?} != {:?}", row.id, out.got, row.wanted));
         }

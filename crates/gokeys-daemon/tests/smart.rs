@@ -1056,6 +1056,33 @@ fn the_next_word_settles_the_first_one() {
 }
 
 #[test]
+fn chat_words_survive_in_a_vietnamese_sentence() {
+    for (typed, wanted) in [
+        // `pải`, `bía` and `ữa` are syllables nobody writes.
+        ("ddeer em pair vowis banj ", "để em pair với bạn "),
+        ("cais bias nayf ", "cái bias này "),
+        ("mua wax tocs ", "mua wax tóc "),
+        // `nè` and `bút` this way take one tone back and type another.
+        ("phaanf nerf nayf ", "phần nerf này "),
+        ("combo burst manhj ", "combo burst mạnh "),
+        ("nos seen rooif ", "nó seen rồi "),
+        ("mua gems ddi ", "mua gems đi "),
+        // Their Vietnamese twins, where they are at home.
+        ("con oocs seen ", "con ốc sên "),
+        ("sao em nef ", "sao em nè "),
+        ("caay buts nayf ", "cây bút này "),
+        ("mua cars nayf ", "mua cá này "),
+        ("nooif chaos nayf ", "nồi cháo này "),
+        ("thay tax cho bes ", "thay tã cho bé "),
+        ("con reer nhaf nayf ", "con rể nhà này "),
+    ] {
+        let mut world = World::new(smart_config());
+        world.type_text(typed);
+        assert_eq!(world.field(), wanted, "{typed}");
+    }
+}
+
+#[test]
 fn a_capital_inside_a_sentence_marks_a_name() {
     for (typed, wanted) in [
         ("anh Max ddeens ", "anh Max đến "),

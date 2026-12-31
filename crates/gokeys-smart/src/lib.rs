@@ -648,6 +648,13 @@ const SHARED: [&str; 11] = [
 /// is not `í` and `was` is not `ứa`, while `to`, `in` and `no` are words in both.
 const NEVER_VIETNAMESE: f32 = 470.0;
 
+/// From here up (once per million) an English entry is a word, not a rare name.
+const IN_USE: f32 = 0.0;
+
+/// What it costs a Vietnamese reading that one tone key set and another replaced:
+/// `nerf` is `nè` only for someone who took `nẻ` back, about one time in thirty.
+const REPLACED_TONE: f32 = 350.0;
+
 /// An English word this far above a rare Vietnamese one is about seven times as
 /// common.
 const OUTNUMBERED: f32 = 200.0;
@@ -934,7 +941,20 @@ impl Smart {
 
         // Vietnamese: the composed text, reading through the tone family when the
         // exact spelling is not written, and keeping a stretched word.
-        let raw_vietnamese = self.vietnamese(&composed);
+        // A syllable nobody writes does not live off its tone family when the keys
+        // are a word: `wax` is not `ữa`, however common `ưa` is.
+        let unwritten = self.lex.vi.get(&composed).is_none()
+            && !self.is_teencode(&composed)
+            && self.english(&keys).is_some_and(|en| en >= IN_USE);
+        let raw_vietnamese = self.vietnamese(&composed).map(|vi| {
+            if unwritten {
+                self.tuning.unseen
+            } else if !letters_only && replaces_a_tone(&keys) {
+                vi - REPLACED_TONE
+            } else {
+                vi
+            }
+        });
         // A rare Vietnamese word gives way to an English one that is far more
         // common (`tét` to `test`), not to one as rare as itself (`móp` to `mops`).
         // What the word before adds to each reading: `bên` after `phía`, `car`
@@ -1673,6 +1693,14 @@ fn keep_keys(sure: f32) -> Decision {
         text: None,
         evidence: true,
     }
+}
+
+/// Do these Telex keys, which compose a syllable, set its tone more than once? No
+/// syllable has a tone key among its letters after the vowel.
+fn replaces_a_tone(keys: &str) -> bool {
+    let vowel = |key: char| matches!(key, 'a' | 'e' | 'i' | 'o' | 'u' | 'y');
+    let tones = keys.trim_start_matches(|key| !vowel(key));
+    tones.matches(['s', 'f', 'r', 'x', 'j']).count() > 1
 }
 
 /// Does this key type a Telex mark, so that pressing it again takes it off?
