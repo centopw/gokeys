@@ -1007,6 +1007,8 @@
       // exact one, and it must really be loaded before its size means anything.
       eq((img.getAttribute("src") || "").endsWith("vietqr.svg"), true, "the code is not vietqr.svg");
       eq(img.getAttribute("alt"), "Mã VietQR của goKeys: MB Bank, số tài khoản 995993979", "the code's description changed");
+      // A busy machine takes longer than two frames to read the file.
+      for (let i = 0; i < 50 && !img.complete; i += 1) await sleep(100);
       ok(img.complete && img.naturalWidth > 0, "the code image did not load");
       // The demo page is longer than the window: bring the code into it before
       // reading a size or a hit test.
