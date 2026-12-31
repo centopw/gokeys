@@ -650,6 +650,14 @@ pub enum Method {
     Vni,
 }
 
+/// What is known to come after the word being decided.
+#[derive(Clone, Copy)]
+enum After<'a> {
+    Unknown,
+    Apostrophe,
+    Word(&'a Typed),
+}
+
 /// The word decider.
 pub struct Smart {
     lex: Lexicon,
@@ -730,7 +738,13 @@ impl Smart {
     /// Ties go to Vietnamese, because the engine's reading is the one the person
     /// had on screen and did not object to.
     pub fn decide(&self, word: &Typed, context: &Context) -> Decision {
-        self.decide_with(word, context, None)
+        self.decide_with(word, context, After::Unknown)
+    }
+
+    /// Decide a word that an apostrophe ends: `there's` goes on after it, and no
+    /// Vietnamese word does.
+    pub fn decide_before_apostrophe(&self, word: &Typed, context: &Context) -> Decision {
+        self.decide_with(word, context, After::Apostrophe)
     }
 
     /// Decide a word again now that the word after it is known; `None` when the
@@ -747,12 +761,12 @@ impl Smart {
             return None;
         }
         let first = self.decide(word, before);
-        let again = self.decide_with(word, before, Some(next));
+        let again = self.decide_with(word, before, After::Word(next));
         (again.text(word) != first.text(word)).then_some(again)
     }
 
-    fn decide_with(&self, word: &Typed, context: &Context, next: Option<&Typed>) -> Decision {
-        let mut decision = self.decide_inner(word, context, next);
+    fn decide_with(&self, word: &Typed, context: &Context, after: After) -> Decision {
+        let mut decision = self.decide_inner(word, context, after);
         // A chat form typed and shown unchanged is Vietnamese, whatever the
         // engine did: `ak` is `à`, `tui` is `tôi`. The reading is `AsTyped` only
         // because nothing had to be converted, and letting that stand would tell
@@ -774,12 +788,17 @@ impl Smart {
             let freq = self.english(&shown.to_lowercase()).unwrap_or(0.0);
             let share = (freq - BORROWED_BELOW) / (ENGLISH_FROM - BORROWED_BELOW);
             decision.sure *= share.clamp(BORROWED, 1.0);
+            // `Angie's` is a word of an English sentence whoever Angie is.
+            if matches!(after, After::Apostrophe) {
+                decision.sure = Decision::CERTAIN;
+                decision.evidence = true;
+            }
         }
         decision
     }
 
     /// The decision itself, without the "is this word evidence at all" answer.
-    fn decide_inner(&self, word: &Typed, context: &Context, next: Option<&Typed>) -> Decision {
+    fn decide_inner(&self, word: &Typed, context: &Context, after: After) -> Decision {
         let keys = word.keys.to_lowercase();
         let composed = word.composed.to_lowercase();
         // Under VNI a letter is a letter: the second of a doubled pair is not the
@@ -841,16 +860,18 @@ impl Smart {
         let lean = context.lean() * self.tuning.context_pull;
         // The word after, in both of its readings: the pairs below ask whether
         // `thể` goes with `í` or `there` with `is`.
-        let (next_composed, next_keys) = next.map_or_else(Default::default, |next| {
-            (next.composed.to_lowercase(), next.keys.to_lowercase())
-        });
+        let (next_composed, next_keys) = match after {
+            After::Word(next) => (next.composed.to_lowercase(), next.keys.to_lowercase()),
+            After::Unknown | After::Apostrophe => Default::default(),
+        };
         // It speaks for English by itself only when it is a word nobody borrows
         // (`did you`): a Vietnamese or a borrowed one settles nothing that the
-        // pairs do not.
-        let frame = self.english(&next_keys).is_some_and(|en| {
-            let vi = self.vietnamese(&next_composed).unwrap_or(f32::MIN);
-            en >= ENGLISH_FROM && en - vi >= NEVER_VIETNAMESE
-        });
+        // pairs do not. An apostrophe says as much.
+        let frame = matches!(after, After::Apostrophe)
+            || self.english(&next_keys).is_some_and(|en| {
+                let vi = self.vietnamese(&next_composed).unwrap_or(f32::MIN);
+                en >= ENGLISH_FROM && en - vi >= NEVER_VIETNAMESE
+            });
         let english_lift = if frame {
             lean + self.tuning.context_pull / (1.0 + CONTEXT_MASS)
         } else {
@@ -1244,7 +1265,9 @@ impl Smart {
         let chars: Vec<char> = word.keys.chars().collect();
         let mut deletions: Vec<String> = Vec::new();
         for i in 0..chars.len().saturating_sub(1) {
-            if chars[i] != chars[i + 1] {
+            // Only a key that types a mark can take one off: the `ll` of
+            // `fuelling` is two letters whatever the list knows.
+            if chars[i] != chars[i + 1] || !telex_mark_key(chars[i]) {
                 continue;
             }
             let candidate: String = chars
@@ -1596,6 +1619,11 @@ fn as_typed(sure: f32) -> Decision {
         text: None,
         evidence: true,
     }
+}
+
+/// Does this key type a Telex mark, so that pressing it again takes it off?
+fn telex_mark_key(key: char) -> bool {
+    "sfrxjaeodw".contains(key.to_ascii_lowercase())
 }
 
 /// Do these keys carry a Telex modifier a person actually typed — a doubled

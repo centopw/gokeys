@@ -149,7 +149,10 @@ impl SmartTyping {
             Some((before.shown, text))
         });
         let context = self.context.clone();
-        let decision = self.smart.decide(&typed, &self.context);
+        let decision = match separator.as_deref() {
+            Some("'" | "’") => self.smart.decide_before_apostrophe(&typed, &self.context),
+            _ => self.smart.decide(&typed, &self.context),
+        };
         let (evidence, choice) = (decision.evidence, decision.choice);
         let shown = decision
             .text(&typed)

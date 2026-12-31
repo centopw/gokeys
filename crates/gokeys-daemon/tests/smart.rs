@@ -1065,6 +1065,26 @@ fn a_borrowed_word_and_its_vietnamese_twin_each_keep_their_sentence() {
 }
 
 #[test]
+fn text_the_corpus_never_had() {
+    for (typed, wanted) in [
+        // An apostrophe goes on with an English word, at any place in a sentence.
+        ("There's a car ", "There's a car "),
+        ("Honey, there's ", "Honey, there's "),
+        ("Jack's been talking ", "Jack's been talking "),
+        // It may also close a quotation, and the sentence still speaks for that.
+        ("Tuwf naof laf 'car' ", "Từ nào là 'cả' "),
+        // `ll` and `nn` take no mark off.
+        ("fuelling ", "fuelling "),
+        ("Altmann ", "Altmann "),
+        ("tesst ", "test "),
+    ] {
+        let mut world = World::new(smart_config());
+        world.type_text(typed);
+        assert_eq!(world.field(), wanted, "{typed}");
+    }
+}
+
+#[test]
 fn the_first_word_is_left_alone_when_more_than_a_space_follows_it() {
     // Whatever parts the two words, the text before the caret is not what a
     // two-word replacement would count.
