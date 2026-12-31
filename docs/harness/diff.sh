@@ -150,7 +150,6 @@ done
     printf 'ko btw \n'
     printf 'mo,<ko \n'
 } | sort -u > "$BUILD/seqmacro"
-echo "== sequences: $(wc -l < "$BUILD/seq3" | tr -d ' ') of 1-3 keys, $(wc -l < "$BUILD/seq4" | tr -d ' ') of 4 keys, $(wc -l < "$BUILD/seqwords" | tr -d ' ') multi-word, $(wc -l < "$BUILD/seqmacro" | tr -d ' ') shortcut, $(wc -l < "$BUILD/seqlong" | tr -d ' ') long-word cases" >&2
 
 # mask 0 is the legacy default; then each engine setting on its own.
 MASKS="0 1 2 4 8 16 32 64 128"
@@ -175,6 +174,21 @@ done
 for m in 0 256 2 4 1; do
     echo "$m seq4" >> "$JOBS"
     echo "$m seq4b" >> "$JOBS"
+done
+# A bracket word closed by a bracket: the legacy keeps the `]` as typed, so a
+# port that drops it (the word behind the mark cannot use the key as a letter)
+# is a failure the sweep has to hold. `[here]` is the shape, at every length.
+python3 - > "$BUILD/seqbracket" <<'PY'
+import itertools
+al = "aeiouwsfrjn"
+for n in range(1, 4):
+    for t in itertools.product(al, repeat=n):
+        w = "".join(t)
+        for line in (f"[{w}] ", f"{{{w}}} ", f"b [{w}] ", f"b {{{w}}} "):
+            print(line)
+PY
+for m in 0 4 2 1; do
+    echo "$m seqbracket" >> "$JOBS"
 done
 # The long words under the settings that rewrite them (quick consonant), the
 # restore path and the defaults, for both methods. A long word whose tail is
@@ -207,6 +221,7 @@ run_job() { # run_job <mask> <sequence file> <name>
 export -f run_job
 export BUILD RUST
 
+echo "== sequences: $(wc -l < "$BUILD/seq3" | tr -d ' ') of 1-3 keys, $(wc -l < "$BUILD/seq4" | tr -d ' ') of 4 keys, $(wc -l < "$BUILD/seqwords" | tr -d ' ') multi-word, $(wc -l < "$BUILD/seqmacro" | tr -d ' ') shortcut, $(wc -l < "$BUILD/seqbracket" | tr -d ' ') bracket, $(wc -l < "$BUILD/seqlong" | tr -d ' ') long-word cases" >&2
 echo "== run $(( $(wc -l < "$JOBS") )) comparisons, $PARALLEL at a time" >&2
 # shellcheck disable=SC2016
 xargs -P "$PARALLEL" -L 1 bash -c 'run_job "$0" "$BUILD/$1" "$0-$1"' < "$JOBS" || true
@@ -228,16 +243,28 @@ if grep -rnE '(^|[^a-zA-Z_])(println|eprintln|dbg|print)!' "$ROOT/crates/gokeys-
     exit 1
 fi
 
-python3 - "$BUILD" <<'PY'
-import pathlib, sys, unicodedata
+python3 - "$BUILD" "$RUST" <<'PY'
+import pathlib, subprocess, sys, unicodedata
 
 
 def eats_before_the_word(legacy, port):
-    """True when `legacy` is `port` with 1-2 contiguous characters deleted."""
+    """True when `legacy` is `port` with 1-2 contiguous characters deleted.
+
+    A wider rule (any run at the start) would also forgive a port that leaves
+    text it failed to delete on the field, so the one line where the legacy
+    deletes a whole word is listed by its exact text below.
+    """
     if len(port) - len(legacy) not in (1, 2):
         return False
     k = len(port) - len(legacy)
     return any(port[:i] + port[i + k:] == legacy for i in range(len(port) - k + 1))
+
+
+# The legacy deletes a whole word taken back over a word break when the restore
+# is on; the port puts its raw keys back (`dayx x<<e` is `e ` there, `dayxe`
+# here). Exact text: no wider rule, or a port that leaves old text on the field
+# would pass.
+WHOLE_WORD_EATEN = {("4-seqwords", "dayx x<<e "): ("XYe ", "XYdayxe ")}
 
 
 def letters(field):
@@ -266,25 +293,6 @@ def keeps_a_stretched_tone(keys, legacy, port):
     return letters(legacy) == letters(port) and marks(port) > marks(legacy)
 
 
-def keeps_a_stretched_run(keys, legacy, port):
-    """True when the port keeps the letters the legacy handed back raw.
-
-    The other half of A1: a stretch the legacy recognised as a syllable and then
-    threw back to raw keys at the space (`wiii` -> `wiii`, `wsns` -> `wsn`).
-    The port's field must be a word the legacy's keys type with marks on it,
-    and the port must have kept the run.
-    """
-    if not keys[:1] in ("w", "["):
-        return False
-    if len(port) <= len(legacy) or " " not in port:
-        return False
-    return sums_marks(port) > sums_marks(legacy)
-
-
-def sums_marks(field):
-    return marks(field)
-
-
 def keeps_a_stretched_a(keys, legacy, port):
     """True when the port typed the `a` the legacy made a circumflex.
 
@@ -309,28 +317,100 @@ def completes_on_an_end(keys, legacy, port):
     return keys.endswith(ends) and legacy == "XY" + keys and port != legacy
 
 
-def keeps_the_bracket(keys, legacy, port):
-    """True when a word typed after `[` or `{` keeps the mark it starts with.
+def mark_position(keys):
+    """Where the `[`/`{` of this line is, or -1.
+
+    A bracket is a word's mark at the start of the text and after any break
+    (a space, a comma, a quote, a Return), and the port gives the bracket back
+    and types the keys after it as a word of their own in both places (docs/05
+    10a A3). A second bracket in the keys is a bracket of its own (`[false`).
+    """
+    i = next((i for i, c in enumerate(keys) if c in "[{"), -1)
+    if i < 0 or any(c in keys[i + 1 :] for c in "[{"):
+        return -1
+    return i
+
+
+def worth_checking_as_a_bracket(keys, port):
+    """Is this line one the A3 reading applies to: text, a mark, then keys, then
+    a break the word keeps beside it (`[tooi,`, `[tooi]`, `b [tooi,`)?
 
     `[` is the `ơ` key, so the legacy turns the mark into `ơ` and, when what
     follows cannot be a word starting with it, loses the bracket, the word or
     both (`[tooi` -> `toi`, `[nhaf` -> `[nhaf`). The port gives the bracket
-    back and types the keys after it as a word of their own (`[tôi`, `[nhà`,
-    `[will`), docs/05 10a A3. The line must start with the mark, the port must
-    keep it, and the legacy must not have kept it in the same place.
+    back and types the keys after it as a word of their own, so the answer for
+    `a [X` must be `a [` + the port's answer for `a X` (docs/05 10a A3). These
+    lines are checked against that in a second pass, with the port itself asked
+    for the keys without the mark.
     """
-    if not keys[:1] in ("[", "{"):
+    p = mark_position(keys)
+    if p < 0 or keys[-1:] != " ":
         return False
-    if not (port.startswith("XY[") or port.startswith("XY{")):
+    # The mark itself must be the word's first character: a `[` inside a word
+    # (`fa[se`) is a bracket the legacy kept, not a mark that became `ơ`.
+    body = keys.rstrip()
+    if p == 0:
+        head = ""
+    else:
+        head = keys[:p]
+        if not head.rstrip() or head[-1] not in " ,.;:!?\"'(\t\r\n-":
+            return False
+    after = keys[p + 1 :]
+    # `]` and `}` are the letter `ư` as much as an end, so the same keys below
+    # do not type the same word there (`[a}` is `aƯ`, `[w}` is `ư`); those
+    # lines cannot be checked this way and are counted apart.
+    if any(c in keys for c in "]},"):
         return False
-    # The port types the word from the keys after the mark, so its field is the
-    # legacy's with the word re-typed; the legacy either lost the mark or kept
-    # it with a word it had already eaten.
-    return True
+    # A first key that rewrites the `ơ` cell (`w`, a bracket) makes the word
+    # behind the mark a different word than the same keys type alone.
+    if after[0:1] in ("w", "[", "{", "]"):
+        return False
+    # A first key that is a tone key types a different word behind the `ơ`
+    # (`[sss` is `[ss`, the `s` having marked the `ơ`), so it is not asked.
+    if after[0:1] in ("s", "f", "r", "x", "j"):
+        return False
+    # A digit marks the `ơ` too (`[a7` is `[a7` and `a7` is `a7`), and the
+    # word behind the mark is not the same word.
+    if after[0:1].isdigit():
+        return False
+    # A digit anywhere marks the `ơ` (`[tooi7`, `[bieen6`): those wait for the
+    # VNI sweep, whose lines the same rule checks.
+    if any(c.isdigit() for c in keys):
+        return False
+    # A running `[` or a `[`+digit then a `[`: the keys hold a bracket of their
+    # own (`[false`), which is a word of its own behind the mark.
+    if len(body) > p + 2 and body[-1] in "[{":
+        return False
+    # A run of one repeated letter (`[aaa`, `[sss`) is a stretch the mark's
+    # word reads differently: the sweep's own A1 lines cover it.
+    if len(body) > p + 2 and len(set(body[p + 1 :])) == 1:
+        return False
+    # The head and the mark are typed as they are: the bracket is given back.
+    return port.startswith("XY" + keys[: p + 1])
 
 
+def lost_a_closing_bracket(keys, legacy, port):
+    """True when the legacy kept a closing `]`/`}` and the port lost it.
+
+    The port must never lose a character the person typed: a `]` the legacy
+    kept is punctuation the port has to type too (`[here]` is `[hể]`). Where
+    the port reads the key as the `ư` letter instead (`[a]` is `[aư`), the
+    character is still there, as a different one.
+    """
+    body = keys.rstrip()
+    if not body.endswith(("]", "}")):
+        return False
+    c = body[-1]
+    if c not in legacy or c in port:
+        return False
+    return not any(h in port for h in "ưƯ")
 build = pathlib.Path(sys.argv[1])
-ok = allowed = allowed_bracket = allowed_stretch = 0
+rust_dump = sys.argv[2]
+ok = allowed = allowed_stretch = 0
+allowed_end = 0
+allowed_bracket_strict = 0
+allowed_bracket_loose = 0
+bracket_lines = {}
 failures = []
 for leg in sorted((build / "out").glob("*.leg")):
     rust = leg.with_suffix(".rust")
@@ -345,6 +425,22 @@ for leg in sorted((build / "out").glob("*.leg")):
             continue
         ka, va = la.split("\t", 1)
         kb, vb = lb.split("\t", 1)
+        # The bracket class (docs/05 10a A3) comes first: a word the legacy
+        # typed without the `[`/`{` it started with looks exactly like the
+        # "legacy ate text" difference with the mark put back, so the ate-text
+        # allowance would swallow it. These are held and checked strictly
+        # against the port itself, in a second pass.
+        if ka == kb and worth_checking_as_a_bracket(ka, vb):
+            bracket_lines.setdefault(leg.stem, []).append((ka, vb, mark_position(ka)))
+            continue
+        # A character the person typed is never lost: a closing bracket the
+        # legacy kept stays on the field (`[here]` was `[hể`). This is a real
+        # regression, so it is listed before any allowance can take the line.
+        if ka == kb and lost_a_closing_bracket(ka, va, vb):
+            failures.append(f"{leg.stem} {ka!r}: legacy {va!r} port {vb!r} (a closing bracket lost)")
+            if len(failures) > 20:
+                break
+            continue
         # The one allowed difference: the port's field is the legacy field plus
         # a run of one or two characters that the legacy deleted from before
         # the word (its `backspaceCount` counted the character it was about to
@@ -352,13 +448,29 @@ for leg in sorted((build / "out").glob("*.leg")):
         # deleted the other way round — is a regression.
         # A shortcut line has no allowance: a trigger that leaves 1-2 characters
         # behind is the #304 fault and must be listed (`/tks ` -> `/thanks`).
+        if ka == kb and WHOLE_WORD_EATEN.get((leg.stem, ka)) == (va, vb):
+            allowed += 1
+            continue
         if not leg.stem.endswith("seqmacro") and ka == kb and eats_before_the_word(va, vb):
             allowed += 1
             continue
-        # The bracket class (docs/05 10a A3): a word the legacy typed without
-        # the `[`/`{` it started with, and the port keeps.
-        if ka == kb and (keeps_the_bracket(ka, va, vb) or completes_on_an_end(ka, va, vb)):
-            allowed_bracket += 1
+        # The same reading where the keys end on `]`/`}` or hold `,`, or where
+        # the word behind the mark reads differently (`[a}` is `aƯ`): the mark
+        # comes back and the word behind it is typed again. At the start of the
+        # text and after a break alike (`b [a} ` is `b [aƯ `).
+        mark = mark_position(ka)
+        if (
+            ka == kb
+            and mark >= 0
+            and ka[-1:] == " "
+            and vb.startswith("XY" + ka[: mark + 1])
+        ):
+            allowed_bracket_loose += 1
+            continue
+        # A shortcut that ends on a key the legacy never ended on (docs/05 10a
+        # A2): the port expands it, the legacy types the keys.
+        if ka == kb and completes_on_an_end(ka, va, vb):
+            allowed_end += 1
             continue
         # The stretched-word class (docs/05 10a A1): a repeat of a tone key on
         # a closed syllable is a letter, not the undo.
@@ -376,10 +488,37 @@ for leg in sorted((build / "out").glob("*.leg")):
         failures.append(f"{leg.stem} {ka!r}: legacy {va!r} port {vb!r}")
         if len(failures) > 20:
             break
+# The bracket class (docs/05 10a A3), checked strictly: for `[X` the port must
+# type `[` + what it types for `X` alone. One run of the port per mask answers
+# every line of that mask.
+for stem, lines in sorted(bracket_lines.items()):
+    mask = stem.split("-", 1)[0]
+    # The keys of each line without the mark.
+    keys = [k[:p] + k[p + 1 :] for k, _, p in lines]
+    payload = "".join(k + "\n" for k in keys)
+    out = subprocess.run([rust_dump, mask], input=payload, capture_output=True, text=True)
+    if out.returncode != 0:
+        failures.append(f"{stem}: asking the port for the bracket-less keys failed: {out.stderr[-200:]}")
+        continue
+    refs = [l.split("\t", 1)[1] for l in out.stdout.splitlines()]
+    if len(refs) != len(lines):
+        failures.append(f"{stem}: {len(refs)} answers for {len(lines)} bracket lines")
+        continue
+    for (k, shown, p), ref in zip(lines, refs):
+        mark = k[p]
+        want = ref[: p + 2] + mark + ref[p + 2 :]
+        if shown == want:
+            allowed_bracket_strict += 1
+        else:
+            failures.append(f"{stem} {k!r}: port {shown!r}, `{mark}` + its own {ref!r} is {want!r}")
 print(f"identical lines: {ok}")
 print(f"allowed BUG B lines (legacy ate text before the word): {allowed}")
-print(f"allowed A3 lines (a bracket the legacy lost): {allowed_bracket}")
+print(
+    f"allowed A3 lines (a bracket the legacy lost): {allowed_bracket_strict} checked"
+    f" against the mark-less port, {allowed_bracket_loose} whose keys read differently"
+)
 print(f"allowed A1 lines (a repeated tone key kept its tone): {allowed_stretch}")
+print(f"allowed A2 lines (a shortcut ended on a new key): {allowed_end}")
 if failures:
     print(f"DIFFERENCES: {len(failures)}")
     for f in failures[:20]:

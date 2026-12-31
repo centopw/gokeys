@@ -453,9 +453,10 @@ feature, both pinned by `crates/gokeys-core/src/convert.rs` tests:
 Read back from 2,036 user reports in other Vietnamese apps; each has a test in
 `crates/gokeys-core/tests/regressions.rs` (A6 in `frontmost.rs`) and each is a
 difference OpenKey does not have. The keys are Telex unless the line says VNI.
-`docs/harness/diff.sh` allows exactly these classes on its sweeps — the stretch,
-the bracket and the `ưa` class, each checked on the two fields, plus a shortcut
-ending on Return or a new end key — and fails anything else.
+`docs/harness/diff.sh` allows exactly these classes on its sweeps — the stretch
+and the `ưa` class, each checked on the two fields, a shortcut ending on a new
+end key, and the bracket lines against a second run of the port that types the
+same keys without the bracket — and fails anything else.
 
 - **A stretched word keeps its syllable.** A word that is a syllable plus a run
   of the same letter (`rồiii`, `vânggg`, `quáaaa`) is what people type to
@@ -464,16 +465,21 @@ ending on Return or a new end key — and fails anything else.
   syllable is three letters or more, the run starts inside the syllable or right
   after it, and the run is no longer than the syllable (`sư` plus `uu` is not a
   stretch). A **closed** syllable of three letters or more takes a repeat of its
-  tone key as a letter too — the key pressed twice in a row, not already a
-  letter of the word — so `dungsss` gives `dúngss` and `dungs` gives `dúngs`,
-  where OpenKey undoes the tone at the second `s` and then gives the raw
-  `dungss`. An open syllable, a one-letter one (`aass` is `âs`) and a tone key
+  tone key as a letter only at the **third** press in a row: `dungsss` gives
+  `dúngss`, where OpenKey gives `dungss`. The second press stays the legacy
+  undo (`dungss` is `dungs`, `tenss` is `tens`), because that is how a tone
+  comes off; an open syllable (`aass` is `âs`), a one-letter one and a tone key
   the word already contains (`ưns`, where the `s` is the word's own consonant)
-  keep the legacy undo, and so does `mus k<<is` (`muis`). Two repeats are not
-  enough to tell a stretch from an English word the spelling gate happens to
-  accept (`will`, `detest` are restored, as before), so the space keeps only a
-  run of three or more; the shorter ones are recognised as they are typed
-  (A5).
+  keep the undo too, and so does `mus k<<is` (`muis`). The stretch is kept while
+  the run of the tone key is still at the end of the word, so an English word
+  the person typed with a tripled tone letter (`necesssary`, `trafffic`,
+  `recesss`) still rests on its raw keys at the space: every common English word
+  with one doubled tone letter types exactly as OpenKey types it, with the
+  setting off and on (`docs/harness/diff.sh` and the verifier's `sweep.py`
+  count 0). Two repeats are not enough to tell a stretch from an English word
+  the spelling gate happens to accept (`will`, `detest` are restored, as
+  before), so the space keeps only a run of three or more; the shorter ones are
+  recognised as they are typed (A5).
 - **A shortcut completes on the same ends in both modes.** Space, Return, Tab
   and `. , ! ? ; : ) ] } " '`, plus the legacy `/`, `\`, `-`, `=` and backquote
   set. OpenKey
@@ -485,6 +491,8 @@ ending on Return or a new end key — and fails anything else.
   shortcut). In English mode a shortcut does not fire from keys typed after a
   backspace deleted a separator (`s` Space Backspace `1k` does not expand `1k`),
   because those keys began inside `s1k`; Space keeps the legacy behaviour there.
+  `]` and `}` are the `ư` key and an end at once, so a trigger that reaches
+  them expands (`ko]` is `không]`) and one that does not keeps typing its word.
   The vector `macro.tab` keeps the legacy bytes; `crates/gokeys-core/tests/golden.rs`
   lists the bytes this port types instead.
 - **A bracket before a word is a bracket (A3).** `[` is the `ơ` key, so
@@ -497,7 +505,36 @@ ending on Return or a new end key — and fails anything else.
   `[ưill`. It takes a bracket that is the first character of the word (a digit
   typed before it, `1[a`, is not) and a word that is all of the text (a lone
   digit stays as it was); Simple Telex keeps `[` as a bracket and passes it
-  through, so there is nothing to give back.
+  through, so there is nothing to give back. The word is typed again in the
+  target charset, not converted twice, so `[aacs` in TCVN3 is the bracket plus
+  the same bytes `aacs` types there, in every encoding. `ơi` and `ơm` stretched
+  (`[ii` `ơii`, `[fmmm` `ờmmm`) are words starting with `ơ` and are left alone.
+  A shortcut behind the bracket does not expand: the bracket is the word's own
+  mark and the keys are typed as they are (`[ko` is `[ko`, `[ko]` is `[ko]`,
+  `[btw` is `[btw`), as the legacy types them, and after Return, Tab or `(` too.
+  A closing bracket the word cannot use as a letter is typed after it, so no
+  character is lost: `[here]` is `[hể]`, `[maria]` is `[maria]`, `[x]` is
+  `[x]`. The word the comma puts back is on the field with its own characters,
+  and the count the entry keeps is that one, so the next restore does not delete
+  a character more (`market, <<s` is `markets`, not `mmarkets`). A word a
+  Backspace brought back keeps the keys it was typed with, not
+  its composed cells (a cell that carries a tone types nothing where it is put
+  down, so `tieengs, <<b` lost its letters), and the next key extends it instead
+  of standing in for it (`note, <<s` is `notes`, not the legacy's `s`); a split
+  word whose bracket is gone is checked like any other word (`[note <s` is
+  `[notes`, not `[noté`). A bracket word takes its
+  edits like the word without the mark, with or
+  without a closing bracket (`[ai` Backspace `s` is `[ái`, `[aam <s` is `[ấm`).
+  The bracket is on the field as a character of its own, so a Backspace
+  takes it back and leaves the word whole (`[hoaif]` Backspace Backspace is
+  `[hoài`, `[aam]` Backspace `s` is `[âm]s`), as it is without the mark. And the
+  split word takes the next key the
+  way the same word does without the bracket: `[tooi` Backspace `s` is `[tos`,
+  `[tooi` `s` is `[tối`; the characters the edit rewrites are the ones the
+  field has (the `ơ` the bracket typed is one of them), so no letter is
+  doubled and none is lost. A closing bracket is the word's punctuation, as the
+  legacy types it (`[a}` is `[a}`, `[w}` is `[w}`, `[asa]` is `[ấ]`), and
+  `[will`, `[a7` keep their keys as `[` plus the same keys type them.
 - **`uơ` after an onset that ends in `h`, and after `q` (A4).** `huow` is `huơ`, `khuow` is
   `khuơ`, `huowr` is `huở`; OpenKey gives `hươ`, `khươ`, `hưở`. `ươ` needs a
   closing consonant or a tail, and when one arrives the `u` takes the horn too:
@@ -513,8 +550,10 @@ ending on Return or a new end key — and fails anything else.
   French and US International paused Vietnamese even though they type the same
   letters (XK#16). goKeys asks Text Input Sources for the *type* and the
   ASCII-capable property: a keyboard layout that can type ASCII composes,
-  whatever its language; an input method (Japanese, Chinese, Korean, Apple's
-  Vietnamese) still pauses, and so does a layout that cannot type ASCII. When
+  whatever its language; an input method leaves the language tag to decide, as
+  it always did: Apple's Vietnamese and a Japanese IME in kana mode pause (their
+  tags are `vi`, `ja`), and a Romaji IME, whose tag is `en` and with which
+  people type Latin text, composes. A layout that cannot type ASCII pauses. When
   the type cannot be read, the language tag decides as before. No new setting;
   `vOtherLanguage` still owns the switch. The tap and `frontmost.rs` tests pin
   the three answers.

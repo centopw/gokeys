@@ -22,7 +22,7 @@
 use crate::tables::{
     KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_A, KEY_BACKQUOTE,
     KEY_BACK_SLASH, KEY_COMMA, KEY_DOT, KEY_E, KEY_EQUALS, KEY_I, KEY_LEFT_BRACKET, KEY_MINUS,
-    KEY_O, KEY_QUOTE, KEY_RIGHT_BRACKET, KEY_SEMICOLON, KEY_SLASH, KEY_U, KEY_Y,
+    KEY_O, KEY_QUOTE, KEY_RIGHT_BRACKET, KEY_SEMICOLON, KEY_SLASH, KEY_TAB, KEY_U, KEY_Y,
 };
 /// Longest word the engine keeps in cells (`MAX_BUFF`); longer words spill into
 /// the history so a backspace can refill the buffer.
@@ -235,6 +235,30 @@ const MACRO_BREAK_CODES: [u16; 9] = [
     KEY_MINUS,
     KEY_EQUALS,
 ];
+
+/// True for a key that ends a shortcut: the space (which has a branch of its
+/// own), Return, Tab, and the punctuation a word ends on — `.` `,` `!` `?` `;`
+/// `:` `)` `]` `}` `"` `'` — plus the legacy set OpenKey expanded on (`/` `\`
+/// `-` `=` `` ` ``).
+///
+/// This is a superset of the legacy `_macroBreakCode`: the shifted digits (`!`,
+/// `)`) and `]`/`}` were word breaks that never completed a shortcut, and
+/// English mode had only Space.
+pub fn is_shortcut_end(key: u16, shifted: bool) -> bool {
+    if shifted && (key == KEY_1 || key == KEY_0) {
+        return true;
+    }
+    key == KEY_RIGHT_BRACKET || key == KEY_TAB || is_macro_break_code(key)
+}
+
+/// True for a key that opens what it types and starts a fresh shortcut behind
+/// itself: `(`, `[`, `{`, `"` and `'`.
+///
+/// These marks are beside the typed text, not part of it, so `(ko)` expands the
+/// `ko` and leaves the brackets where they are.
+pub fn is_shortcut_opener(key: u16, shifted: bool) -> bool {
+    key == KEY_LEFT_BRACKET || key == KEY_QUOTE || (key == KEY_9 && shifted)
+}
 
 /// True for `1`…`0`: the VNI keys, and word breaks when Shift is held.
 pub fn is_number_key(key: u16) -> bool {

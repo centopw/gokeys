@@ -9,9 +9,11 @@
 //! `vKeyHookState` per key; here it is one `Engine` and one [`Edit`], which is
 //! the same contract with the globals made explicit.
 
+use crate::cell::MARK_MASK;
 use crate::cell::{
-    char_to_cell, chr_of, is_char_key, is_consonant, is_macro_break_code, is_number_key,
-    is_word_break_code, CAPS_MASK, MAX_BUFF,
+    cell_to_char, char_to_cell, chr_of, is_char_key, is_consonant, is_macro_break_code,
+    is_number_key, is_shortcut_end, is_shortcut_opener, is_word_break_code, CAPS_MASK, MAX_BUFF,
+    TONEW_MASK,
 };
 use crate::config::{Config, Language};
 use crate::edit::{Edit, Ext, Replay};
@@ -80,6 +82,10 @@ pub(crate) struct History {
     /// back from history knows how wide every cell was.
     widths: Vec<u8>,
     screen: usize,
+    /// The keys the word was typed with; empty when unknown (a spilled word, a
+    /// shortcut's output). They must be raw keys: the spelling gate puts them
+    /// on the field as they are, and a cell with a mark or a tone types nothing.
+    keys: Vec<u32>,
 }
 
 /// The Vietnamese input engine.
@@ -170,6 +176,41 @@ pub struct Engine {
     pub(crate) spelling_ok: bool,
     /// `_spellingVowelOK`.
     pub(crate) spelling_vowel_ok: bool,
+    /// The keys a word that began with `[` or `{` was typed with, the bracket
+    /// first. `key_states` cannot stand in: a transform that consumes a key
+    /// takes its state with it, so `[tooi` keeps three states and not four.
+    /// Only such a word records its keys.
+    pub(crate) bracket_keys: Vec<u32>,
+    /// Does the trigger no longer describe the text before the caret? Set when
+    /// a backspace takes back text that is not in the trigger (a space, a
+    /// previous word), so the next shortcut could fire from the middle of a
+    /// word (`5h30`, `/ko`). Cleared by the next key that ends a word.
+    pub(crate) macro_blind: bool,
+    /// Characters in the last replacement's text that stand *before* the word
+    /// on the field. A bracket the split gives back types one, and the word's
+    /// count must not include it.
+    pub(crate) lead_chars: usize,
+    /// Does the word in flight carry a chat stretch? Set when a stretch is
+    /// recognised while typing (`dungsss` keeps its tone, `chưaa` keeps its
+    /// `a`), so the space does not hand the word back to raw keys, whose
+    /// digits and marks are gone by then. Cleared with the word.
+    pub(crate) stretch: bool,
+    /// The word in flight came from a split bracket word: its reading is the
+    /// one the person asked for, and the restore must not throw its keys back
+    /// (`[bê]` is not `bee`).
+    pub(crate) split_word: bool,
+    /// The edit's `back` is already the characters the field has (a bracket
+    /// word is replaced by one whose cells do not describe them): `edit_back`
+    /// takes it as it is, once.
+    exact_back: bool,
+    /// The key of the last press and how many times it has been pressed in a
+    /// row: a third press of a tone key makes the word a stretch (`dungsss` is
+    /// `dúngss`).
+    run_key: u16,
+    run_len: u8,
+    /// A third press of a tone key kept the tone; the word is a stretch only
+    /// while the run is still at its end (`necesssary` is not).
+    pub(crate) tone_stretch: bool,
 
     // Scratch the legacy engine kept in globals and reused across the helpers
     // of one key: the vowel span of the current word and the flags the mark
@@ -188,6 +229,28 @@ pub struct Engine {
     /// host pushes them from `newCharCount - 1` down to zero.
     pub(crate) data: [u32; MAX_BUFF],
     pub(crate) hook: Hook,
+    /// The history range the last break saved, so a caller that rewrote the
+    /// word on the field can drop that entry instead of leaving a restore
+    /// behind that no longer describes the text (`forget_last_saved_word`).
+    saved: Option<(usize, usize)>,
+}
+
+/// The word in flight, for a caller that decides at the word break whether to
+/// keep the Vietnamese reading or put the keys back (`gokeys-daemon`'s smart
+/// typing).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InFlight {
+    /// The characters the person pressed for the word, capitals as typed
+    /// (`tieengs`, `DDL`).
+    pub keys: String,
+    /// The characters the field shows for the word right now, in the current
+    /// charset (`tiếng`).
+    pub composed: String,
+    /// Characters the word occupies on the field: what a replacement must
+    /// delete. Equal to `composed.chars().count()` unless the count also holds
+    /// characters that are not the word's, and a caller that deletes
+    /// `on_field` characters must check that first.
+    pub on_field: usize,
 }
 
 impl Engine {
@@ -224,6 +287,15 @@ impl Engine {
             temp_disable_key: false,
             spelling_ok: false,
             spelling_vowel_ok: false,
+            bracket_keys: Vec::new(),
+            macro_blind: false,
+            lead_chars: 0,
+            stretch: false,
+            split_word: false,
+            exact_back: false,
+            run_key: 0,
+            run_len: 0,
+            tone_stretch: false,
             vowel_count: 0,
             vowel_start: 0,
             vowel_end: 0,
@@ -235,6 +307,7 @@ impl Engine {
             key_for_aeo: 0,
             data: [0; MAX_BUFF],
             hook: Hook::default(),
+            saved: None,
         }
     }
 
@@ -382,16 +455,28 @@ impl Engine {
             Edit::Replace {
                 back, text, replay, ..
             } => {
-                // The word the edit's own text leaves on the field.
+                // The word the edit's own text leaves on the field. A
+                // replacement may also type a character that stands before the
+                // word — the bracket a split word gives back — and that one is
+                // not the word's.
+                let lead = std::mem::take(&mut self.lead_chars).min(text.chars().count());
                 let finished =
-                    self.screen.saturating_sub(usize::from(*back)) + text.chars().count();
+                    self.screen.saturating_sub(usize::from(*back)) + text.chars().count() - lead;
                 // A restore finishes the restored word, and the key it replays
                 // only ends that word: only `back: 0` punctuation lands after
                 // it, and the word after it starts empty.
                 let fresh = *replay == Replay::YesAndStartNewSession;
                 let body = if fresh { 0 } else { finished };
                 self.screen = body;
-                if *replay != Replay::No && key_on_field(&mut self.screen, body, key, !fresh) {
+                // A restore that starts a new session puts the word on the
+                // field and ends it there: punctuation is not in the word, so
+                // `key_on_field` says no, and the entry would keep the count
+                // the restore replaced. The word the comma put back has its own
+                // characters (`market`, not the `mảket` it replaced), and the
+                // next restore must not delete one more (`mmarkets`).
+                let ended =
+                    *replay != Replay::No && key_on_field(&mut self.screen, body, key, !fresh);
+                if ended || fresh {
                     word_chars = Some(finished);
                 }
             }
@@ -586,6 +671,12 @@ impl Engine {
         } else {
             self.on_key(keycode, is_caps);
         }
+
+        // A mark that opens what it types is beside the shortcut, not part of
+        // it: `(ko` is the trigger `ko`.
+        if self.config.use_macro && is_shortcut_opener(keycode, caps_status == 1) {
+            self.macro_key.clear();
+        }
     }
 
     /// The legacy BREAK BRANCH: punctuation, digits without numbers, arrows,
@@ -596,8 +687,11 @@ impl Engine {
         self.hook.new = 0;
         self.hook.ext = Ext::WordBreak;
 
-        if self.config.use_macro
-            && is_macro_break_code(keycode)
+        if self.split_bracket_word(HookCode::RestoreAndStartNewSession) {
+            // A bracket before a word that cannot start with `ơ`: the mark and
+            // the word are on the field separately now.
+        } else if self.config.use_macro
+            && is_shortcut_end(keycode, shifted_digit)
             && !self.has_handled_macro
             && self.find_macro()
         {
@@ -670,7 +764,9 @@ impl Engine {
             self.check_spelling(true);
         }
 
-        if self.config.use_macro && !self.has_handled_macro && self.find_macro() {
+        if self.split_bracket_word(HookCode::Restore) {
+            self.space_count += 1;
+        } else if self.config.use_macro && !self.has_handled_macro && self.find_macro() {
             self.hook.code = HookCode::ReplaceMacro;
             self.hook.back = self.macro_key.len() as u16;
             self.macro_back = self.trigger_chars();
@@ -715,6 +811,9 @@ impl Engine {
     fn on_delete(&mut self) {
         self.hook.code = HookCode::DoNothing;
         self.hook.ext = Ext::DeleteKey;
+        // The keys a bracket word was typed with no longer describe the word
+        // on the field once a backspace has eaten one of them.
+        self.bracket_keys.clear();
 
         if !self.special_char.is_empty() {
             if self.special_char.pop().is_some() {
@@ -722,7 +821,11 @@ impl Engine {
                 // trigger with it (`/<tks ` must not find `/tks`).
                 self.macro_key.pop();
             }
-            if self.special_char.is_empty() {
+            // A word still in flight is not taken back: only a word that this
+            // `]`/`}` followed was saved, and only that one comes back. Behind
+            // a bracket the word in flight is the split's own (`[bee]`), and
+            // taking it back would type the raw keys beside the field again.
+            if self.special_char.is_empty() && self.index == 0 {
                 self.restore_last_typing_state();
             }
         } else if self.space_count > 0 {
@@ -767,13 +870,46 @@ impl Engine {
 
     /// START AND CHECK KEY: every ordinary character key.
     fn on_key(&mut self, keycode: u16, is_caps: bool) {
+        if keycode == self.run_key {
+            self.run_len = self.run_len.saturating_add(1);
+        } else {
+            self.run_key = keycode;
+            self.run_len = 1;
+        }
+        if self.index == 0 {
+            // A new word: it is the person's own typing again.
+            self.split_word = false;
+        }
+        if self.special_char.is_empty() {
+            // Nothing is beside the word any more — the bracket beside a split
+            // word was taken back, or no slot was made for one — so the word
+            // now in flight is the person's own typing too, and its spelling is
+            // checked like any other word's (`[note <s` is `[notes`).
+            self.split_word = false;
+        }
         if self.will_temp_off_engine {
             self.hook.code = HookCode::DoNothing;
             self.hook.ext = Ext::NormalKey;
             return;
         }
 
-        if self.space_count > 0 {
+        // Does the word start at the caret? Characters typed before it that end
+        // a word (`.` `,` `) sit between a separator and the caret, so the
+        // bracket is the first character of a word; one that does not (`1[a`)
+        // is a character beside the word, and the bracket is left alone.
+        // Does the word start at the caret? A space or a punctuation that just
+        // ended a word is already set aside (`space_count`, `special_char`),
+        // and so is any word still in flight: what is left is a bracket after
+        // one word, which starts a word of its own (`a [ko` is `a [không`).
+        // A space ends the word but leaves its cells in `index` until this key
+        // clears them, so the space counts as the start of a word too.
+        // A space ends the word at the caret without clearing its cells; the
+        // word this key starts is still the first of the field's run (`a [ko`).
+        let starts_after_a_space = self.space_count > 0;
+        let word_was_empty = self.index == 0 || starts_after_a_space;
+        let field_starts_here = self.word_starts_here() || starts_after_a_space;
+
+        if starts_after_a_space {
             self.hook.back = 0;
             self.hook.new = 0;
             self.hook.ext = Ext::None;
@@ -787,6 +923,23 @@ impl Engine {
         self.insert_state(keycode, is_caps);
 
         if !self.is_special_key(keycode) || self.temp_disable_key {
+            // A third press of the same key in a row, after the second took
+            // the tone off, is a stretch (`dungsss` is `dúngss`).
+            if self.temp_disable_key && self.run_len == 3 && self.run_key == keycode {
+                self.hook.code = HookCode::DoNothing;
+                self.hook.back = 0;
+                self.hook.new = 0;
+                self.hook.ext = Ext::NormalKey;
+                self.insert_key(keycode, is_caps, true);
+                // The early return skips the bracket bookkeeping at the end of
+                // this function, and a bracket word is re-typed from those
+                // keys: without this one the split loses a letter (`[www.a`).
+                if !self.bracket_keys.is_empty() && self.bracket_keys.len() < MAX_BUFF {
+                    self.bracket_keys.push(u32::from(keycode) | caps(is_caps));
+                }
+                self.keep_stretched_tone(keycode);
+                return;
+            }
             if self.config.quick_telex && self.is_quick_telex_key(keycode) {
                 self.handle_quick_telex(keycode, is_caps);
                 return;
@@ -796,6 +949,18 @@ impl Engine {
             self.hook.new = 0;
             self.hook.ext = Ext::NormalKey;
             self.insert_key(keycode, is_caps, true);
+        } else if self.config.use_macro
+            && is_shortcut_end(keycode, false)
+            && !self.has_handled_macro
+            && self.find_macro()
+        {
+            // `]` and `}` are the `ư` key and a shortcut end at once: a trigger
+            // that ends there expands (`ko]` is `không]`), and one that does not
+            // still types the word.
+            self.hook.code = HookCode::ReplaceMacro;
+            self.hook.back = self.macro_key.len() as u16;
+            self.macro_back = self.trigger_chars();
+            self.has_handled_macro = true;
         } else {
             self.hook.code = HookCode::DoNothing;
             self.hook.ext = Ext::NormalKey;
@@ -831,6 +996,12 @@ impl Engine {
                         self.macro_key.push(*cell);
                     }
                 }
+                if self.hook.back == 0 && self.hook.new == 0 {
+                    // The hook rewrote nothing and the key only joined the
+                    // word (`dúng` + `s` of a stretch): it is on the field as
+                    // typed, so it is part of the trigger too.
+                    self.macro_key.push(u32::from(keycode) | caps(is_caps));
+                }
             }
         }
 
@@ -863,6 +1034,28 @@ impl Engine {
             self.hook.ext = Ext::NormalKey;
             self.special_char.push(u32::from(keycode) | caps(is_caps));
         }
+
+        // A word the `ơ` key opens is typed twice: the keys are kept as they
+        // are, so the word behind the bracket can be typed again (`[tooi`).
+        // Only when the `ơ` key really typed a `ơ`: Simple Telex keeps `[` as
+        // a bracket, and typing it again would give `[[a`.
+        if keycode == KEY_LEFT_BRACKET {
+            // Telex turns the key into a standalone `ơ`; VNI keeps the bracket
+            // as a cell of the word (`[d9a6y` is `[đây`); Simple Telex passes
+            // it through, and then there is nothing to split.
+            let in_the_word =
+                (self.index == 1 && self.chr(0) == KEY_O && self.cell(0) & TONEW_MASK != 0)
+                    || (self.index >= 1 && chr_of(self.cell(0)) == KEY_LEFT_BRACKET);
+            self.bracket_keys.clear();
+            // The cells of a word a space just ended are still `word` until
+            // this key clears them, so the space counts as the start of the
+            // word this bracket opens (`a [ko` is `a [không`).
+            if field_starts_here && word_was_empty && in_the_word {
+                self.bracket_keys.push(u32::from(keycode) | caps(is_caps));
+            }
+        } else if !self.bracket_keys.is_empty() && self.bracket_keys.len() < MAX_BUFF {
+            self.bracket_keys.push(u32::from(keycode) | caps(is_caps));
+        }
     }
 
     /// The English-mode path (`vEnglishMode`): macros may expand on a word
@@ -882,27 +1075,57 @@ impl Engine {
         if other_control_key && !is_caps {
             self.macro_key.clear();
             self.will_temp_off_engine = false;
-        } else if keycode == KEY_SPACE {
-            if !self.has_handled_macro && self.find_macro() {
+        } else if keycode == KEY_SPACE || is_shortcut_end(keycode, is_caps) {
+            // The same ends as Vietnamese mode: a shortcut completes on the
+            // space, on Return, on Tab and on the punctuation a word ends on,
+            // and the end key is typed after the expansion.
+            // A space fires as it always did; the ends this port added (Return,
+            // Tab, the punctuation) only fire when the trigger starts at a
+            // boundary the engine knows, or `s`, Space, Backspace, `1k` would
+            // expand from the middle of `s1k`.
+            let trusted = !self.macro_blind || keycode == KEY_SPACE;
+            if trusted && !self.has_handled_macro && self.find_macro() {
                 self.hook.code = HookCode::ReplaceMacro;
                 self.hook.back = self.macro_key.len() as u16;
                 self.macro_back = self.trigger_chars();
             }
-            self.macro_key.clear();
+            if !trusted {
+                // The keys began inside a word a backspace had already joined
+                // the caret to; they cannot be a trigger, and the keys after
+                // this end start a new one.
+                self.macro_key.clear();
+            }
+            // Punctuation stays on the field beside the shortcut, so it is
+            // still part of the text before the caret: `/tks` is a trigger and
+            // `/h` is not the trigger `h`. A line break or a tab is not a
+            // character and starts a new context.
+            if is_char_key(keycode) {
+                self.macro_key.push(u32::from(keycode) | caps(is_caps));
+            } else {
+                self.macro_key.clear();
+            }
+            self.macro_blind = false;
             self.will_temp_off_engine = false;
         } else if keycode == KEY_DELETE {
             if self.macro_key.pop().is_none() {
                 self.will_temp_off_engine = false;
+                // The key deleted a character that was not in the trigger (a
+                // space, a word typed before it), so the trigger no longer
+                // describes the text before the caret.
+                self.macro_blind = true;
             }
         } else if is_word_break(keycode) && !is_char_key(keycode) {
-            // A line break, a tab or an arrow starts a new context: the keys
-            // before it are not the text before the caret, so they cannot be a
-            // trigger (`ko`, Tab, `a`, two backspaces and Space must not expand
-            // `ko` across the tab).
+            // An arrow starts a new context: the keys before it are not the
+            // text before the caret, so they cannot be a trigger (`ko`, Tab,
+            // `a`, two backspaces and Space must not expand `ko` across the
+            // tab).
             self.macro_key.clear();
             self.will_temp_off_engine = false;
         } else if !self.will_temp_off_engine {
             self.macro_key.push(u32::from(keycode) | caps(is_caps));
+        }
+        if is_shortcut_opener(keycode, is_caps) {
+            self.macro_key.clear();
         }
         self.emit()
     }
@@ -950,7 +1173,12 @@ impl Engine {
                 // `back: 0, text: ""` and left the misspelt word on screen
                 // (`work.` stayed `ửok.` instead of becoming `work.`).
                 let text = self.render_units();
-                let back = self.edit_back(self.hook.back);
+                let exact = std::mem::take(&mut self.exact_back);
+                let back = if exact {
+                    self.hook.back
+                } else {
+                    self.edit_back(self.hook.back)
+                };
                 let ext = self.hook.ext;
                 self.record_widths(text.chars().count(), code == HookCode::Restore);
                 if code == HookCode::RestoreAndStartNewSession {
@@ -982,6 +1210,9 @@ impl Engine {
     /// the count has to come from the widths or the next key deletes a letter
     /// of the word before it (`twofor` gave `ổ` for `tổ`).
     fn edit_back(&self, back: u16) -> u16 {
+        if self.exact_back {
+            return back;
+        }
         self.back_chars(back).min(self.screen_before) as u16
     }
 
@@ -1079,6 +1310,76 @@ impl Engine {
     // ---- history --------------------------------------------------------
 
     fn save_word(&mut self) {
+        let from = self.typing_states.len();
+        self.save_word_entries();
+        self.saved = Some((from, self.typing_states.len()));
+    }
+
+    /// The word in flight, for a caller that decides at the word break whether
+    /// to keep the Vietnamese reading or put the keys back.
+    ///
+    /// `None` when nothing is in flight, when the word was just expanded as a
+    /// shortcut (its keys are gone and the field holds the expansion), and when
+    /// its keys are not fully known: a bracket word keeps them in
+    /// `bracket_keys`, and this does not guess at them.
+    ///
+    /// Reads only; the caller puts its answer on the field itself. Allocates
+    /// the two strings, and only when there is a word.
+    pub fn in_flight(&mut self) -> Option<InFlight> {
+        if self.index == 0
+            || !self.bracket_keys.is_empty()
+            || self.hook.code == HookCode::ReplaceMacro
+        {
+            return None;
+        }
+        let keys: String = (0..self.state_index.min(MAX_BUFF))
+            .filter_map(|i| cell_to_char(self.key_states[i]))
+            .collect();
+        let cells: Vec<u32> = (0..self.index)
+            .map(|i| self.get_character_code(self.word[i]))
+            .collect();
+        Some(InFlight {
+            keys,
+            composed: self.render(cells.into_iter()),
+            on_field: self.screen,
+        })
+    }
+
+    /// Drop every word the engine could restore: the caller has put other text
+    /// on the field in place of the word the last break saved.
+    ///
+    /// The saved word's count no longer describes the field, and the word still
+    /// in the buffer would compose on top of text it does not describe (a mark
+    /// typed after a Backspace over the separator appended instead of
+    /// rewriting). Dropping only that one entry is not enough: the Backspaces
+    /// that follow then bring back the *previous* word with a count written for
+    /// a caret the rewritten word is standing on, and the edit after them
+    /// deletes text from the word before it (`ticket test`, Backspaces, `st`
+    /// gave `tickst`; `verifier #438` item 1). So the whole restore chain goes:
+    /// after a correction, typing Backspace into an earlier word no longer
+    /// restores that word for editing until new words are typed.
+    ///
+    /// The separator stays: it is still on the field, so the Backspace over it
+    /// is the person's key, and it deletes one character and nothing else.
+    pub fn forget_last_saved_word(&mut self) {
+        let Some((_, to)) = self.saved.take() else {
+            return;
+        };
+        if to != self.typing_states.len() {
+            // A newer save is the field's; nothing of this one can come back.
+            return;
+        }
+        self.typing_states.clear();
+        self.typing_states_data.clear();
+        self.index = 0;
+        self.state_index = 0;
+        self.screen = 0;
+        self.screen_before = 0;
+        self.long_word.clear();
+        self.bracket_keys.clear();
+    }
+
+    fn save_word_entries(&mut self) {
         if self.hook.code == HookCode::ReplaceMacro {
             // The macro output is what the field will show, so its characters
             // are the count; the typed keys are replaced by it.
@@ -1100,6 +1401,7 @@ impl Engine {
                     cells: chunk.to_vec(),
                     widths,
                     screen: self.field_chars(chunk),
+                    keys: Vec::new(),
                 });
             }
             self.push_history(History {
@@ -1107,6 +1409,7 @@ impl Engine {
                 widths: self.word_widths(),
                 // The word's own count, without what the spilled cells hold.
                 screen: self.screen.saturating_sub(head),
+                keys: Vec::new(),
             });
             self.long_word = spilled;
             return;
@@ -1117,6 +1420,7 @@ impl Engine {
             cells,
             widths: self.word_widths(),
             screen: self.screen,
+            keys: self.key_states[..self.state_index.min(MAX_BUFF)].to_vec(),
         });
     }
 
@@ -1134,6 +1438,7 @@ impl Engine {
                 cells: chunk.to_vec(),
                 widths,
                 screen: self.field_chars(chunk),
+                keys: Vec::new(),
             });
         }
     }
@@ -1159,6 +1464,7 @@ impl Engine {
             cells,
             widths,
             screen: count,
+            keys: Vec::new(),
         });
     }
 
@@ -1170,10 +1476,14 @@ impl Engine {
             cells,
             widths,
             screen,
+            keys: Vec::new(),
         });
     }
 
     fn restore_last_typing_state(&mut self) {
+        // The word that comes back was typed with other keys than the record
+        // holds (or was a bracket word already split once).
+        self.bracket_keys.clear();
         let Some(entry) = self.typing_states.pop() else {
             // Nothing comes back: no key of the field is this word's trigger
             // (`an`, Return, `/`, Backspace, `tks` must not find `/tks`).
@@ -1183,6 +1493,7 @@ impl Engine {
         self.restored_history = true;
         let screen = entry.screen;
         let widths = entry.widths;
+        let keys = entry.keys;
         self.typing_states_data = entry.cells;
         if self.typing_states_data.is_empty() {
             self.macro_key.clear();
@@ -1233,7 +1544,35 @@ impl Engine {
             self.screen = screen;
             // The word is on the field again, so its keys are the trigger.
             self.macro_key = self.typing_states_data[..len].to_vec();
+            // A backspace can bring the word back with no key of its own
+            // recorded (the entry was saved before the key that composed it).
+            // With `state_index` at 0 the next key is the only key the word
+            // has, and the spelling gate then puts that one key on the field in
+            // place of the word (`note, <<s` was `s`). The word's cells stand
+            // in for the keys it was typed with, as the legacy's buffer does.
+            if self.state_index == 0 {
+                let keys = if keys.is_empty() {
+                    &self.typing_states_data[..len]
+                } else {
+                    &keys[..]
+                };
+                self.state_index = keys.len();
+                self.key_states[..keys.len()].copy_from_slice(keys);
+            }
         }
+    }
+
+    /// Does the word start at the caret? A space ends the word there
+    /// (`space_count`), and so does punctuation: it is set aside as it types
+    /// (`special_char`). What stands in `special_char` when a bracket arrives
+    /// is text beside the word — `1[a` is a `1` and a bracket, not a bracket
+    /// word — so only characters that end a word may be there.
+    fn word_starts_here(&self) -> bool {
+        self.index == 0
+            && self
+                .special_char
+                .iter()
+                .all(|cell| is_word_break(chr_of(*cell)))
     }
 
     /// The keys of the text still before the caret when a backspace takes the
@@ -1254,10 +1593,15 @@ impl Engine {
     }
 
     fn start_new_session(&mut self) {
+        self.split_word = false;
         self.index = 0;
         self.hook.back = 0;
         self.hook.new = 0;
         self.temp_disable_key = false;
+        self.stretch = false;
+        self.tone_stretch = false;
+        self.lead_chars = 0;
+        self.bracket_keys.clear();
         self.state_index = 0;
         self.has_handled_macro = false;
         self.has_handle_quick_consonant = false;
@@ -1325,6 +1669,19 @@ impl Engine {
     /// upper-cased trigger → upper-cased expansion, otherwise just the first
     /// letter).
     fn find_macro(&mut self) -> bool {
+        // A bracket word keeps its own mark, so a shortcut is not looked up in
+        // it: the legacy types the keys as they are (`[ko]` is `[ko]`, not
+        // `[không]`), and expanding behind the mark would leave the `ơ` it
+        // typed on the field.
+        if !self.bracket_keys.is_empty() {
+            return false;
+        }
+        // The trigger must be the whole word in flight: a cell before it (the
+        // `ơ` a refused `[` typed) would survive the edit and be left in front
+        // of the expansion (`([ko` gave `(ơkhông`).
+        if self.index > self.macro_key.len() {
+            return false;
+        }
         let mut typed = String::with_capacity(self.macro_key.len() + 1);
         for cell in &self.macro_key {
             let unit = self.get_character_code(*cell);
@@ -1349,6 +1706,17 @@ impl Engine {
             &mut self.macro_out,
         );
         true
+    }
+
+    /// `find_macro` for the keys typed after a bracket: the trigger the bracket
+    /// stands in front of is what the shortcut table holds (`[ko` is `ko`).
+    /// The characters a replayed word's cells type, with no conversion: what
+    /// the field would show for them.
+    fn word_text(engine: &mut Engine) -> String {
+        let cells: Vec<u32> = (0..engine.index)
+            .map(|i| engine.get_character_code(engine.word[i]))
+            .collect();
+        engine.render(cells.into_iter())
     }
 
     /// The characters the accumulated trigger put on the field: every key that
@@ -1377,6 +1745,363 @@ impl Engine {
                 self.macro_key[0] |= CAPS_MASK;
             }
         }
+    }
+
+    /// Does the spelling gate accept the word up to `end` cells as a whole
+    /// word? The gate is read here, not run for its side effects, so the
+    /// values it holds for the word in flight stay as they were.
+    pub(crate) fn spelling_accepts(&mut self, end: usize) -> bool {
+        let saved_index = self.index;
+        let saved = (
+            self.spelling_ok,
+            self.spelling_vowel_ok,
+            self.temp_disable_key,
+        );
+        self.index = end;
+        self.check_spelling(true);
+        let accepted = self.spelling_ok && self.spelling_vowel_ok;
+        self.spelling_ok = saved.0;
+        self.spelling_vowel_ok = saved.1;
+        self.temp_disable_key = saved.2;
+        self.index = saved_index;
+        accepted
+    }
+
+    /// Does the word end with the tone key typed twice, on a closed syllable of
+    /// three letters or more with the tone on it? `dúngss`, not `necesssary`.
+    pub(crate) fn is_tone_stretch(&mut self) -> bool {
+        let n = self.index;
+        if !self.tone_stretch || n < 6 || !is_consonant(chr_of(self.cell(n - 3))) {
+            return false;
+        }
+        let mut mark = 0;
+        for i in 0..n - 2 {
+            if self.cell(i) & MARK_MASK != 0 {
+                mark = self.cell(i) & MARK_MASK;
+                break;
+            }
+        }
+        if mark == 0 {
+            return false;
+        }
+        let key = crate::transform::key_for_mark_mask(self.config.method, mark);
+        key == chr_of(self.cell(n - 1))
+            && chr_of(self.cell(n - 1)) == chr_of(self.cell(n - 2))
+            && self.spelling_accepts(n - 2)
+    }
+
+    /// A chat stretch: the word is a syllable the gate accepts followed by a
+    /// run of three or more of its last letter (`rồiii`, `vânggg`, `quáaaa`).
+    ///
+    /// These are kept instead of thrown back to raw keys, which is what
+    /// OpenKey does at the space: the words people stretch are rarely in any
+    /// spelling table, but the syllable they stretch is. Two repeats are not
+    /// enough to tell a stretch from an English word the gate happens to like
+    /// (`will`, `detest`), so the shorter ones are caught as they are typed
+    /// and flagged in `stretch`, and not here.
+    pub(crate) fn is_stretched(&mut self) -> bool {
+        self.is_stretched_over(3, 3, true)
+    }
+
+    /// The same, with the shortest syllable the person may have stretched: the
+    /// bracket before a word reads a two-cell `ơi` or `ơm` (`[ii`, `[fmmm`).
+    fn is_stretched_over(
+        &mut self,
+        shortest: usize,
+        shortest_run: usize,
+        run_le_prefix: bool,
+    ) -> bool {
+        let last = self.index;
+        if last < shortest + 1 {
+            return false;
+        }
+        // The run is of the same letter, flags and all: a horned `ư` is not
+        // the plain `u` it repeats (`swuu` is the legacy undo, not `sưuu`).
+        let repeated = self.cell(last - 1);
+        // The run may start inside the syllable it repeats (`vânggg` is `vâng`
+        // and two `g`), so try each prefix that ends in one copy of it.
+        let mut start = last - 1;
+        while start > 0 && self.cell(start - 1) == repeated {
+            start -= 1;
+        }
+        if last - start < shortest_run {
+            return false;
+        }
+        // A one- or two-letter prefix (`ư` in `wiii`, `ưi`, `ưuu`) is not a
+        // syllable a person stretches: the legacy leaves those keys as typed.
+        // The syllable is a word of three letters or more (`quá`, `dúng`,
+        // `chưa`), and the run is not longer than it, or `sư` before a run of
+        // `u` would count as one.
+        (start..last)
+            .filter(|end| *end >= shortest && (!run_le_prefix || last - end <= *end))
+            .any(|end| self.spelling_accepts(end))
+    }
+
+    /// Type raw key cells into a fresh engine, end the word with a space, and
+    /// return the word the field shows (the space dropped), with the engine
+    /// that typed it.
+    ///
+    /// The keys are the only record of what the person typed when a transform
+    /// has already eaten a cell, so re-typing them is the honest way to get the
+    /// word back. The space is typed too: it is the word end that restores a
+    /// misspelt word, and a word behind a bracket wants the same answer the
+    /// same keys would get at the end of a line.
+    fn replay(keys: &[u32], config: &Config) -> (String, Engine) {
+        // No macros: a bracket word keeps its own mark, and expanding a
+        // shortcut behind it would leave the `ơ` the mark typed on the field
+        // (`[ko]` is `[ko]`, as the legacy types it).
+        let mut engine = Engine::new(config.clone());
+        let mut text = String::new();
+        let chars: Vec<Option<char>> = keys.iter().map(|state| cell_to_char(*state)).collect();
+        for c in chars.into_iter().flatten().chain(std::iter::once(' ')) {
+            let code = if c == ' ' { Code::Space } else { Code::Char(c) };
+            match engine.feed(Key::new(code)) {
+                Edit::PassThrough { .. } => text.push(c),
+                Edit::Replace {
+                    back,
+                    text: insert,
+                    replay,
+                    ..
+                }
+                | Edit::Macro {
+                    back,
+                    text: insert,
+                    replay,
+                    ..
+                } => {
+                    for _ in 0..back {
+                        text.pop();
+                    }
+                    text.push_str(&insert);
+                    if replay != Replay::No {
+                        text.push(c);
+                    }
+                }
+            }
+        }
+        // The space was the last thing typed; the word ends before it.
+        text.pop();
+        (text, engine)
+    }
+
+    /// `[` and `{` type `ơ` at the start of a word. When what follows cannot be
+    /// a word starting with `ơ`, the bracket is a bracket: the keys after it are
+    /// typed again as a word of their own, behind the mark.
+    ///
+    /// `[tooi` gave `toi` — the bracket was gone and the tone with it — and
+    /// `[nhaf` gave the raw `[nhaf`. This port gives `[tôi` and `[nhà`, and the
+    /// words that do start with `ơ` (`ơn`, `ơi`, `ớt`) are left alone.
+    fn split_bracket_word(&mut self, handle: HookCode) -> bool {
+        if self.bracket_keys.len() < 2 {
+            return false;
+        }
+        let Some(mark @ ('[' | '{')) = cell_to_char(self.bracket_keys[0]) else {
+            return false;
+        };
+        // The `ơ` the bracket typed is still the word's first cell and the word
+        // is one: `ơn` is not a bracket followed by `n`. `ơi` and `ơm`
+        // stretched (`[iii`, `[fmmm`) are words starting with `ơ` too, and the
+        // shortest of them is two cells.
+        let still_a_horned_word = chr_of(self.cell(0)) == KEY_O
+            && self.cell(0) & TONEW_MASK != 0
+            && (self.spelling_accepts(self.index) || self.is_stretched_over(2, 2, false));
+        if still_a_horned_word {
+            return false;
+        }
+
+        // The keys are typed again as a word of their own, and only that word
+        // is replaced: a key that ended it (`[tooi,`) is beside the word and the
+        // host replays it. `]` and `}` are letters as much as ends (`[a}` is
+        // `aƯ`), so a last key that is one stays in the word; any other last
+        // key is dropped when the word does not account for it.
+        let mut keys: Vec<u32> = self.bracket_keys[1..].to_vec();
+        // A closing bracket is punctuation, not the `ư` key: `[x]` is a
+        // Markdown checkbox, and `[a}` is not a `ư` word either. It is typed
+        // after the word as the character it is, and the word is the keys
+        // before it.
+        let mut trailing = None;
+        if keys.len() > 1
+            && keys
+                .last()
+                .is_some_and(|cell| chr_of(*cell) == KEY_RIGHT_BRACKET)
+        // A closing bracket is the word's punctuation, not the `ư` key:
+        // the legacy keeps it as typed after any bracket word (`[x]`,
+        // `[a}`, `[asa]`), and turning it into `ư` loses a character the
+        // person typed and garbles the word with it.
+        {
+            // The closing bracket is typed after the word, except where the
+            // digit before it is the word's own note (`[a7` is `[a7`: the `7`
+            // marks the `a`), and then the bracket is the word's letter.
+            let before = keys.get(keys.len() - 2).map(|cell| chr_of(*cell));
+            let digit_then_close = matches!(
+                self.config.method,
+                crate::Method::Vni | crate::Method::SimpleTelex1 | crate::Method::SimpleTelex2
+            ) && before.is_some_and(is_number_key);
+            if !digit_then_close {
+                // The key as it was typed: `[d}` is `[d}`, not `[d]`.
+                trailing = keys.pop().and_then(cell_to_char);
+            }
+        }
+        let (mut text, mut inner) = Engine::replay(&keys, &self.config);
+        let mut word_text = Engine::word_text(&mut inner.clone());
+        // A key that ended the word (`[tooi,`) is beside it, and the word is
+        // the keys before that one.
+        if word_text != text && keys.len() > 1 {
+            let mut shorter = keys.clone();
+            shorter.pop();
+            let (_, bare) = Engine::replay(&shorter, &self.config);
+            // The last key added no letter to the word (a VNI digit that marks
+            // what is already marked, `[a7`): the keys stay as typed, which is
+            // what the legacy types.
+            if bare.word[..bare.index] == inner.word[..inner.index] {
+                return false;
+            }
+            // The key dropped here is the word's own closing bracket, which no
+            // vowel word can use as a letter (`[here]` is `[here]`): it is
+            // punctuation beside the word, and is typed after it. Dropping it
+            // with the key is losing a character the person typed.
+            if trailing.is_none() {
+                if let Some(cell) = keys.last() {
+                    if chr_of(*cell) == KEY_RIGHT_BRACKET {
+                        // The key as it was typed: `[d}` is `[d}`, not `[d]`.
+                        trailing = cell_to_char(*cell);
+                    }
+                }
+            }
+            keys = shorter;
+            (text, inner) = Engine::replay(&keys, &self.config);
+            word_text = Engine::word_text(&mut inner.clone());
+        }
+        if word_text != text {
+            return false;
+        }
+        self.commit_split(mark, handle, text, &inner, &keys, trailing)
+    }
+
+    /// Build the finished word's units and the edit that puts them on the
+    /// field: the mark, then the word's own cells (or, for a shortcut, the
+    /// expansion), and the history entry for the mark.
+    #[allow(clippy::too_many_arguments)]
+    fn commit_split(
+        &mut self,
+        mark: char,
+        handle: HookCode,
+        text: String,
+        inner: &Engine,
+        keys: &[u32],
+        trailing: Option<char>,
+    ) -> bool {
+        let inner_word: Vec<u32> = (0..inner.index)
+            .map(|i| self.get_character_code(inner.word[i]))
+            .collect();
+        let inner = inner.clone();
+        // The mark, then the word's own cells: those are already in the target
+        // charset, and converting the replayed text again would encode it
+        // twice (`[aacs` in TCVN3 gave `a3 63` instead of `ca 63`).
+        let mut units = Vec::with_capacity(text.len() + 1);
+        convert_text(
+            &mark.to_string(),
+            self.config.encoding.legacy_id() as usize,
+            &mut units,
+        );
+        units.extend(inner_word);
+        if let Some(c) = trailing {
+            convert_text(
+                &c.to_string(),
+                self.config.encoding.legacy_id() as usize,
+                &mut units,
+            );
+        }
+        units.truncate(MAX_BUFF);
+
+        // The hook replays the key, so the space or the punctuation that ended
+        // the word is typed after the replacement; a break key also starts a
+        // new word there, as it does after any other restore.
+        self.hook.code = handle;
+        // The characters the word has on the field: `screen`, not the cells —
+        // a bracket whose `ơ` was rewritten counts one character there and no
+        // cell, and a `ê` the keys merged counts two and one cell. The cells
+        // behind them are the edit's as well, so `back_chars` reads the new
+        // word's widths, not the `ơ` word's.
+        // The characters the word has on the field now (`screen`), and the
+        // ones the edit deletes, which is what the word had before this key
+        // (`screen_before`): a key that merged two of them leaves fewer.
+        // The characters the word has on the field: `screen` (the `ơ` a
+        // bracket typed is one of them, with no cell of its own), and never
+        // more than the field had before this key — a key that merged two
+        // characters into one leaves fewer, and the count must not reach the
+        // letter before the word (`{ofo` after `Ồ` became `o`). The cells
+        // behind the count are this edit's, so `back_chars` takes it as it is,
+        // and punctuation and spaces beside the word are not in it.
+        self.hook.back = self.screen.min(self.screen_before) as u16;
+        self.exact_back = true;
+        self.hook.new = units.len() as u16;
+        self.hook.ext = Ext::NormalKey;
+        // The mark is on the field between the word before and this one, so it
+        // is an entry of its own: a backspace over it takes it back, and the
+        // counts of the words around it stay right.
+        let mark_cell = u32::from(KEY_LEFT_BRACKET) | caps(mark == '{');
+        self.push_history(History {
+            cells: vec![mark_cell],
+            widths: vec![1],
+            screen: 1,
+            keys: Vec::new(),
+        });
+        self.lead_chars = 1;
+        for (i, unit) in units.iter().rev().enumerate() {
+            self.data[i] = *unit;
+        }
+
+        // A closing bracket is a character typed after the word, and the state
+        // the next key reads must be the one those keys leave without the
+        // mark: a Backspace over the bracket takes it back and the word comes
+        // back in flight (`[hoaif]` Backspace Backspace is `[hoài`, as
+        // `hoaif]` is). So the trailing key is fed to the re-typed word and
+        // the state it leaves is the one adopted. Its macro table is empty (the
+        // replay carries none), so feeding it cannot expand anything.
+        let after = inner;
+
+        // The word in flight is the one behind the bracket: the next key edits
+        // `tôi`, not the cells the `ơ` grew into. Its widths are the widths of
+        // the cells it now has — the old word's described the `ơ` cells, and
+        // the history entry saved after this point takes them from here.
+        self.index = after.index;
+        self.word[..after.index].copy_from_slice(&after.word[..after.index]);
+        self.key_states[..after.state_index.min(MAX_BUFF)]
+            .copy_from_slice(&after.key_states[..after.state_index.min(MAX_BUFF)]);
+        self.state_index = after.state_index;
+        for i in 0..after.index {
+            self.widths[i] = self.cell_width(after.word[i]);
+        }
+        self.widths_len = after.index;
+        // The history entry saved after this point takes its count from
+        // `screen`: it is the re-typed word's characters, not the `ơ` ones.
+        // The replayed engine is built cell by cell and never tracks a field,
+        // so its own `screen` is 0; the word's characters are its widths.
+        self.screen = self.field_chars(&after.word[..after.index]);
+        self.beyond = after.beyond;
+        // The split word is the reading the person asked for; it is not a
+        // misspelt word to throw back at the next break (`[bê]s` stays).
+        self.temp_disable_key = false;
+        // The closing bracket is on the field after the word, a character the
+        // word's cells do not cover: it is set aside like any character typed
+        // beside a word, so a backspace takes it back and counts it (`[am]`
+        // Backspace Backspace is `[am`, not `[aư`).
+        if let Some(c) = trailing {
+            self.special_char.push(match c {
+                '}' => u32::from(KEY_RIGHT_BRACKET) | caps(true),
+                _ => u32::from(KEY_RIGHT_BRACKET),
+            });
+            self.screen += 1;
+            self.beyond += 1;
+        }
+        self.macro_key.clear();
+        self.macro_key.extend_from_slice(keys);
+        // The word in flight is the re-typed one now; its keys are those, not
+        // the bracket's.
+        self.bracket_keys.clear();
+        self.split_word = true;
+        true
     }
 
     /// `vTempOffSpellChecking`: flip the gate, remembering the configured value.
@@ -1469,6 +2194,121 @@ mod tests {
         let engine = Engine::new(config.clone());
         assert_eq!(engine.config(), &config);
         assert!(engine.macros().is_empty());
+    }
+
+    /// Type `keys`, one character per key, and return the engine.
+    fn typed(keys: &str) -> Engine {
+        let mut engine = Engine::new(Config::default());
+        for c in keys.chars() {
+            engine.feed(Key::new(Code::Char(c)));
+        }
+        engine
+    }
+
+    #[test]
+    fn the_word_in_flight_is_the_keys_typed_and_the_text_composed() {
+        let mut engine = typed("tieengs");
+        let word = engine.in_flight().expect("a word");
+        assert_eq!(word.keys, "tieengs");
+        assert_eq!(word.composed, "tiếng");
+        assert_eq!(word.on_field, 5, "the word's characters on the field");
+        // Nothing in flight: a fresh engine, and one whose word was ended.
+        assert_eq!(Engine::new(Config::default()).in_flight(), None);
+        engine.feed(Key::new(Code::Space));
+        assert_eq!(
+            engine.in_flight().map(|word| word.on_field),
+            Some(0),
+            "the ended word is kept for a Backspace restore, off the field"
+        );
+    }
+
+    #[test]
+    fn no_word_is_reported_while_a_shortcut_holds_it_or_the_keys_are_unknown() {
+        // An expanded shortcut: the field holds the expansion, not the keys.
+        let mut engine = Engine::new(Config::default());
+        engine.set_macros(MacroTable::from_entries([crate::Macro::new(
+            "btw",
+            "by the way",
+        )]));
+        for c in "btw".chars() {
+            engine.feed(Key::new(Code::Char(c)));
+        }
+        assert!(engine.in_flight().is_some(), "the trigger is a word");
+
+        // A bracket word: its keys live in `bracket_keys`, so the ones this
+        // could report are not the person's.
+        let mut bracketed = typed("[tooi");
+        assert_eq!(
+            bracketed.in_flight(),
+            None,
+            "keys that are not fully known are not reported"
+        );
+    }
+
+    #[test]
+    fn a_shortcut_break_leaves_no_word_after_it() {
+        let mut engine = Engine::new(Config::default());
+        engine.set_macros(MacroTable::from_entries([crate::Macro::new(
+            "btw",
+            "by the way",
+        )]));
+        for c in "btw".chars() {
+            engine.feed(Key::new(Code::Char(c)));
+        }
+        let edit = engine.feed(Key::new(Code::Space));
+        assert!(matches!(edit, Edit::Macro { .. }), "{edit:?}");
+        assert_eq!(
+            engine.in_flight(),
+            None,
+            "the word became the expansion, so there is nothing to decide"
+        );
+    }
+
+    #[test]
+    fn a_backspace_over_the_separator_after_a_correction_deletes_one_character() {
+        // Kept, the word comes back into the engine with the count it had on
+        // the field: that is the legacy Backspace restore.
+        let mut kept = typed("is");
+        kept.feed(Key::new(Code::Space));
+        assert!(matches!(
+            kept.feed(Key::new(Code::Backspace)),
+            Edit::PassThrough { .. }
+        ));
+        assert_eq!(
+            kept.in_flight().map(|word| word.on_field),
+            Some(1),
+            "the word is back in the engine, one character on the field (`í`)"
+        );
+
+        // Forgotten (what smart typing does after it rewrote the word): the
+        // Backspace is the OS's, one character, nothing restored, and the next
+        // keys start a word that edits only itself.
+        let mut forgotten = typed("is");
+        forgotten.feed(Key::new(Code::Space));
+        forgotten.forget_last_saved_word();
+        assert!(matches!(
+            forgotten.feed(Key::new(Code::Backspace)),
+            Edit::PassThrough {
+                ext: Ext::DeleteKey
+            }
+        ));
+        assert_eq!(
+            forgotten.in_flight(),
+            None,
+            "nothing of the rewritten word may compose again"
+        );
+        assert!(matches!(
+            forgotten.feed(Key::new(Code::Char('a'))),
+            Edit::PassThrough { .. }
+        ));
+        // A mark over the fresh word rewrites that word's one character, not
+        // the text before it.
+        match forgotten.feed(Key::new(Code::Char('s'))) {
+            Edit::Replace { back, text, .. } => {
+                assert_eq!(back, 1, "the new word only: {text:?}");
+            }
+            other => panic!("a mark on the new word: {other:?}"),
+        }
     }
 
     #[test]

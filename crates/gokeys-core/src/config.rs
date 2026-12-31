@@ -100,6 +100,14 @@ pub struct Config {
     /// `RestoreIfInvalidWord` — **engine**: replace an unspellable word with the
     /// raw keys on word break.
     pub restore_if_wrong_spelling: bool,
+    /// Host: smart typing (`gokeys-smart`). At each word break the daemon asks
+    /// the word list which reading stays — the Vietnamese one the engine
+    /// composed, or the keys as they were typed — and rewrites the word when
+    /// the answer is the keys. A new setting with no legacy twin, so it ships
+    /// off; while it is on, the daemon turns the engine's own
+    /// [`Config::restore_if_wrong_spelling`] off, because one policy for the
+    /// break is what keeps `smart` and "put the keys back" from fighting.
+    pub smart_typing: bool,
     /// `vAllowConsonantZFWJ` — **engine**: `z w j f` count as consonants while
     /// spell checking.
     pub allow_consonant_zfwj: bool,
@@ -193,6 +201,7 @@ impl Config {
             free_mark: false,
             quick_telex: false,
             restore_if_wrong_spelling,
+            smart_typing: false,
             allow_consonant_zfwj: false,
             quick_start_consonant: false,
             quick_end_consonant: false,
@@ -235,6 +244,7 @@ mod tests {
         assert!(!c.free_mark);
         assert!(!c.quick_telex);
         assert!(!c.restore_if_wrong_spelling);
+        assert!(!c.smart_typing);
         assert!(!c.allow_consonant_zfwj);
         assert!(!c.quick_start_consonant);
         assert!(!c.quick_end_consonant);

@@ -26,6 +26,31 @@ use crate::tables::{
     VOWEL_COMBINE, VOWEL_FOR_MARK,
 };
 
+/// The method's key for each mark, vowel modifier and `đ`: `processing`.
+fn processing(method: crate::Method) -> [u16; 11] {
+    match method {
+        crate::Method::Vni => [
+            KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0,
+        ],
+        _ => [
+            KEY_S, KEY_F, KEY_R, KEY_X, KEY_J, KEY_A, KEY_O, KEY_E, KEY_W, KEY_D, KEY_Z,
+        ],
+    }
+}
+
+/// The key that types this mark in `method` (`s`, `f`, `r`, `x`, `j`; the VNI
+/// digits).
+pub(crate) fn key_for_mark_mask(method: crate::Method, mark: u32) -> u16 {
+    let p = processing(method);
+    match mark {
+        MARK1_MASK => p[0],
+        MARK2_MASK => p[1],
+        MARK3_MASK => p[2],
+        MARK4_MASK => p[3],
+        _ => p[4],
+    }
+}
+
 impl Engine {
     /// The legacy `IS_SPECIALKEY` handling: the keys that transform text.
     pub(crate) fn handle_main_key(&mut self, data: u16, is_caps: bool) {
@@ -234,6 +259,82 @@ impl Engine {
         }
     }
 
+    /// Where the mark goes: the vowel span of the word, and the count back to
+    /// it (the legacy `vowelWillSetMark`).
+    fn place_mark(&mut self) {
+        self.find_and_calculate_vowel(false);
+        self.vowel_will_set_mark = 0;
+        if self.vowel_count == 1 {
+            self.vowel_will_set_mark = self.vowel_end;
+            self.hook.back = (self.index - self.vowel_end as usize) as u16;
+        } else {
+            if self.config.modern_orthography {
+                self.handle_modern_mark();
+            } else {
+                self.handle_old_mark();
+            }
+            let vei = self.vowel_end as usize;
+            if self.cell(vei) & TONE_MASK != 0 || self.cell(vei) & TONEW_MASK != 0 {
+                self.vowel_will_set_mark = vei as u8;
+            }
+        }
+    }
+
+    /// The mark a tone key types (`s` is the acute; the VNI digits likewise).
+    fn mark_for_key(&self, key: u16) -> u32 {
+        let p = self.processing();
+        if key == p[0] {
+            MARK1_MASK
+        } else if key == p[1] {
+            MARK2_MASK
+        } else if key == p[2] {
+            MARK3_MASK
+        } else if key == p[3] {
+            MARK4_MASK
+        } else {
+            MARK5_MASK
+        }
+    }
+
+    /// A third press of the tone key that just took the tone off: a closed
+    /// syllable keeps its tone and the two keys stay letters (`dungsss` is
+    /// `dúngss`). The key of this press is already a cell of the word; false
+    /// when the word is not that shape.
+    pub(crate) fn keep_stretched_tone(&mut self, mark_key: u16) -> bool {
+        let n = self.index;
+        // The syllable is three letters or more: `dúng` is four cells, and a
+        // merged `ê` of an English word (`rêc`) is three.
+        if n < 6 || self.chr(n - 1) != mark_key || self.chr(n - 2) != mark_key {
+            return false;
+        }
+        let syllable_end = n - 2;
+        // The tone key is not a letter of the syllable, and the syllable is a
+        // word of three letters or more.
+        if (0..syllable_end).any(|i| self.chr(i) == mark_key)
+            || !is_consonant(self.chr(syllable_end - 1))
+            || !self.spelling_accepts(syllable_end)
+        {
+            return false;
+        }
+        self.place_mark();
+        let vws = self.vowel_will_set_mark as usize;
+        if self.vowel_count == 0 {
+            return false;
+        }
+        let mark = self.mark_for_key(mark_key);
+        self.set_cell(vws, self.cell(vws) | mark);
+        for i in 0..n {
+            self.data[n - 1 - i] = self.get_character_code(self.cell(i));
+        }
+        self.hook.code = HookCode::WillProcess;
+        self.hook.back = n as u16;
+        self.hook.new = n as u16;
+        self.hook.ext = crate::edit::Ext::NormalKey;
+        self.temp_disable_key = true;
+        self.tone_stretch = true;
+        true
+    }
+
     /// `findAndCalculateVowel`: where the vowel span of the word is.
     pub(crate) fn find_and_calculate_vowel(&mut self, for_grammar: bool) {
         self.vowel_count = 0;
@@ -321,6 +422,18 @@ impl Engine {
             }
         }
         false
+    }
+
+    /// Would the doubled letter make `ư` + `â`? That pair is not Vietnamese,
+    /// so a second `a` right after a `ư` at the end of the word is the letter
+    /// again and not the modifier (`chưa` + `a`).
+    fn circumflex_after_a_horned_u(&self, data: u16) -> bool {
+        let last = self.index.wrapping_sub(1);
+        data == KEY_A
+            && last >= 2
+            && self.chr(last) == data
+            && self.chr(last - 1) == KEY_U
+            && self.cell(last - 1) & TONEW_MASK != 0
     }
 
     /// `handleModernMark`: `hoá`, and the rules that keep `uy` and `oa` apart.
@@ -499,23 +612,7 @@ impl Engine {
         self.hook.back = 0;
         self.hook.new = 0;
 
-        self.find_and_calculate_vowel(false);
-        self.vowel_will_set_mark = 0;
-
-        if self.vowel_count == 1 {
-            self.vowel_will_set_mark = self.vowel_end;
-            self.hook.back = (self.index - self.vowel_end as usize) as u16;
-        } else {
-            if self.config.modern_orthography {
-                self.handle_modern_mark();
-            } else {
-                self.handle_old_mark();
-            }
-            let vei = self.vowel_end as usize;
-            if self.cell(vei) & TONE_MASK != 0 || self.cell(vei) & TONEW_MASK != 0 {
-                self.vowel_will_set_mark = vei as u8;
-            }
-        }
+        self.place_mark();
 
         let vws = self.vowel_will_set_mark as usize;
         // A second press of the same tone takes it off again.
@@ -572,8 +669,23 @@ impl Engine {
 
     /// `insertAOE`: a doubled `a`/`e`/`o` (or VNI `6`) adds the `^`/`ơ` modifier.
     fn insert_aeo(&mut self, data: u16, is_caps: bool) {
-        let _ = is_caps;
         self.find_and_calculate_vowel(false);
+
+        // `ư` + `â` is not a cluster: a second `a` after `chưa` is a chat
+        // stretch, not a circumflex (`chưaa`, where OpenKey gives the
+        // unspellable `chưâ`). Tested before the horn comes off below, which
+        // turns every `ưa` into a `ua` that would take the `â`.
+        if self.config.method != crate::Method::Vni
+            && self.circumflex_after_a_horned_u(data)
+            && self.spelling_accepts(self.index)
+        {
+            self.hook.code = HookCode::DoNothing;
+            self.hook.back = 0;
+            self.hook.new = 0;
+            self.stretch = true;
+            self.insert_key(data, is_caps, true);
+            return;
+        }
 
         for ii in self.vowel_start as usize..=self.vowel_end as usize {
             self.set_cell(ii, self.cell(ii) & !TONEW_MASK);
@@ -639,16 +751,18 @@ impl Engine {
                 self.hook.code = HookCode::WillProcess;
 
                 if self.chr(vsi) == KEY_U && self.chr(vsi + 1) == KEY_O {
-                    if vsi >= 2
-                        && self.cell(vsi - 2) == u32::from(KEY_T)
-                        && self.cell(vsi - 1) == u32::from(KEY_H)
-                    {
-                        // "thuở": the modifier goes on the `o`
-                        self.set_cell(vsi + 1, self.cell(vsi + 1) | TONEW_MASK);
-                        if vsi + 2 < self.index && self.chr(vsi + 2) == KEY_N {
-                            self.set_cell(vsi, self.cell(vsi) | TONEW_MASK);
-                        }
-                    } else if vsi >= 1 && self.cell(vsi - 1) == u32::from(KEY_Q) {
+                    // `uơ` after an onset that ends in `h` — `huơ`, `khuơ`,
+                    // `thuở` — and the `u` of `qu`. `ươ` needs a closing
+                    // consonant (`hương`) or a tail (`hươu`); when one arrives,
+                    // `check_grammar` adds the `ư` (`huowng` -> `hương`).
+                    let h_onset = vsi >= 1 && self.chr(vsi - 1) == KEY_H;
+                    let q_onset = vsi >= 1 && self.chr(vsi - 1) == KEY_Q;
+                    let closed = vsi + 2 < self.index
+                        && matches!(
+                            self.chr(vsi + 2),
+                            KEY_N | KEY_C | KEY_M | KEY_P | KEY_T | KEY_U
+                        );
+                    if (h_onset || q_onset) && !closed {
                         self.set_cell(vsi + 1, self.cell(vsi + 1) | TONEW_MASK);
                     } else {
                         self.set_cell(vsi, self.cell(vsi) | TONEW_MASK);
@@ -893,6 +1007,13 @@ impl Engine {
 
     /// `checkRestoreIfWrongSpelling`: put the raw keys back on a word break.
     pub(crate) fn check_restore_if_wrong_spelling(&mut self, handle: HookCode) -> bool {
+        // A stretched word is not a misspelt one: `rồiii` is `rồi` plus two
+        // `i`, and going back to `roofiii` loses the syllable the person typed.
+        // A tone key typed twice after a closed syllable is the same kind of
+        // repeat (`dungsss`).
+        if self.stretch || self.is_stretched() || self.is_tone_stretch() || self.split_word {
+            return false;
+        }
         for ii in 0..self.index {
             if !is_consonant(self.chr(ii))
                 && (self.cell(ii) & MARK_MASK != 0
@@ -933,10 +1054,19 @@ impl Engine {
         // both letters once a closing consonant follows.
         if self.index >= 3 {
             for i in (0..self.index).rev() {
-                if matches!(self.chr(i), KEY_N | KEY_C | KEY_I | KEY_M | KEY_P | KEY_T)
-                    && i >= 2
+                // `u` as well: `hươu`, `khươu`. The `u` of `qu` is the onset's
+                // own letter, so it never counts.
+                if matches!(
+                    self.chr(i),
+                    KEY_N | KEY_C | KEY_I | KEY_M | KEY_P | KEY_T | KEY_U
+                ) && i >= 2
                     && self.chr(i - 1) == KEY_O
                     && self.chr(i - 2) == KEY_U
+                    // A `u` tail needs a consonant onset: `hươu` is a word,
+                    // `ưou` and `auơu` are letters the legacy leaves alone.
+                    && (!matches!(self.chr(i), KEY_U)
+                        || (i >= 3 && self.chr(i - 3) == KEY_H))
+                    && !(i >= 3 && self.chr(i - 3) == KEY_Q)
                     && (self.cell(i - 1) & TONEW_MASK != 0) != (self.cell(i - 2) & TONEW_MASK != 0)
                 {
                     self.set_cell(i - 2, self.cell(i - 2) | TONEW_MASK);
@@ -981,14 +1111,7 @@ impl Engine {
     // ---- which key is which, per input method --------------------------
 
     fn processing(&self) -> [u16; 11] {
-        match self.config.method {
-            crate::Method::Vni => [
-                KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0,
-            ],
-            _ => [
-                KEY_S, KEY_F, KEY_R, KEY_X, KEY_J, KEY_A, KEY_O, KEY_E, KEY_W, KEY_D, KEY_Z,
-            ],
-        }
+        processing(self.config.method)
     }
 
     fn is_key_s(&self, key: u16) -> bool {

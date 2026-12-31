@@ -323,11 +323,20 @@ fn golden_vectors_match_the_case_schema() {
 ///
 /// * `macro.enter.then`: a shortcut ended by Return starts the next word, so a
 ///   list of shortcuts expands on every line and not every other one (#307).
-const DELIBERATE: &[(&str, &str, u32)] = &[(
-    "macro.enter.then",
-    "6b 68 c3 b4 6e 67 0a 6b 68 c3 b4 6e 67 20",
-    12,
-)];
+/// * `macro.tab`: Tab ends a shortcut like Return does (docs/05 10a).
+/// * `reopened.e`: the word a Backspace brings back has its own keys again, so
+///   the key after it extends the word instead of replacing it (`lookins`, not
+///   the legacy's `s`); the same fault is in the legacy without a bracket
+///   (`note, <<s` is `s ` there), so no bracket is involved (#465 1).
+const DELIBERATE: &[(&str, &str, u32)] = &[
+    (
+        "macro.enter.then",
+        "6b 68 c3 b4 6e 67 0a 6b 68 c3 b4 6e 67 20",
+        12,
+    ),
+    ("macro.tab", "6b 68 c3 b4 6e 67 09", 6),
+    ("reopened.e", "6c 6f 6f 6b 69 6e 73 20 74 6f", 10),
+];
 
 #[test]
 fn golden_vectors_replay() {

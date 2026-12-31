@@ -885,21 +885,21 @@ fn a_macro_expands_on_enter() {
     keys.push(Key::new(Code::Char('o')));
     keys.push(Key::new(Code::Space));
     assert_eq!(field(vn.clone(), &keys), "không không ");
-    // A quick end consonant is not a macro key: Tab is not a macro break.
+    // Tab ends a shortcut like Return does (docs/05 10a), and the tab is typed
+    // after the expansion.
     let mut tab = ko.clone();
     tab.pop();
     tab.push(Key::new(Code::Tab));
-    assert_eq!(field(vn.clone(), &tab), "ko\t");
-    // English mode has its own matcher (`vEnglishMode`) and the legacy runs it
-    // on Space only, so Return types the word — with the switches on, Space
-    // still expands.
+    assert_eq!(field(vn.clone(), &tab), "không\t");
+    // English mode has its own matcher (`vEnglishMode`) with the same ends:
+    // Return and Space both expand.
     let english = Config {
         use_macro: true,
         use_macro_in_english_mode: true,
         language: Language::English,
         ..telex()
     };
-    assert_eq!(field(english.clone(), &ko), "ko\n");
+    assert_eq!(field(english.clone(), &ko), "không\n");
     let mut english_space = ko.clone();
     english_space.pop();
     english_space.push(Key::new(Code::Space));
@@ -967,6 +967,19 @@ fn a_word_comes_back_from_history_with_its_own_length() {
             if w1.is_empty() {
                 continue;
             }
+            // The text the boundary leaves: a word that starts with a bracket
+            // settles when the word ends (`[a` is `ơa` in flight and `[a` at
+            // the space), so the expectation is the field just before `w2`.
+            let first = {
+                let mut engine = Engine::new(config.clone());
+                let mut text = String::new();
+                let typed = format!("{w1} ");
+                for c in typed.chars() {
+                    type_key(&mut engine, &mut text, c, &typed);
+                }
+                text.pop();
+                text
+            };
             for w2 in &words {
                 if w2.is_empty() {
                     continue;
@@ -980,11 +993,7 @@ fn a_word_comes_back_from_history_with_its_own_length() {
                 for c in keys.chars() {
                     type_key(&mut engine, &mut text, c, &keys);
                 }
-                assert_eq!(
-                    text,
-                    field(config.clone(), w1),
-                    "{name}: {keys:?} did not come back to {w1:?}"
-                );
+                assert_eq!(text, first, "{name}: {keys:?} did not come back to {w1:?}");
             }
         }
     }
@@ -1252,5 +1261,349 @@ fn a_restored_word_loses_nothing() {
             type_key(&mut engine, &mut text, c, keys);
         }
         assert_eq!(text, expected, "{name}: {keys:?}");
+    }
+}
+
+/// Chat stretches: a syllable plus repeats of its last letter is what people
+/// type (`rồiii`, `dúngss`), and OpenKey throws the whole word back to raw keys
+/// at the space, losing the syllable. A4 and A5 come from the same family.
+#[test]
+fn a_stretched_word_keeps_its_syllable() {
+    let cfg = Config {
+        restore_if_wrong_spelling: true,
+        ..telex()
+    };
+    for (keys, expected) in [
+        ("r o o f i i i", "rồiii"),
+        ("v a a n g g g", "vânggg"),
+        ("d d u o w c j j j", "đượcjj"),
+        // The second press is the legacy undo; the third in a row is the
+        // stretch (`dungss` is `dungs`, `dungsss` is `dúngss`).
+        ("d u n g s s s", "dúngss"),
+        ("d u n g s s", "dungs"),
+        ("t e n s s", "tens"),
+        ("q u a s a a a a", "quáaaa"),
+        ("c h u w a a", "chưaa"),
+    ] {
+        assert_eq!(
+            field_tokens(cfg.clone(), &format!("{keys} sp")),
+            format!("{expected} "),
+            "{keys:?}"
+        );
+    }
+    // Without the setting, nothing restored the word before, and nothing does
+    // now.
+    assert_eq!(field_tokens(telex(), "v a a n g g g sp"), "vânggg ");
+    // A word the gate rejects is still restored, not stretched.
+    assert_eq!(field_tokens(cfg.clone(), "w o r k sp"), "work ");
+}
+
+/// `huow` is `huơ`, not `hươ`: `uơ` after an onset that ends in `h` is its own
+/// cluster (`huơ`, `khuơ`, `thuở`), and `ươ` needs a closing consonant or a
+/// tail, which `check_grammar` supplies when one arrives (A4).
+#[test]
+fn uo_after_h_takes_the_horn_on_the_o() {
+    for (keys, expected) in [
+        ("h u o w", "huơ"),
+        ("k h u o w", "khuơ"),
+        ("h u o w r", "huở"),
+        ("h u o w n g", "hương"),
+        ("h u o w u", "hươu"),
+        ("k h u o w u", "khươu"),
+        ("t h u o w r", "thuở"),
+        ("t h u o w n g", "thương"),
+        ("q u o w", "quơ"),
+        ("m u o w n", "mươn"),
+    ] {
+        assert_eq!(
+            field_tokens(telex(), &format!("{keys} sp")),
+            format!("{expected} "),
+            "{keys:?}"
+        );
+    }
+}
+
+/// `ưâ` is not a cluster, so a second `a` after `chưa` is a stretched `chưa`
+/// and not a circumflex (A5).
+#[test]
+fn a_second_a_after_u_horn_does_not_make_a_circumflex() {
+    for (keys, expected) in [
+        ("c h u w a a", "chưaa"),
+        ("c h u w a a sp", "chưaa "),
+        ("c h u a a", "chuâ"),
+        ("c h u a a n", "chuân"),
+        ("c h u w a", "chưa"),
+    ] {
+        assert_eq!(field_tokens(telex(), keys), expected, "{keys:?}");
+    }
+}
+
+/// A shortcut completes on the same ends in both modes: Space, Return, Tab and
+/// `. , ! ? ; : ) ] } " '`. A bracket or a quote before it is beside the
+/// shortcut, not part of the trigger, so `(ko)` leaves its brackets alone; a
+/// slash keeps its command (`/ko`), a digit stays in the word (`5h30`, `h3`).
+#[test]
+fn a_shortcut_completes_on_the_same_ends_in_both_modes() {
+    use gokeys_core::{Language, Macro, MacroTable};
+    let macros = MacroTable::from_entries([
+        Macro::new("ko", "không"),
+        Macro::new("btw", "by the way"),
+        Macro::new("h", "hello"),
+    ]);
+    let field = |config: Config, keys: &str| {
+        let mut engine = Engine::new(config);
+        engine.set_macros(macros.clone());
+        let mut text = String::new();
+        for token in keys.split_whitespace() {
+            let (key, typed) = token_key(token);
+            match engine.feed(key) {
+                Edit::PassThrough { .. } => text.push_str(typed),
+                Edit::Replace {
+                    back,
+                    text: insert,
+                    replay,
+                    ..
+                } => {
+                    for _ in 0..back {
+                        text.pop();
+                    }
+                    text.push_str(&insert);
+                    if replay != Replay::No {
+                        text.push_str(typed);
+                    }
+                }
+                Edit::Macro {
+                    back, text: insert, ..
+                } => {
+                    for _ in 0..back {
+                        text.pop();
+                    }
+                    text.push_str(&insert);
+                    text.push_str(typed);
+                }
+            }
+        }
+        text
+    };
+    let vn = Config {
+        use_macro: true,
+        ..telex()
+    };
+    let english = Config {
+        use_macro: true,
+        use_macro_in_english_mode: true,
+        language: Language::English,
+        ..telex()
+    };
+    for (keys, expected) in [
+        ("k o !", "không!"),
+        ("k o ?", "không?"),
+        ("k o ;", "không;"),
+        ("k o :", "không:"),
+        ("k o )", "không)"),
+        ("k o \"", "không\""),
+        ("k o '", "không'"),
+        ("k o tab", "không\t"),
+        ("( k o )", "(không)"),
+        ("\" k o \"", "\"không\""),
+        ("' k o '", "'không'"),
+        ("b t w .", "by the way."),
+        // A slash command, a digit and a mark inside the word keep it as typed.
+        ("/ k o", "/ko"),
+        ("/ h", "/h"),
+        ("5 h 3 0", "5h30"),
+        ("h 3", "h3"),
+    ] {
+        assert_eq!(field(vn.clone(), keys), expected, "vi {keys:?}");
+    }
+    for (keys, expected) in [
+        ("k o !", "không!"),
+        ("k o )", "không)"),
+        ("k o ]", "không]"),
+        ("k o }", "không}"),
+        ("k o tab", "không\t"),
+        ("k o ret", "không\n"),
+        // English mode has no bracket mark: `[` is a punctuation key, the word
+        // is `ko`, and the shortcut expands as it does after any break. In
+        // Vietnamese the same keys are a bracket word and stay as typed (see
+        // `a_bracket_before_a_word_stays_a_bracket`, #457 2).
+        ("[ k o ]", "[không]"),
+        ("{ k o }", "{không}"),
+        ("( k o )", "(không)"),
+        ("/ k o", "/ko"),
+        ("b t w .", "by the way."),
+    ] {
+        assert_eq!(field(english.clone(), keys), expected, "en {keys:?}");
+    }
+    // The trigger of the shortcut that just expanded cannot fire again from the
+    // keys before it: `ko` then `p p` must not expand the second `p`.
+    assert_eq!(field(vn.clone(), "k o - p p sp"), "không-pp ");
+}
+
+/// A bracket before a word is a bracket, not an eaten `ơ` (A3): when what
+/// follows cannot be a Vietnamese word starting with `ơ`, the mark stays and
+/// the word behind it is typed as a word of its own. `[tooi` gave `toi` (the
+/// bracket and the tone gone) and `[nhaf` gave the raw `[nhaf`.
+#[test]
+fn a_bracket_before_a_word_stays_a_bracket() {
+    let cfg = Config {
+        restore_if_wrong_spelling: true,
+        ..telex()
+    };
+    for (keys, expected) in [
+        ("[ t o o i sp", "[tôi "),
+        ("[ n h a f sp", "[nhà "),
+        ("{ t o o i sp", "{tôi "),
+        // The words that do start with `ơ` are left alone.
+        ("[ n sp", "ơn "),
+        ("[ i sp", "ơi "),
+        ("[ t s sp", "ớt "),
+    ] {
+        assert_eq!(field_tokens(cfg.clone(), keys), expected, "{keys:?}");
+    }
+    // The same with the setting off: the bracket is not a spelling question.
+    for (keys, expected) in [("[ t o o i sp", "[tôi "), ("[ n sp", "ơn ")] {
+        assert_eq!(field_tokens(telex(), keys), expected, "{keys:?}");
+    }
+    // A backspace then a key edits the split word exactly as it edits `[` +
+    // the same keys: no doubled letter, and the tone stays where the same keys
+    // put it.
+    for (keys, expected) in [
+        ("[ b i e e n sp", "[biên "),
+        ("[ a } sp", "[a} "),
+        ("[ a 7 sp", "[a7 "),
+    ] {
+        let with = field_tokens(cfg.clone(), keys);
+        let without = field_tokens(cfg.clone(), &keys[2..]);
+        assert_eq!(with, format!("[{without}"), "{keys:?}");
+        assert_eq!(with, expected, "{keys:?}");
+    }
+    // `ơi` and `ơm` stretched are words starting with `ơ` too.
+    for (keys, expected) in [
+        ("[ i i sp", "ơii "),
+        ("[ i i i sp", "ơiii "),
+        ("[ m m sp", "ơmm "),
+        ("[ f m m m sp", "ờmmm "),
+    ] {
+        assert_eq!(field_tokens(telex(), keys), expected, "{keys:?}");
+    }
+    // (The three-in-a-row cases are VNI's: in Telex those keys were never a
+    // word in the legacy engine either, `ơwww`, so only VNI is asserted.)
+    // A closing bracket is not the `ư` key (#446 3).
+    for (keys, expected) in [("[ x ] sp", "[x] "), ("{ x } sp", "{x} ")] {
+        assert_eq!(field_tokens(cfg.clone(), keys), expected, "{keys:?}");
+    }
+    // A shortcut behind a bracket does not expand: the bracket is the word's
+    // own mark, and the legacy types the keys as they are (`[ko` is `[ko`).
+    // Expanding there leaves the `ơ` the mark typed in front of the expansion
+    // (`([ko` gave `(ơkhông`), which is #457 2.
+    use gokeys_core::{Macro, MacroTable};
+    let cfg = Config {
+        use_macro: true,
+        ..cfg
+    };
+    let mut macros = MacroTable::from_entries([Macro::new("ko", "không")]);
+    macros.insert(Macro::new("btw", "by the way"));
+    for (keys, expected) in [
+        ("[ k o sp", "[ko "),
+        ("{ k o sp", "{ko "),
+        ("[ k o ] sp", "[ko] "),
+        ("[ b t w sp", "[btw "),
+        // After a word, not only at the start of the text (#446 2).
+        ("a sp [ k o sp", "a [ko "),
+        ("a sp [ k o , sp", "a [ko, "),
+        ("a sp { k o sp", "a {ko "),
+        // After Return, Tab and `(` the legacy types the keys, and so do we
+        // (#457 2): the `ơ` the bracket typed must not stay on the field.
+        ("( [ k o sp", "([ko "),
+        ("a sp ( [ k o sp", "a ([ko "),
+        ("a ret [ k o sp", "a\n[ko "),
+        ("a tab [ k o sp", "a\t[ko "),
+        // The bracket is not lost at the end of this one either (#457 1).
+        ("[ h e r e ] sp", "[hể] "),
+        ("[ m a r i a ] sp", "[maria] "),
+        ("[ a r o u s e ] sp", "[arouse] "),
+        // A backspace after the closing bracket takes the bracket and leaves
+        // the word whole: the word's cells are on the field, and the edit
+        // counts them (#459 1). `[hoaif]` is `[hoài]`.
+        ("[ h o a i f ] sp bs bs", "[hoài"),
+        ("[ a a m ] sp bs s sp", "[âm]s "),
+        ("[ a m ] sp bs s sp", "[am]s "),
+        ("[ n h a f ] , sp bs bs s sp", "[nhà]s "),
+        // Without a closing bracket the word is on the field whole, and the
+        // edits it takes are those of the word without the mark (#463): the
+        // split's count is the re-typed word's characters, not 0.
+        ("[ a i sp bs s sp", "[ái "),
+        ("[ a a m sp bs s sp", "[ấm "),
+        ("[ t o o i sp bs s sp", "[tối "),
+        ("[ b o a n j sp bs bs sp", "[bọa "),
+        ("[ a i , sp bs bs s sp", "[ái "),
+        ("[ a a m ] , sp bs bs bs s sp", "[ấm "),
+        // With restore on, the word the backspace brought back has no key of
+        // its own recorded; the spelling gate must not put the one key that
+        // followed it on the field in place of the word (`[note, <<s` was
+        // `[s`), and the split word must be checked like any other once the
+        // bracket is gone (`[note <s` was `[noté`).
+        ("[ n o t e , sp bs bs s sp", "[notes "),
+        ("[ f i l e . sp bs bs s sp", "[files "),
+        ("[ n o t e , bs s sp", "[notes "),
+        ("[ n o t e sp bs s sp", "[notes "),
+        ("[ f i l e sp bs s sp", "[files "),
+        // #467: the same rows with an accented word.
+        ("[ t i e e n g s , sp bs bs b sp", "[tieengsb "),
+        // The same fault without a bracket, as in the legacy (`note, <<s` was
+        // `s `).
+        ("n o t e , sp bs bs s sp", "notes "),
+        ("f i l e , sp bs bs s sp", "files "),
+        // The keys a word brings back must be raw keys, not its composed cells:
+        // a cell with a tone types nothing where it is put down, so an accented
+        // word lost its letters (`tieengs, <<b` was `tingb `, #467).
+        ("t i e e n g s , sp bs bs b sp", "tieengsb "),
+        ("c h a o f , sp bs bs b sp", "chaofb "),
+        ("[ t i e e n g s , sp bs bs b sp", "[tieengsb "),
+        // The comma puts the raw keys back, so the word on the field has its
+        // own characters; the entry must keep that count, or the next restore
+        // deletes one more and the word doubles (`mmarkets`, #469 1).
+        ("m a r k e t , sp bs bs s sp", "markets "),
+        ("b a n a n a , sp bs bs s sp", "bananas "),
+        ("r o y f , sp bs bs bs s sp", "roys "),
+    ] {
+        let mut engine = Engine::new(cfg.clone());
+        engine.set_macros(macros.clone());
+        let mut text = String::new();
+        for token in keys.split_whitespace() {
+            let (key, typed) = token_key(token);
+            feed(&mut engine, &mut text, key, typed, keys);
+        }
+        assert_eq!(text, expected, "{keys:?}");
+    }
+    // VNI spells the word with digits: `9` is `đ`, `6` is `â`.
+    let vni_cfg = Config {
+        method: Method::Vni,
+        use_macro: false,
+        ..cfg
+    };
+    for (keys, expected) in [("[ d 9 a 6 y sp", "[đây "), ("{ d 9 a 6 y sp", "{đây ")] {
+        assert_eq!(field_tokens(vni_cfg.clone(), keys), expected, "{keys:?}");
+    }
+    // VNI keeps every letter of a run too (#446 1): 1,129 words lost one.
+    for (keys, expected) in [
+        ("[ w w w . a sp", "[www.a "),
+        ("[ z z z sp", "[zzz "),
+        ("[ h m m m sp", "[hmmm "),
+    ] {
+        assert_eq!(
+            field_tokens(vni_cfg.clone(), keys),
+            expected,
+            "vni {keys:?}"
+        );
+    }
+    // A digit that marks nothing and a closing bracket keep their place too.
+    for (keys, expected) in [("[ a 7 sp", "[a7 "), ("[ x ] sp", "[x] ")] {
+        assert_eq!(
+            field_tokens(vni_cfg.clone(), keys),
+            expected,
+            "vni {keys:?}"
+        );
     }
 }
