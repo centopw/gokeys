@@ -32,7 +32,7 @@ data/smart/
   lexicon/teencode.tsv  410 teencode entries
   lexicon/pairs-vi.tsv  28,809 Vietnamese word pairs + how much likelier
   lexicon/pairs-en.tsv  27,842 English word pairs + how much likelier
-  lexicon/borrowed.tsv  73 English words Vietnamese borrows + frequency
+  lexicon/borrowed.tsv  86 English words Vietnamese borrows + frequency
   lexicon/names.tsv   103 names + how often they were seen
   build_pairs.py      builds the pair lists, borrowed.tsv and names.tsv
   check.py            validator for everything above
