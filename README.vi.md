@@ -15,6 +15,7 @@
 - **Đổi Việt / Anh bằng một phím tắt.** Nhấn <kbd>⌥</kbd> <kbd>Z</kbd>. Thanh menu hiện **V** hoặc **E**.
 - **Nhớ theo từng ứng dụng.** Chat thì gõ tiếng Việt, viết code thì gõ tiếng Anh, không cần đổi tay.
 - **Gõ tắt.** Gõ `vn` ra `Việt Nam`.
+- **Gõ thử trước.** Cửa sổ cài đặt có ô gõ thử, dùng được ngay cả khi chưa cấp quyền.
 - **Nhiều bảng mã.** Gõ và chuyển mã Unicode, TCVN3 (ABC), VNI Windows, Unicode tổ hợp và CP1258.
 - **Báo rõ khi có lỗi.** Khi macOS chặn goKeys hoặc ứng dụng khác khoá bàn phím, menu cho biết lý do và cách xử lý.
 - **Riêng tư.** goKeys không kết nối mạng và không lưu những gì bạn gõ.
@@ -26,9 +27,19 @@
 | macOS 12 trở lên, chip Apple và Intel | **Bản thử nghiệm (beta).** Tác giả dùng hằng ngày. |
 | Windows, Linux | Chưa dùng được. Đã có mã nguồn nhưng chưa có bản cài đặt. |
 
-**Gõ thông minh (thử nghiệm).** Tự nhận biết từng từ, nên gõ được `tôi quên password rồi` mà không cần đổi qua lại. Tính năng này tắt sẵn; bật trong **Tất cả cài đặt → Chính tả và dấu**. Từ nào sai thì nhấn <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>Z</kbd> để đổi lại. Chỉ dùng với bảng mã Unicode, và hợp với Telex hơn VNI.
+**Gõ thông minh (thử nghiệm).** Tự nhận biết từng từ, nên gõ được `tôi quên password rồi` mà không cần đổi qua lại. Tính năng này tắt sẵn; bật **Gõ thông minh** ở trang **Bộ gõ** trong cửa sổ cài đặt. Từ nào sai thì nhấn <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>Z</kbd> để đổi lại. Chỉ dùng với bảng mã Unicode.
 
 ## Cài đặt trên Mac
+
+Dùng [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask centopw/tap/gokeys
+```
+
+Nếu Homebrew báo tap chưa được tin cậy, chạy `brew trust --cask centopw/tap/gokeys` rồi thử lại. Nếu đã cài goKeys bằng tay, thoát ứng dụng rồi thêm `--force` để Homebrew quản lý bản đó; cài đặt của bạn vẫn giữ nguyên. Sau đó mở goKeys và làm tiếp từ bước 3.
+
+Hoặc cài bằng tay:
 
 1. Tải **goKeys.dmg** ở trang [Releases](https://github.com/centopw/gokeys/releases) rồi mở ra.
 2. Kéo **goKeys** vào **Applications**.
@@ -38,9 +49,11 @@
 
 Thanh menu hiện chữ **V** là gõ được.
 
+**Cập nhật:** chạy `brew upgrade --cask gokeys` rồi mở lại goKeys; chưa mở lại thì chưa gõ được. Nếu không dùng Homebrew, thoát goKeys, tải **goKeys.dmg** mới và thay ứng dụng cũ. [Các thay đổi (tiếng Anh)](CHANGELOG.md).
+
 **Khi cập nhật từ bản 0.2.0 trở về trước** cần cấp quyền lại một lần: xoá goKeys khỏi danh sách **Trợ năng** bằng nút **–** rồi thêm lại. Nếu goKeys còn nằm trong mục **Giám sát đầu vào** thì xoá ở đó và không cần thêm lại: goKeys không dùng quyền này nữa, và mục cũ sẽ chặn việc gõ. Từ bản 0.3.0, các lần cập nhật sau giữ nguyên quyền. macOS vẫn có thể yêu cầu bấm **Vẫn mở** (bước 3) với mỗi bản mới tải về, vì goKeys chưa đăng ký với Apple.
 
-**Gỡ cài đặt:** tắt **Khởi động cùng máy** trong cửa sổ cài đặt, thoát goKeys trên thanh menu rồi kéo ứng dụng vào Thùng rác. Cài đặt vẫn nằm trong `~/Library/Application Support/gokeys`; muốn xoá hết thì xoá cả thư mục này.
+**Gỡ cài đặt:** với Homebrew, chạy `brew uninstall --cask gokeys`; thêm `--zap` để xoá cả cài đặt. Nếu không dùng Homebrew, tắt **Khởi động cùng máy** trong cửa sổ cài đặt, thoát goKeys trên thanh menu rồi kéo ứng dụng vào Thùng rác. Cài đặt vẫn nằm trong `~/Library/Application Support/gokeys`; muốn xoá hết thì xoá cả thư mục này.
 
 ## Khi không gõ được
 

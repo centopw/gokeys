@@ -17,6 +17,7 @@ Your keyboard has no `ế` or `ư`. goKeys turns ordinary keys into Vietnamese l
 - **Switch with one shortcut.** Press <kbd>⌥</kbd> <kbd>Z</kbd> to go between Vietnamese and English. The menu bar shows **V** or **E**.
 - **Remembers each app.** Vietnamese in your chat app, English in your code editor, without switching by hand.
 - **Gõ tắt (text shortcuts).** Type `vn`, get `Việt Nam`.
+- **Try it first.** The settings window has a box to test your typing style before you give any permission.
 - **Old documents.** Types and converts Unicode, TCVN3 (ABC), VNI Windows, Unicode tổ hợp and CP1258.
 - **Tells you when something is wrong.** If macOS blocks goKeys or another app locks the keyboard, the menu says so and says what to do.
 - **Private.** goKeys has no network code and never saves what you type.
@@ -28,9 +29,19 @@ Your keyboard has no `ế` or `ư`. goKeys turns ordinary keys into Vietnamese l
 | macOS 12 or newer, Apple silicon and Intel | **Beta.** Used every day by its author. |
 | Windows, Linux | Not usable yet. The code is here, but there is no app to install. |
 
-**Smart typing (experimental).** goKeys can decide word by word, so `tôi quên password rồi` works without switching languages. It is off until you turn on **Gõ thông minh** in the settings window. If it gets a word wrong, press <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>Z</kbd> to flip it. It works with Unicode only, and better with Telex than with VNI.
+**Smart typing (experimental).** goKeys can decide word by word, so `tôi quên password rồi` works without switching languages. It is off until you turn on **Gõ thông minh** in the settings window. If it gets a word wrong, press <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>Z</kbd> to flip it. It works with Unicode only.
 
 ## Install on a Mac
+
+With [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask centopw/tap/gokeys
+```
+
+If Homebrew says the tap is not trusted, run `brew trust --cask centopw/tap/gokeys` and try again. If you already installed goKeys by hand, quit it first and add `--force`, so Homebrew takes over that copy; your settings stay. Then open goKeys and go on from step 3.
+
+Or by hand:
 
 1. Download **goKeys.dmg** from [Releases](https://github.com/centopw/gokeys/releases) and open it.
 2. Drag **goKeys** onto **Applications**.
@@ -40,9 +51,11 @@ Your keyboard has no `ế` or `ư`. goKeys turns ordinary keys into Vietnamese l
 
 A **V** in the menu bar means you can type.
 
+**To update**, run `brew upgrade --cask gokeys` and open goKeys again: typing is off until you do. Without Homebrew, quit goKeys, download the new **goKeys.dmg** and replace the app. [What changed](CHANGELOG.md).
+
 **Updating from 0.2.0 or older** you have to give the permission once more: remove goKeys from the **Accessibility** list with **–**, then add it back. If goKeys is also listed under **Input Monitoring**, remove it there and leave it out: goKeys no longer needs it, and the old entry blocks your typing. From 0.3.0 on, updates keep it. macOS may still ask you to click **Open Anyway** (step 3) for each new download, because goKeys is not registered with Apple.
 
-**To remove it**, turn off **Khởi động cùng máy** (start at login) in the settings window, quit goKeys from the menu bar and drag it to the Trash. Your settings stay in `~/Library/Application Support/gokeys`; delete that folder too if you want them gone.
+**To remove it** with Homebrew, run `brew uninstall --cask gokeys`; add `--zap` to delete your settings too. Without Homebrew, turn off **Khởi động cùng máy** (start at login) in the settings window, quit goKeys from the menu bar and drag it to the Trash. Your settings stay in `~/Library/Application Support/gokeys`; delete that folder too if you want them gone.
 
 ## If it does not type
 
@@ -83,11 +96,12 @@ cargo test --workspace
 | `crates/gokeys-core` | The typing rules: a key goes in, a text change comes out |
 | `crates/gokeys-macos`, `-windows`, `-linux` | Reading and sending keys on each system |
 | `crates/gokeys-daemon` | The background program that connects the two |
-| `crates/gokeys-smart` | The smart mode, not connected yet |
+| `crates/gokeys-smart` | Smart typing: Vietnamese or English, word by word |
 | `apps/settings` | The window and the menu-bar panel |
+| `packaging/homebrew` | The Homebrew cask |
 | `docs` | Why things work the way they do |
 
-To publish a version, change `version` in `Cargo.toml`, then push a tag with the same number (`v0.1.0`). GitHub runs every check, builds the app for both kinds of Mac, signs it and publishes it. Signing needs the certificate made once with `scripts/dev-signing.sh --release`. Keep its backup: a new certificate means everyone has to give the permission again.
+To publish a version, change `version` in `Cargo.toml`, add a section with that number to [CHANGELOG.md](CHANGELOG.md), then push a tag (`v0.3.0`). GitHub runs every check, builds the app for both kinds of Mac, signs it, publishes it with that section as its notes, and updates the [Homebrew tap](https://github.com/centopw/homebrew-tap). The tap needs the `TAP_TOKEN` secret: a token that can write to `centopw/homebrew-tap`. Signing needs the certificate made once with `scripts/dev-signing.sh --release`. Keep its backup: a new certificate means everyone has to give the permission again.
 
 ## License
 

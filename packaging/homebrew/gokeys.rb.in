@@ -1,0 +1,38 @@
+# Rendered from packaging/homebrew/gokeys.rb.in in centopw/gokeys by its Homebrew workflow.
+# Change that template, never the copy in the tap.
+cask "gokeys" do
+  version "@@VERSION@@"
+  sha256 "@@SHA256@@"
+
+  url "https://github.com/centopw/gokeys/releases/download/v#{version}/goKeys.dmg"
+  name "goKeys"
+  desc "Vietnamese input method"
+  homepage "https://github.com/centopw/gokeys"
+
+  livecheck do
+    skip "Updated by the Homebrew workflow after each release"
+  end
+
+  depends_on macos: :monterey
+
+  app "goKeys.app"
+
+  uninstall launchctl: "com.centopw.gokeys.daemon",
+            quit:      "com.centopw.gokeys"
+
+  zap trash: [
+    "~/Library/Application Support/gokeys",
+    "~/Library/Caches/com.centopw.gokeys",
+    "~/Library/Caches/gokeys-settings",
+    "~/Library/LaunchAgents/com.centopw.gokeys.daemon.plist",
+    "~/Library/WebKit/com.centopw.gokeys",
+    "~/Library/WebKit/gokeys-settings",
+  ]
+
+  caveats <<~EOS
+    Open goKeys after installing and after every upgrade: typing is off until you do.
+
+    goKeys is not registered with Apple, so macOS may refuse to open it. Go to
+    System Settings > Privacy & Security, scroll down and click Open Anyway.
+  EOS
+end
