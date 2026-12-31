@@ -1018,3 +1018,108 @@ fn the_reading_people_write_wins_through_the_real_path() {
         assert_eq!(world.field(), wanted, "{typed}");
     }
 }
+
+#[test]
+fn the_next_word_settles_the_first_one() {
+    for (typed, wanted) in [
+        ("This sinh ", "Thí sinh "),
+        ("There are ", "There are "),
+        ("There was ", "There was "),
+        ("Did you ", "Did you "),
+        // The first word may be right already, and a word Vietnamese also has
+        // (`to`) or borrowed says nothing about it.
+        ("Did chowi ", "Đi chơi "),
+        ("Thees as ", "Thế á "),
+        ("Car to ", "Cả to "),
+        ("Box nayf ", "Box này "),
+    ] {
+        let mut world = World::new(smart_config());
+        world.type_text(typed);
+        assert_eq!(world.field(), wanted, "{typed}");
+    }
+}
+
+#[test]
+fn the_first_word_is_left_alone_when_more_than_a_space_follows_it() {
+    // Whatever parts the two words, the text before the caret is not what a
+    // two-word replacement would count.
+    for (typed, wanted) in [
+        ("There  are ", "Thể  are "),
+        ("There, are ", "Thể, are "),
+        ("There (are ", "Thể (are "),
+    ] {
+        let mut world = World::new(smart_config());
+        world.type_text(typed);
+        assert_eq!(world.field(), wanted, "{typed:?}");
+    }
+
+    // A Backspace anywhere between the two breaks.
+    let mut world = World::new(smart_config());
+    world.type_text("There arx");
+    world.key(Key::new(Code::Backspace));
+    world.type_text("re ");
+    assert!(world.field().starts_with("Thể "), "{}", world.field());
+
+    // A new line, and a caret that moved.
+    let mut world = World::new(smart_config());
+    world.type_text("There");
+    world.key(Key::new(Code::Return));
+    world.type_text("are ");
+    assert_eq!(world.field(), "Thể\nare ");
+    let mut world = World::new(smart_config());
+    world.type_text("There ");
+    world.key(Key::new(Code::Left));
+    world.type_text("are ");
+    assert_eq!(world.field(), "Thể are ");
+
+    // Home, End and the forward Delete reach the processor as unknown keys.
+    let mut world = World::new(smart_config());
+    world.type_text("There ");
+    world.key(Key::new(Code::Unknown(0x77)));
+    world.type_text("are ");
+    assert_eq!(world.field(), "Thể are ");
+
+    // The flip key said what the word is.
+    let mut world = World::new(smart_config());
+    world.type_text("There ");
+    world.key(flip_key());
+    world.key(flip_key());
+    world.type_text("are ");
+    assert_eq!(world.field(), "Thể are ");
+}
+
+#[test]
+fn a_macro_between_the_two_words_keeps_the_first_one() {
+    let mut config = smart_config();
+    config.use_macro = true;
+    let mut world = World::new(config);
+    world
+        .processor
+        .set_macros(MacroTable::from_entries([Macro::new("btw", "by the way")]));
+    world.type_text("There btw are ");
+    assert_eq!(world.field(), "Thể by the way are ");
+}
+
+#[test]
+fn a_refused_two_word_correction_leaves_both_words() {
+    let mut world = World::new(smart_config());
+    world.type_text("There are");
+    world.refuse_posts();
+    world.type_text(" ");
+    world.allow_posts();
+    // Nothing was posted, so both are what the engine composed.
+    assert_eq!(world.field(), "Thể ảe ");
+}
+
+#[test]
+fn backspacing_into_a_two_word_correction_edits_what_the_field_shows() {
+    let mut world = World::new(smart_config());
+    world.type_text("There are ");
+    for _ in 0..5 {
+        world.key(Key::new(Code::Backspace));
+    }
+    assert_eq!(world.field(), "There");
+    // `s` would mark a word taken back from history; this one is plain text.
+    world.type_text("s ");
+    assert_eq!(world.field(), "Theres ");
+}

@@ -598,12 +598,15 @@ fn run_with(
 ) -> Outcome {
     let trace = collect(row, kb, mode == Mode::On, verifier);
     let mut context = Context::new();
-    let mut words = Vec::new();
+    let mut words: Vec<Word> = Vec::new();
     // Per chunk, the pieces of text: the literal prefix, the word, the tail.
     let mut chunks: Vec<Vec<String>> = Vec::new();
 
+    // The word before this one and the context it was decided in, while only a
+    // space parts the two.
+    let mut last: Option<(Typed, Context)> = None;
     for (index, step) in trace.steps.iter().enumerate() {
-        let decision = match mode {
+        let mut decision = match mode {
             Mode::Off => Decision {
                 choice: Choice::Vietnamese,
                 sure: 1.0,
@@ -672,6 +675,27 @@ fn run_with(
                 smart.decide(&typed, &asked)
             }
         };
+        let typed = Typed {
+            keys: step.keys.clone(),
+            composed: step.composed.clone(),
+            undone: None,
+        };
+        if mode == Mode::Smart {
+            let earlier = last.take().filter(|_| step.prefix.is_empty());
+            if let Some((word, before)) = earlier {
+                if let Some(again) = smart.decide_again(&word, &before, &typed) {
+                    let text = again.text(&word).unwrap_or(&word.composed).to_string();
+                    chunks.last_mut().expect("the word before")[1].clone_from(&text);
+                    words.last_mut().expect("the word before").got = text;
+                    context = before;
+                    context.record_word(&word, again);
+                    decision = smart.decide(&typed, &context);
+                }
+            }
+            if step.tail.is_empty() {
+                last = Some((typed.clone(), context.clone()));
+            }
+        }
         let shown = reading(step, &decision);
         if explain {
             println!(
@@ -706,11 +730,6 @@ fn run_with(
             keys: step.keys.clone(),
             composed: step.composed.clone(),
         });
-        let typed = Typed {
-            keys: step.keys.clone(),
-            composed: step.composed.clone(),
-            undone: None,
-        };
         context.record_word(&typed, decision);
         context.separated_by(&step.tail);
     }

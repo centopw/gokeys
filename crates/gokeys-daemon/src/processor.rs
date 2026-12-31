@@ -760,6 +760,11 @@ impl KeyProcessor for Processor {
             // part of the flip chord itself and changes nothing.
             match key.code {
                 Code::Left | Code::Right | Code::Up | Code::Down | Code::Escape => smart.clear(),
+                // `Unknown` is where Home, End and the forward Delete arrive.
+                Code::Backspace | Code::Unknown(_) => {
+                    smart.clear_flip();
+                    smart.leave_before();
+                }
                 _ => smart.clear_flip(),
             }
         }
@@ -792,6 +797,13 @@ impl KeyProcessor for Processor {
         self.counters.keys = self.counters.keys.saturating_add(1);
         let at_break = self.word_at_break(&key);
         let edit = self.engine.feed(key);
+        if may_end_a_word(&key) && (at_break.is_none() || edit.is_consumed()) {
+            // A second separator, a bracket, a macro that expanded: the word
+            // before is no longer one space away from the one being typed.
+            if let Some(smart) = self.smart.as_mut() {
+                smart.leave_before();
+            }
+        }
         if !edit.is_consumed() {
             // Smart typing decides the word this key ends. The key's own text
             // is the OS's (it is not consumed), so the correction goes first:

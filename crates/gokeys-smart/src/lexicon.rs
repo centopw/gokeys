@@ -77,7 +77,7 @@ pub(crate) struct Lexicon {
     /// not allowed as onsets, and any form typed with the tone in the other place).
     pub(crate) tc_keys: Table,
     /// `previous word` -> how much likelier the word is there than anywhere. Only
-    /// the words whose keys clash with the other language are listed
+    /// pairs with a word whose keys clash with the other language are listed
     /// (`data/smart/build_pairs.py`).
     pub(crate) vi_pairs: Table,
     pub(crate) en_pairs: Table,

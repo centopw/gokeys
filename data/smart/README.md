@@ -30,8 +30,8 @@ data/smart/
   lexicon/en.tsv     48,430 English words + relative frequency
   lexicon/vi.tsv      7,385 Vietnamese syllables + relative frequency
   lexicon/teencode.tsv  410 teencode entries
-  lexicon/pairs-vi.tsv  14,762 Vietnamese word pairs + how much likelier
-  lexicon/pairs-en.tsv  11,501 English word pairs + how much likelier
+  lexicon/pairs-vi.tsv  28,643 Vietnamese word pairs + how much likelier
+  lexicon/pairs-en.tsv  27,842 English word pairs + how much likelier
   build_pairs.py      builds the two pair lists
   check.py            validator for everything above
   README.md           this file
@@ -90,9 +90,9 @@ forms are NFC lowercase Vietnamese syllables, each one structurally valid
 ### lexicon/pairs-vi.tsv, lexicon/pairs-en.tsv
 
 `previous word <TAB> value`: 100 * ln(P(word | previous) / P(word)), so
-`phía bên` says how much likelier `bên` is after `phía` than anywhere. Only the
-835 words that clash are listed (the Telex keys of an English word compose a
-Vietnamese one, `car` -> `cả`), only the pairs that make the word likelier, and
+`phía bên` says how much likelier `bên` is after `phía` than anywhere. Only
+pairs with one of the 835 words that clash are listed (the Telex keys of an English word compose a
+Vietnamese one, `car` -> `cả`), on either side of the pair, only the pairs that make the word likelier, and
 only those seen at least 4 times. Built by `build_pairs.py`, whose header has the
 commands. Every 200th line of the corpus is left out, for testing.
 

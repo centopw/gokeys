@@ -105,32 +105,18 @@
 //! |---|---|---|---|---|
 //! | engine as shipped (`RestoreIfInvalidWord` off) | 65.5% | 69.6% | 97.5% | 100% |
 //! | `RestoreIfInvalidWord` on (today's best) | 81.2% | 88.0% | 96.3% | 100% |
-//! | this crate | **93.2%** | **98.4%** | **100%** | **99.71%** |
+//! | this crate | **95.9%** | **99.0%** | **100%** | **99.85%** |
 //! | oracle (keep whichever reading was wanted) | 99.5% | 100% | 98.8% | 100% |
 //!
-//! Per category, this crate against restore-on: gaming 85.0% (68.8%), office
-//! 96.2% (80.0%), study 100% (88.8%), shopping 98.8% (98.8%), social 98.8%
-//! (88.8%), casual 98.8% (100%), teencode 100% (91.2%), ambiguous 74.0% (43.0%),
-//! pure Vietnamese 100% (100%), pure English 96.9% (41.5%). One category is lower
-//! than restore-on: casual, by one sentence of 80.
+//! The settings were chosen on these sentences. On subtitle lines left out of the
+//! pair counts (`data/smart/build_pairs.py`), each with a clashing word, 99.8% of
+//! 3,000 Vietnamese and 99.0% of 2,741 English lines are fully right.
 //!
-//! What each rule adds, measured by taking it out (`--ablate`):
-//!
-//! | rule | mixed | English words | teencode words | Vietnamese words |
-//! |---|---|---|---|---|
-//! | the two frequencies only | 89.1% | 97.8% | 100% | 99.15% |
-//! | + the sentence (`all`) | 93.2% | 98.4% | 100% | 99.71% |
-//! | all but common syllables | 92.1% | 98.5% | 100% | 99.57% |
-//! | all but the sentence | 89.4% | 97.8% | 100% | 99.15% |
-//!
-//! The one-word look-ahead and look-back the brief asks to measure, not build.
-//! Look-ahead (`--lookahead`) adds the next word to the context when it is
-//! unambiguous and *costs* 0.8 points of mixed (93.2% -> 92.4%). Look-back
-//! (`--repair`) re-asks each word once the next one is decided, with the real
-//! context the word now has: it changes 40 of 8,381 decisions and costs 0.1
-//! points against *its own* baseline — both arms of that command leave `undone`
-//! empty, so its baseline is 92.7%, not the 93.2% above (gaming 85.0 -> 88.8 but
-//! study 98.8 -> 97.5 and office 96.2 -> 95.0). Neither is built.
+//! The word before tells two readings apart (`the car`, `cả tối`), and so does the
+//! word after for a word with nothing before it ([`Smart::decide_again`]): that one
+//! took the English lines from 96.2% to 99.0%. Letting the word after vote on the
+//! *language* was measured first and cost more than it gave, because Vietnamese
+//! borrows words (`Box này`); it votes only when it is a word nobody borrows.
 //!
 //! VNI has its own line, because its letters *are* letters ([`Method::Vni`]): with
 //! the method set, 99.9% of sentences and 99.8% of mixed ones are fully right,
@@ -143,7 +129,7 @@
 //! One decision costs 1.2 µs in release on this machine, measured at low load
 //! (200,000 calls, mixed words, one loaded table). The number only means anything
 //! on a quiet machine: the same run reports 4-25 µs while other builds share the
-//! CPU, so compare timings taken together and nothing else. The embedded list is 1.1 MB of read-only data; the
+//! CPU, so compare timings taken together and nothing else. The embedded list is 1.7 MB of read-only data; the
 //! index on top of it is ~350 KB of heap, built in one pass at [`Smart::new`].
 //!
 //! # The three readings, and the classes people report
@@ -632,6 +618,10 @@ const ENGLISH_FROM: f32 = 750.0;
 const BORROWED_BELOW: f32 = 500.0;
 const BORROWED: f32 = 0.05;
 
+/// An English word this far above its Vietnamese reading is never that one: `is`
+/// is not `í` and `was` is not `ứa`, while `to`, `in` and `no` are words in both.
+const NEVER_VIETNAMESE: f32 = 500.0;
+
 /// An English word this far above a rare Vietnamese one is about seven times as
 /// common.
 const OUTNUMBERED: f32 = 200.0;
@@ -734,7 +724,29 @@ impl Smart {
     /// Ties go to Vietnamese, because the engine's reading is the one the person
     /// had on screen and did not object to.
     pub fn decide(&self, word: &Typed, context: &Context) -> Decision {
-        let mut decision = self.decide_inner(word, context);
+        self.decide_with(word, context, None)
+    }
+
+    /// Decide a word again now that the word after it is known; `None` when the
+    /// answer stands.
+    ///
+    /// `before` is the context the word was first decided in, and `next` the word
+    /// after it. Only a word with nothing
+    /// before it is asked again: `thí` and `this` are equally good first words,
+    /// and only one of them is followed by `sinh`. Everywhere else the word before
+    /// has already told them apart, and a field that changes behind the caret has
+    /// to be worth it.
+    pub fn decide_again(&self, word: &Typed, before: &Context, next: &Typed) -> Option<Decision> {
+        if !before.previous().is_empty() {
+            return None;
+        }
+        let first = self.decide(word, before);
+        let again = self.decide_with(word, before, Some(next));
+        (again.text(word) != first.text(word)).then_some(again)
+    }
+
+    fn decide_with(&self, word: &Typed, context: &Context, next: Option<&Typed>) -> Decision {
+        let mut decision = self.decide_inner(word, context, next);
         // A chat form typed and shown unchanged is Vietnamese, whatever the
         // engine did: `ak` is `à`, `tui` is `tôi`. The reading is `AsTyped` only
         // because nothing had to be converted, and letting that stand would tell
@@ -761,7 +773,7 @@ impl Smart {
     }
 
     /// The decision itself, without the "is this word evidence at all" answer.
-    fn decide_inner(&self, word: &Typed, context: &Context) -> Decision {
+    fn decide_inner(&self, word: &Typed, context: &Context, next: Option<&Typed>) -> Decision {
         let keys = word.keys.to_lowercase();
         let composed = word.composed.to_lowercase();
         // Under VNI a letter is a letter: the second of a doubled pair is not the
@@ -821,7 +833,23 @@ impl Smart {
 
         // The sentence, as one number: positive is English, negative Vietnamese.
         let lean = context.lean() * self.tuning.context_pull;
-        let english_lift = lean;
+        // The word after, in both of its readings: the pairs below ask whether
+        // `thể` goes with `í` or `there` with `is`.
+        let (next_composed, next_keys) = next.map_or_else(Default::default, |next| {
+            (next.composed.to_lowercase(), next.keys.to_lowercase())
+        });
+        // It speaks for English by itself only when it is a word nobody borrows
+        // (`did you`): a Vietnamese or a borrowed one settles nothing that the
+        // pairs do not.
+        let frame = self.english(&next_keys).is_some_and(|en| {
+            let vi = self.vietnamese(&next_composed).unwrap_or(f32::MIN);
+            en >= ENGLISH_FROM && en - vi >= NEVER_VIETNAMESE
+        });
+        let english_lift = if frame {
+            lean + self.tuning.context_pull / (1.0 + CONTEXT_MASS)
+        } else {
+            lean
+        };
         let sentence_lift = if lean < 0.0 { -lean } else { 0.0 };
 
         // Vietnamese: the composed text, reading through the tone family when the
@@ -832,8 +860,10 @@ impl Smart {
         // What the word before adds to each reading: `bên` after `phía`, `car`
         // after `the`.
         let previous = context.previous();
-        let vi_pair = self.pair(&self.lex.vi_pairs, previous, &composed);
-        let en_pair = self.pair(&self.lex.en_pairs, previous, &keys);
+        let vi_pair = self.pair(&self.lex.vi_pairs, previous, &composed)
+            + self.pair(&self.lex.vi_pairs, &composed, &next_composed);
+        let en_pair = self.pair(&self.lex.en_pairs, previous, &keys)
+            + self.pair(&self.lex.en_pairs, &keys, &next_keys);
         let outnumbered = match (self.english(&keys), raw_vietnamese) {
             (Some(en), Some(vi)) => en + en_pair - vi - vi_pair >= OUTNUMBERED,
             _ => false,

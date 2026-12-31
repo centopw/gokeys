@@ -71,7 +71,9 @@ def build(job):
     for (previous, word), n in pairs.items():
         if n < MIN_PAIR or follows[previous] < MIN_PREVIOUS:
             continue
-        if word not in wanted or previous not in known:
+        if word not in known or previous not in known:
+            continue
+        if word not in wanted and previous not in wanted:
             continue
         unseen = DISCOUNT * kinds[previous] / follows[previous]
         chance = (n - DISCOUNT) / follows[previous] + unseen * words[word] / total

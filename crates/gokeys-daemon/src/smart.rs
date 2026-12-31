@@ -8,6 +8,8 @@
 //!
 //! * [`SmartTyping::at_break`] runs before the break key reaches the engine and
 //!   answers what the field should hold instead of the engine's word;
+//!   The word before it may change with it, when it was the first of its sentence
+//!   and only the next word could tell what it was (`This sinh` -> `Thí sinh`);
 //! * [`SmartTyping::settled`] runs after the key's own edit was posted and
 //!   remembers the word for the flip key;
 //! * [`SmartTyping::flip`] is the flip key: the other reading of the word the
@@ -29,6 +31,18 @@ pub struct SmartTyping {
     smart: Smart,
     context: Context,
     last: Option<Word>,
+    /// The last word, while the field holds it, one space and the word being
+    /// typed, and nothing else.
+    before: Option<Before>,
+}
+
+/// A decided word the next one may still change.
+struct Before {
+    typed: Typed,
+    /// The sentence it was decided in, itself not included.
+    context: Context,
+    /// What the field shows for it.
+    shown: String,
 }
 
 /// What the flip key asks of the field.
@@ -49,11 +63,14 @@ pub struct Flip {
 
 /// One word at the break, before the field is touched.
 pub struct AtBreak {
-    /// Characters to delete before the caret, the word's own.
+    /// Characters to delete before the caret: the word's own, and those of the
+    /// word before it when that one changes too.
     pub back: u16,
     /// The text to put in place of the engine's word, when it must change.
     pub replace_with: Option<String>,
     decided: Word,
+    /// What the next break may ask again, once this one is on the field.
+    before: Before,
 }
 
 /// A word the break decided, as the field and the history have it.
@@ -76,13 +93,14 @@ struct Word {
 }
 
 impl SmartTyping {
-    /// Load the word lists once: 1.1 MB of read-only data plus the index the
+    /// Load the word lists once: 1.7 MB of read-only data plus the index the
     /// crate builds in one pass. Never on the key path.
     pub fn new() -> Self {
         Self {
             smart: Smart::new(),
             context: Context::new(),
             last: None,
+            before: None,
         }
     }
 
@@ -96,6 +114,14 @@ impl SmartTyping {
     pub fn clear(&mut self) {
         self.context.clear();
         self.last = None;
+        self.before = None;
+    }
+
+    /// The field between the last word and the caret is no longer one space and
+    /// the word being typed (a Backspace, a second separator, a macro): the last
+    /// word stays what it is.
+    pub fn leave_before(&mut self) {
+        self.before = None;
     }
 
     /// The word the break key ends: what the field should hold instead of the
@@ -109,6 +135,20 @@ impl SmartTyping {
             composed: word.composed,
             undone: None,
         };
+        let before = self.before.take();
+        // The caret's own count must be this word and nothing more, or the space
+        // is not where the replacement would look for it.
+        let alone = word.on_field == typed.composed.chars().count();
+        let changed = before.filter(|_| alone).and_then(|before| {
+            let again = self
+                .smart
+                .decide_again(&before.typed, &before.context, &typed)?;
+            let text = again.text(&before.typed)?.to_owned();
+            self.context = before.context;
+            self.context.record_word(&before.typed, again);
+            Some((before.shown, text))
+        });
+        let context = self.context.clone();
         let decision = self.smart.decide(&typed, &self.context);
         let (evidence, choice) = (decision.evidence, decision.choice);
         let shown = decision
@@ -129,15 +169,29 @@ impl SmartTyping {
         // the split gave back stands in front of the word, and that one is not
         // the word's — so a larger count is not a reason to leave the word
         // alone; only a count too small to hold the word is.
-        let back = typed.composed.chars().count();
+        let mut back = typed.composed.chars().count();
         let span_ok = word.on_field >= back && back <= LONGEST_WORD;
         // The crate is the one that knows when a word is unsure: its ties keep
         // the Vietnamese reading, and the only uncertainty left here is the
         // field's, handled above.
-        let replace_with = (span_ok && shown != typed.composed).then_some(shown.clone());
+        let mut replace_with = (span_ok && shown != typed.composed).then_some(shown.clone());
+        // Both words go in one replacement, so the field never shows one of them
+        // changed and the other not.
+        if let Some((old, new)) = changed {
+            let both = old.chars().count() + 1 + back;
+            if both <= LONGEST_WORD {
+                back = both;
+                replace_with = Some(format!("{new} {shown}"));
+            }
+        }
         AtBreak {
             back: u16::try_from(back).unwrap_or(u16::MAX),
             replace_with,
+            before: Before {
+                typed: typed.clone(),
+                context,
+                shown: shown.clone(),
+            },
             decided: Word {
                 shown,
                 keys: typed.keys,
@@ -165,6 +219,10 @@ impl SmartTyping {
             // word itself, not from the reading nobody saw.
             word.shown = word.composed.clone();
         }
+        self.before = (word.separator == " ").then(|| Before {
+            shown: word.shown.clone(),
+            ..at_break.before
+        });
         // Two readings that are the same text cannot be flipped; a key that
         // did not type a character beside the word leaves nothing to rebuild
         // the field from.
@@ -220,6 +278,8 @@ impl SmartTyping {
         let Some(mut word) = self.last.take() else {
             return;
         };
+        // The person has said what the word is; the next one has no say.
+        self.before = None;
         self.smart.learn(&word.keys, flip.choice);
         self.context.record(
             &word.keys,
