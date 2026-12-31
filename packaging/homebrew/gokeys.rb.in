@@ -30,9 +30,12 @@ cask "gokeys" do
   ]
 
   caveats <<~EOS
-    Open goKeys after installing and after every upgrade: typing is off until you do.
+    Mở goKeys sau khi cài và sau mỗi lần cập nhật: chưa mở thì chưa gõ được.
 
-    goKeys is not registered with Apple, so macOS may refuse to open it. Go to
-    System Settings > Privacy & Security, scroll down and click Open Anyway.
+    goKeys chưa đăng ký với Apple nên macOS có thể không cho mở. Vào
+    Cài đặt hệ thống > Quyền riêng tư & Bảo mật, kéo xuống dưới và bấm Vẫn mở.
+
+    Open goKeys after installing and after every upgrade. If macOS refuses, use
+    System Settings > Privacy & Security > Open Anyway.
   EOS
 end

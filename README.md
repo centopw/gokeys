@@ -1,108 +1,79 @@
 <p align="center"><img src="apps/settings/icons/icon_128x128.png" width="96" alt=""></p>
 <h1 align="center">goKeys</h1>
-<p align="center">Type Vietnamese in any app on your Mac.</p>
-<p align="center"><a href="README.vi.md">Tiếng Việt</a> · <a href="https://github.com/centopw/gokeys/releases">Download</a> · <a href="https://github.com/centopw/gokeys/issues">Report a problem</a></p>
+<p align="center">Bộ gõ tiếng Việt cho máy Mac.</p>
+<p align="center"><a href="README.en.md">English</a> · <a href="https://github.com/centopw/gokeys/releases">Tải về</a> · <a href="https://github.com/centopw/gokeys/issues">Báo lỗi</a></p>
 
-Your keyboard has no `ế` or `ư`. goKeys turns ordinary keys into Vietnamese letters while you type:
+Bàn phím không có sẵn chữ `ế` hay `ư`. goKeys ghép các phím bạn gõ thành chữ tiếng Việt:
 
-| You type | You get | Typing style |
+| Bạn gõ | Kết quả | Kiểu gõ |
 |---|---|---|
 | `tieengs Vieetj` | tiếng Việt | Telex |
 | `tie61ng Vie65t` | tiếng Việt | VNI |
 
-![The goKeys settings window](docs/images/window.png)
+![Cửa sổ cài đặt goKeys](docs/images/window.png)
 
-## What it does
+## Tính năng
 
-- **Switch with one shortcut.** Press <kbd>⌥</kbd> <kbd>Z</kbd> to go between Vietnamese and English. The menu bar shows **V** or **E**.
-- **Remembers each app.** Vietnamese in your chat app, English in your code editor, without switching by hand.
-- **Gõ tắt (text shortcuts).** Type `vn`, get `Việt Nam`.
-- **Try it first.** The settings window has a box to test your typing style before you give any permission.
-- **Old documents.** Types and converts Unicode, TCVN3 (ABC), VNI Windows, Unicode tổ hợp and CP1258.
-- **Tells you when something is wrong.** If macOS blocks goKeys or another app locks the keyboard, the menu says so and says what to do.
-- **Private.** goKeys has no network code and never saves what you type.
+- **Đổi Việt / Anh bằng một phím tắt.** Nhấn <kbd>⌥</kbd> <kbd>Z</kbd>. Thanh menu hiện **V** hoặc **E**.
+- **Nhớ theo từng ứng dụng.** Chat thì gõ tiếng Việt, viết code thì gõ tiếng Anh, không cần đổi tay.
+- **Gõ tắt.** Gõ `vn` ra `Việt Nam`.
+- **Gõ thử trước.** Cửa sổ cài đặt có ô gõ thử, dùng được ngay cả khi chưa cấp quyền.
+- **Nhiều bảng mã.** Gõ và chuyển mã Unicode, TCVN3 (ABC), VNI Windows, Unicode tổ hợp và CP1258.
+- **Báo rõ khi có lỗi.** Khi macOS chặn goKeys hoặc ứng dụng khác khoá bàn phím, menu cho biết lý do và cách xử lý.
+- **Riêng tư.** goKeys không kết nối mạng và không lưu những gì bạn gõ.
 
-## Is it ready?
+## Dùng được chưa?
 
-| System | Status |
+| Hệ điều hành | Tình trạng |
 |---|---|
-| macOS 12 or newer, Apple silicon and Intel | **Beta.** Used every day by its author. |
-| Windows, Linux | Not usable yet. The code is here, but there is no app to install. |
+| macOS 12 trở lên, chip Apple và Intel | **Bản thử nghiệm (beta).** Tác giả dùng hằng ngày. |
+| Windows, Linux | Chưa dùng được. Đã có mã nguồn nhưng chưa có bản cài đặt. |
 
-**Smart typing (experimental).** goKeys can decide word by word, so `tôi quên password rồi` works without switching languages. It is off until you turn on **Gõ thông minh** in the settings window. If it gets a word wrong, press <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>Z</kbd> to flip it. It works with Unicode only.
+**Gõ thông minh (thử nghiệm).** Tự nhận biết từng từ, nên gõ được `tôi quên password rồi` mà không cần đổi qua lại. Tính năng này tắt sẵn; bật **Gõ thông minh** ở trang **Bộ gõ** trong cửa sổ cài đặt. Từ nào sai thì nhấn <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>Z</kbd> để đổi lại. Chỉ dùng với bảng mã Unicode.
 
-## Install on a Mac
+## Cài đặt trên Mac
 
-With [Homebrew](https://brew.sh):
+Dùng [Homebrew](https://brew.sh):
 
 ```sh
 brew install --cask centopw/tap/gokeys
 ```
 
-If Homebrew says the tap is not trusted, run `brew trust --cask centopw/tap/gokeys` and try again. If you already installed goKeys by hand, quit it first and add `--force`, so Homebrew takes over that copy; your settings stay. Then open goKeys and go on from step 3.
+Nếu Homebrew báo tap chưa được tin cậy, chạy `brew trust --cask centopw/tap/gokeys` rồi thử lại. Nếu đã cài goKeys bằng tay, thoát ứng dụng rồi thêm `--force` để Homebrew quản lý bản đó; cài đặt của bạn vẫn giữ nguyên. Sau đó mở goKeys và làm tiếp từ bước 3.
 
-Or by hand:
+Hoặc cài bằng tay:
 
-1. Download **goKeys.dmg** from [Releases](https://github.com/centopw/gokeys/releases) and open it.
-2. Drag **goKeys** onto **Applications**.
-3. Open goKeys. macOS will refuse the first time, because this beta is not registered with Apple. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
-4. Follow the short setup. goKeys needs one permission to read and type keys: turn on **goKeys** under **Accessibility**.
-5. Quit other Vietnamese keyboards, so letters are not typed twice.
+1. Tải **goKeys.dmg** ở trang [Releases](https://github.com/centopw/gokeys/releases) rồi mở ra.
+2. Kéo **goKeys** vào **Applications**.
+3. Mở goKeys. Lần đầu macOS sẽ không cho mở vì bản thử nghiệm chưa đăng ký với Apple. Vào **Cài đặt hệ thống → Quyền riêng tư & Bảo mật**, kéo xuống dưới và bấm **Vẫn mở**.
+4. Làm theo hướng dẫn trong cửa sổ. goKeys cần một quyền để đọc và gõ phím: bật **goKeys** trong mục **Trợ năng**.
+5. Thoát các bộ gõ tiếng Việt khác để chữ không bị gõ hai lần.
 
-A **V** in the menu bar means you can type.
+Thanh menu hiện chữ **V** là gõ được.
 
-**To update**, run `brew upgrade --cask gokeys` and open goKeys again: typing is off until you do. Without Homebrew, quit goKeys, download the new **goKeys.dmg** and replace the app. [What changed](CHANGELOG.md).
+**Cập nhật:** chạy `brew upgrade --cask gokeys` rồi mở lại goKeys; chưa mở lại thì chưa gõ được. Nếu không dùng Homebrew, thoát goKeys, tải **goKeys.dmg** mới và thay ứng dụng cũ. [Các thay đổi](CHANGELOG.md).
 
-**Updating from 0.2.0 or older** you have to give the permission once more: remove goKeys from the **Accessibility** list with **–**, then add it back. If goKeys is also listed under **Input Monitoring**, remove it there and leave it out: goKeys no longer needs it, and the old entry blocks your typing. From 0.3.0 on, updates keep it. macOS may still ask you to click **Open Anyway** (step 3) for each new download, because goKeys is not registered with Apple.
+**Khi cập nhật từ bản 0.2.0 trở về trước** cần cấp quyền lại một lần: xoá goKeys khỏi danh sách **Trợ năng** bằng nút **–** rồi thêm lại. Nếu goKeys còn nằm trong mục **Giám sát đầu vào** thì xoá ở đó và không cần thêm lại: goKeys không dùng quyền này nữa, và mục cũ sẽ chặn việc gõ. Từ bản 0.3.0, các lần cập nhật sau giữ nguyên quyền. macOS vẫn có thể yêu cầu bấm **Vẫn mở** (bước 3) với mỗi bản mới tải về, vì goKeys chưa đăng ký với Apple.
 
-**To remove it** with Homebrew, run `brew uninstall --cask gokeys`; add `--zap` to delete your settings too. Without Homebrew, turn off **Khởi động cùng máy** (start at login) in the settings window, quit goKeys from the menu bar and drag it to the Trash. Your settings stay in `~/Library/Application Support/gokeys`; delete that folder too if you want them gone.
+**Gỡ cài đặt:** với Homebrew, chạy `brew uninstall --cask gokeys`; thêm `--zap` để xoá cả cài đặt. Nếu không dùng Homebrew, tắt **Khởi động cùng máy** trong cửa sổ cài đặt, thoát goKeys trên thanh menu rồi kéo ứng dụng vào Thùng rác. Cài đặt vẫn nằm trong `~/Library/Application Support/gokeys`; muốn xoá hết thì xoá cả thư mục này.
 
-## If it does not type
+## Khi không gõ được
 
-| What you see | What to do |
+| Hiện tượng | Cách xử lý |
 |---|---|
-| **E** in the menu bar | Press <kbd>⌥</kbd> <kbd>Z</kbd>. |
-| The menu asks for permission | Follow step 4 above. If the switch is already on, remove goKeys from the list and add it again. Also remove it from **Input Monitoring** if it is listed there. |
-| It stops in one place, such as a password box | Normal. macOS hides those keys from every app. It comes back when you leave the box. |
-| Letters appear twice | Another Vietnamese keyboard is running. Quit it. |
+| Thanh menu hiện chữ **E** | Nhấn <kbd>⌥</kbd> <kbd>Z</kbd>. |
+| Menu báo thiếu quyền | Làm lại bước 4. Nếu quyền đã bật sẵn, xoá goKeys khỏi danh sách rồi thêm lại. Nếu goKeys có trong **Giám sát đầu vào** thì xoá luôn ở đó. |
+| Không gõ được ở một chỗ, ví dụ ô mật khẩu | Bình thường. macOS không cho ứng dụng nào đọc phím ở đó. Rời khỏi ô đó là gõ lại được. |
+| Chữ bị gõ hai lần | Có bộ gõ khác đang chạy. Hãy thoát bộ gõ đó. |
 
-Still stuck? [Open an issue](https://github.com/centopw/gokeys/issues) and paste the output of this command. It lists settings and counters, never your text:
+Vẫn chưa được? [Tạo báo lỗi](https://github.com/centopw/gokeys/issues) và dán kết quả của lệnh dưới đây. Lệnh này chỉ hiện cài đặt và số đếm, không hiện nội dung bạn gõ:
 
 ```sh
 /Applications/goKeys.app/Contents/MacOS/gokeysd status
 ```
 
-## Build it yourself
+Hướng dẫn tự build có trong [README tiếng Anh](README.en.md#build-it-yourself).
 
-You need [Rust](https://rustup.rs) and Apple's command line tools (`xcode-select --install`).
+## Giấy phép
 
-```sh
-git clone https://github.com/centopw/gokeys.git
-cd gokeys
-scripts/dev-signing.sh      # once: a local signature, so the permission survives rebuilds
-scripts/install-macos.sh    # build, check and install /Applications/goKeys.app
-```
-
-Before you send a change:
-
-```sh
-cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-```
-
-| Folder | What is in it |
-|---|---|
-| `crates/gokeys-core` | The typing rules: a key goes in, a text change comes out |
-| `crates/gokeys-macos`, `-windows`, `-linux` | Reading and sending keys on each system |
-| `crates/gokeys-daemon` | The background program that connects the two |
-| `crates/gokeys-smart` | Smart typing: Vietnamese or English, word by word |
-| `apps/settings` | The window and the menu-bar panel |
-| `packaging/homebrew` | The Homebrew cask |
-| `docs` | Why things work the way they do |
-
-To publish a version, change `version` in `Cargo.toml`, add a section with that number to [CHANGELOG.md](CHANGELOG.md), then push a tag (`v0.3.0`). GitHub runs every check, builds the app for both kinds of Mac, signs it, publishes it with that section as its notes, and updates the [Homebrew tap](https://github.com/centopw/homebrew-tap). The tap needs the `TAP_TOKEN` secret: a token that can write to `centopw/homebrew-tap`. Signing needs the certificate made once with `scripts/dev-signing.sh --release`. Keep its backup: a new certificate means everyone has to give the permission again.
-
-## License
-
-goKeys is free software under the [GNU GPL 3.0](LICENSE). Its typing engine is ported from [OpenKey](https://github.com/tuyenvm/OpenKey), © 2019 Tuyen Mai, also GPL 3.0.
+goKeys là phần mềm tự do theo giấy phép [GNU GPL 3.0](LICENSE). Bộ xử lý gõ được chuyển từ [OpenKey](https://github.com/tuyenvm/OpenKey), © 2019 Tuyen Mai, cũng theo GPL 3.0.
