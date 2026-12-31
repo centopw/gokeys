@@ -1026,12 +1026,28 @@ fn the_next_word_settles_the_first_one() {
         ("There are ", "There are "),
         ("There was ", "There was "),
         ("Did you ", "Did you "),
+        ("These people ", "These people "),
+        ("There could ", "There could "),
+        ("There has ", "There has "),
+        ("Did I ", "Did I "),
+        ("Did the ", "Did the "),
+        ("There must ", "There must "),
         // The first word may be right already, and a word Vietnamese also has
         // (`to`) or borrowed says nothing about it.
         ("Did chowi ", "Đi chơi "),
         ("Thees as ", "Thế á "),
         ("Car to ", "Cả to "),
         ("Box nayf ", "Box này "),
+        ("Thees ok ", "Thế ok "),
+        ("Thees okay ", "Thế okay "),
+        ("Ddi show ", "Đi show "),
+        ("Ddi be ", "Đi be "),
+        ("Thees deadline ", "Thế deadline "),
+        ("Ddi shopping ", "Đi shopping "),
+        ("Car team ", "Cả team "),
+        ("Ddi party ", "Đi party "),
+        ("Car game ", "Cả game "),
+        ("Thees meeting ", "Thế meeting "),
     ] {
         let mut world = World::new(smart_config());
         world.type_text(typed);

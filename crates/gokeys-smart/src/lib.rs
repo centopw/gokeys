@@ -624,9 +624,15 @@ const ENGLISH_FROM: f32 = 750.0;
 const BORROWED_BELOW: f32 = 500.0;
 const BORROWED: f32 = 0.05;
 
+/// Everyday English words that Vietnamese says all day too: `Thế ok`, `Đi show`,
+/// `Đi be` (the ride app).
+const SHARED: [&str; 11] = [
+    "ah", "be", "hello", "hey", "huh", "oh", "ok", "okay", "show", "uh", "yeah",
+];
+
 /// An English word this far above its Vietnamese reading is never that one: `is`
 /// is not `í` and `was` is not `ứa`, while `to`, `in` and `no` are words in both.
-const NEVER_VIETNAMESE: f32 = 500.0;
+const NEVER_VIETNAMESE: f32 = 470.0;
 
 /// An English word this far above a rare Vietnamese one is about seven times as
 /// common.
@@ -786,8 +792,7 @@ impl Smart {
         // word, the more it says that the sentence is English.
         if matches!(decision.choice, Choice::AsTyped | Choice::Undone) {
             let freq = self.english(&shown.to_lowercase()).unwrap_or(0.0);
-            let share = (freq - BORROWED_BELOW) / (ENGLISH_FROM - BORROWED_BELOW);
-            decision.sure *= share.clamp(BORROWED, 1.0);
+            decision.sure *= everyday_english(freq).max(BORROWED);
             // `Angie's` is a word of an English sentence whoever Angie is.
             if matches!(after, After::Apostrophe) {
                 decision.sure = Decision::CERTAIN;
@@ -795,6 +800,26 @@ impl Smart {
             }
         }
         decision
+    }
+
+    /// How much the word after says, by itself, that the sentence is English, from
+    /// 0 to 1: `did you` in full, `these people` nearly so. A Vietnamese word or
+    /// one Vietnamese borrows settles nothing that the pairs do not.
+    fn english_frame(&self, next: &Typed) -> f32 {
+        let keys = next.keys.to_lowercase();
+        // The Vietnamese list has these two only from lines left in English.
+        if next.keys == "I" || keys == "the" {
+            return 1.0;
+        }
+        if SHARED.contains(&keys.as_str()) {
+            return 0.0;
+        }
+        let english = self.english(&keys).unwrap_or(f32::MIN);
+        let vietnamese = self.vietnamese(&next.composed.to_lowercase());
+        if english - vietnamese.unwrap_or(f32::MIN) < NEVER_VIETNAMESE {
+            return 0.0;
+        }
+        everyday_english(english)
     }
 
     /// The decision itself, without the "is this word evidence at all" answer.
@@ -864,19 +889,14 @@ impl Smart {
             After::Word(next) => (next.composed.to_lowercase(), next.keys.to_lowercase()),
             After::Unknown | After::Apostrophe => Default::default(),
         };
-        // It speaks for English by itself only when it is a word nobody borrows
-        // (`did you`): a Vietnamese or a borrowed one settles nothing that the
-        // pairs do not. An apostrophe says as much.
-        let frame = matches!(after, After::Apostrophe)
-            || self.english(&next_keys).is_some_and(|en| {
-                let vi = self.vietnamese(&next_composed).unwrap_or(f32::MIN);
-                en >= ENGLISH_FROM && en - vi >= NEVER_VIETNAMESE
-            });
-        let english_lift = if frame {
-            lean + self.tuning.context_pull / (1.0 + CONTEXT_MASS)
-        } else {
-            lean
+        // An apostrophe says that the sentence is English, and so does a word
+        // that is only English.
+        let frame = match after {
+            After::Apostrophe => 1.0,
+            After::Word(next) => self.english_frame(next),
+            After::Unknown => 0.0,
         };
+        let english_lift = lean + frame * self.tuning.context_pull / (1.0 + CONTEXT_MASS);
         let sentence_lift = if lean < 0.0 { -lean } else { 0.0 };
 
         // Vietnamese: the composed text, reading through the tone family when the
@@ -1610,6 +1630,12 @@ fn strip_repeats(text: &str) -> String {
         previous = Some(c);
     }
     out
+}
+
+/// Where an English word stands between one that Vietnamese may borrow (0) and one
+/// that only an English sentence holds (1).
+fn everyday_english(score: f32) -> f32 {
+    ((score - BORROWED_BELOW) / (ENGLISH_FROM - BORROWED_BELOW)).clamp(0.0, 1.0)
 }
 
 fn as_typed(sure: f32) -> Decision {
