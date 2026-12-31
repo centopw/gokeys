@@ -207,6 +207,27 @@ impl SmartTyping {
         }
     }
 
+    /// The word between brackets: the text to show when it is an English word, and
+    /// `None` when the engine's reading stands. The flip key and the next word have
+    /// no say in it, since the closing bracket stands between them and the word.
+    pub fn in_brackets(&mut self, keys: String, composed: String) -> Option<String> {
+        self.last = None;
+        self.before = None;
+        let typed = Typed {
+            keys,
+            composed,
+            undone: None,
+        };
+        let decision = self.smart.decide(&typed, &self.context);
+        let shown = decision.text(&typed).unwrap_or(&typed.keys).to_owned();
+        if decision.choice == Choice::Vietnamese {
+            return None;
+        }
+        self.context.record_word(&typed, decision);
+        self.context.separated_by("]");
+        Some(shown)
+    }
+
     /// The break's own key has been posted: remember the word the flip key can
     /// still change.
     ///

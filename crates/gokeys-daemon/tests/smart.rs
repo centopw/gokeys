@@ -1085,6 +1085,36 @@ fn text_the_corpus_never_had() {
 }
 
 #[test]
+fn an_english_word_in_brackets_keeps_its_letters() {
+    for (typed, wanted) in [
+        ("[Garfield] ", "[Garfield] "),
+        ("[Frank] ", "[Frank] "),
+        ("[test] ", "[test] "),
+        ("[run] ", "[run] "),
+        ("[error]: ", "[error]: "),
+        ("[x] ", "[x] "),
+        ("{first} ", "{first} "),
+        ("[link](test) ", "[link](test) "),
+        ("xem [test], ", "xem [test], "),
+        ("[test case] ", "[test case] "),
+        ("a[12] ", "a[12] "),
+        ("a[0] ", "a[0] "),
+        ("[1] ", "[1] "),
+        // Vietnamese between brackets, and the words `[` is the `ơ` of.
+        ("[tooi] ", "[tôi] "),
+        ("[nhaf] ", "[nhà] "),
+        ("[n ", "ơn "),
+        ("[si ", "ới "),
+        ("[ ", "ơ "),
+        ("c[m ", "cơm "),
+    ] {
+        let mut world = World::new(smart_config());
+        world.type_text(typed);
+        assert_eq!(world.field(), wanted, "{typed}");
+    }
+}
+
+#[test]
 fn the_first_word_is_left_alone_when_more_than_a_space_follows_it() {
     // Whatever parts the two words, the text before the caret is not what a
     // two-word replacement would count.

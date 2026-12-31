@@ -10,6 +10,7 @@ Phần của mỗi phiên bản cũng là nội dung trang phát hành trên Git
   - Gõ câu tiếng Anh ít bị đổi nhầm hơn: `The car`, `Her car`, `The cow`.
   - Từ tiếng Anh hay dùng trong câu tiếng Việt được giữ lại: `con hero này`, `quán bar`, `cái box này`, `bấm reset`.
   - `There's` không còn thành `Thể's`, và những từ như `fuelling`, `Altmann` không bị mất chữ nữa.
+  - Từ tiếng Anh và con số trong ngoặc vuông, ngoặc nhọn ít bị đổi nhầm hơn: `[test]`, `{first}`, `a[0]`. Chữ tiếng Việt gõ bằng `[` và `]` vẫn như cũ.
   - Từ đầu câu chưa đoán được thì đợi gõ xong từ thứ hai goKeys sẽ sửa lại: `This sinh` thành `Thí sinh`, `Đi you` thành `Did you`.
   - Không còn ra những chữ tiếng Việt không có thật: `cart` thành `cảt`, `exp` thành `ẽp`, `Nginx` thành `Ngĩn`.
   - `her` trong câu tiếng Anh không còn thành `hẻ`.

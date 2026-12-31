@@ -68,7 +68,7 @@ pub use config::{Config, Language, Platform, SCHEMA_VERSION};
 pub use convert::{convert, CaseChange, ConvertOptions};
 pub use edit::{Edit, Ext, Replay};
 pub use encoding::Encoding;
-pub use engine::{Engine, InFlight};
+pub use engine::{BracketWord, Engine, InFlight};
 pub use key::{Code, Key, Modifiers};
 pub use macro_table::{Macro, MacroTable};
 pub use method::Method;

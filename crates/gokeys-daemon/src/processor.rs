@@ -240,6 +240,9 @@ pub struct Processor {
     /// this daemon posts, and a field that hides its text is the last place to
     /// rewrite a word. Set by the run loop from the transport's health.
     secure_input: bool,
+    /// Smart typing put a `[` back in front of a number (`a[0`), so the bracket
+    /// that closes it is a bracket too.
+    open_index: bool,
 }
 
 impl std::fmt::Debug for Processor {
@@ -283,6 +286,7 @@ impl Processor {
             current_app: None,
             smart,
             secure_input: false,
+            open_index: false,
         }
     }
 
@@ -517,6 +521,70 @@ impl Processor {
         Some(word)
     }
 
+    /// Smart typing for a word a bracket opens (`[test]`, `a[0]`).
+    ///
+    /// Telex types `ơ` for the bracket and composes what follows as part of that
+    /// word, so an English word there loses letters (`[Garfield]` ended as
+    /// `[Gaìeld]`). The word behind the bracket is decided like any other; when it
+    /// is English, the bracket and the keys go back as typed. A Vietnamese word is
+    /// left to the engine, which splits those itself (`[tooi` is `[tôi`).
+    ///
+    /// `true` when the key is on the field already: a closing bracket goes there
+    /// with the word, because on its own it would type `ư`.
+    fn settle_bracket(&mut self, key: &Key) -> bool {
+        let open_index = std::mem::take(&mut self.open_index);
+        if self.smart.is_none()
+            || self.secure_input
+            || self.engine.config().encoding != Encoding::Unicode
+            || self.engine.config().language != Language::Vietnamese
+            || self.engine.config().method != gokeys_core::Method::Telex
+            || !may_end_a_word(key)
+        {
+            return false;
+        }
+        let closes = match key.code {
+            Code::Char(c @ (']' | '}')) => Some(c),
+            _ => None,
+        };
+        if let (true, Some(closing)) = (open_index, closes) {
+            return self.post_replacement(0, &closing.to_string());
+        }
+        let digit = matches!(key.code, Code::Char(c) if c.is_ascii_digit());
+        self.open_index = open_index && digit;
+        // `a[` is one word to the engine, with the bracket's `ơ` at its end.
+        let text = if digit && self.engine.in_flight().is_some_and(|word| ends_open(&word)) {
+            Some((1, "[".to_owned()))
+        } else {
+            self.engine.bracket_word().and_then(|word| {
+                if word.keys.is_empty() {
+                    let bare = digit && word.closing.is_none();
+                    return bare.then(|| (word.on_field, word.mark.to_string()));
+                }
+                let macros = self.engine.config().use_macro
+                    && !self.engine.macros().is_empty()
+                    && self.engine.macros().lookup(&word.keys, true).is_some();
+                if macros || word.keys.len() >= MAX_WORD_KEYS {
+                    return None;
+                }
+                let (composed, _) = typed_alone(self.engine.config(), &word.keys);
+                let shown = self.smart.as_mut()?.in_brackets(word.keys, composed)?;
+                let closing = word.closing.into_iter().chain(closes).collect::<String>();
+                Some((word.on_field, format!("{}{shown}{closing}", word.mark)))
+            })
+        };
+        let Some((back, text)) = text else {
+            return false;
+        };
+        let posted = self.post_replacement(u16::try_from(back).unwrap_or(u16::MAX), &text);
+        if posted {
+            // What the field holds is plain text now, and none of it is a word
+            // the engine may still change.
+            self.engine.reset();
+            self.open_index = digit;
+        }
+        posted && closes.is_some()
+    }
+
     /// Did the key just fed end the word? The engine keeps an ended word for a
     /// Backspace restore with nothing of it left on the field, so "no
     /// characters of it there" is what says the key ended it.
@@ -636,11 +704,26 @@ const MAX_WORD_KEYS: usize = 32;
 /// `ưêk`), so the text is read off that empty field and not from the word.
 /// What stands before the word (`(test`) may only make the count larger.
 fn text_on_field(config: &Config, word: &InFlight) -> Option<String> {
+    let (field, mut engine) = typed_alone(config, &word.keys);
+    let alone = engine.in_flight()?;
+    let length = field.chars().count();
+    (alone.composed == word.composed && alone.on_field == length && word.on_field >= length)
+        .then_some(field)
+}
+
+/// Is this word's last key a `[` that typed an `ơ` (`a[`)?
+fn ends_open(word: &InFlight) -> bool {
+    word.keys.ends_with('[') && word.composed.ends_with('ơ')
+}
+
+/// What `keys` put on an empty field, and the engine that put it there. No
+/// shortcut expands.
+fn typed_alone(config: &Config, keys: &str) -> (String, Engine) {
     let mut config = config.clone();
     config.use_macro = false;
     let mut engine = Engine::new(config);
     let mut field = String::new();
-    for c in word.keys.chars() {
+    for c in keys.chars() {
         let shift = c.is_uppercase() || "~!@#$%^&*()_+{}|:\"<>?".contains(c);
         let edit = engine.feed(Key::new(Code::Char(c)).with_mods(gokeys_core::Modifiers {
             shift,
@@ -658,10 +741,7 @@ fn text_on_field(config: &Config, word: &InFlight) -> Option<String> {
             field.push(c);
         }
     }
-    let alone = engine.in_flight()?;
-    let length = field.chars().count();
-    (alone.composed == word.composed && alone.on_field == length && word.on_field >= length)
-        .then_some(field)
+    (field, engine)
 }
 
 /// True when the key may end a word, for the gate that keeps the engine call off
@@ -795,6 +875,10 @@ impl KeyProcessor for Processor {
             return Disposition::PassThrough;
         }
         self.counters.keys = self.counters.keys.saturating_add(1);
+        if self.settle_bracket(&key) {
+            self.counters.consumed = self.counters.consumed.saturating_add(1);
+            return Disposition::Consumed;
+        }
         let at_break = self.word_at_break(&key);
         let edit = self.engine.feed(key);
         if may_end_a_word(&key) && (at_break.is_none() || edit.is_consumed()) {

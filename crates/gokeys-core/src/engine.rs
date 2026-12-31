@@ -256,6 +256,20 @@ pub struct InFlight {
     pub on_field: usize,
 }
 
+/// The word in flight when `[` or `{` opened it (`[test]`): the field shows the
+/// `ơ` that key types in Telex, and the word may be the keys behind it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BracketWord {
+    /// The bracket as typed.
+    pub mark: char,
+    /// The keys after it, without a closing bracket.
+    pub keys: String,
+    /// The bracket that closes the word, as typed.
+    pub closing: Option<char>,
+    /// Characters all of it occupies on the field.
+    pub on_field: usize,
+}
+
 impl Engine {
     /// A fresh engine with no in-flight word.
     pub fn new(config: Config) -> Self {
@@ -1357,6 +1371,39 @@ impl Engine {
         })
     }
 
+    /// The word in flight, when a bracket opened it and it is not a word that
+    /// starts with `ơ` (`[n` is `ơn`). [`Engine::in_flight`] does not give these.
+    pub fn bracket_word(&mut self) -> Option<BracketWord> {
+        let bracket_keys = self.bracket_keys.clone();
+        let (first, rest) = bracket_keys.split_first()?;
+        let mark = cell_to_char(*first).filter(|mark| matches!(mark, '[' | '{'))?;
+        let mut keys: String = rest.iter().filter_map(|cell| cell_to_char(*cell)).collect();
+        let closing = keys.chars().last().filter(|c| matches!(c, ']' | '}'));
+        if closing.is_some() {
+            keys.pop();
+        }
+        // The closing bracket is a cell too, the `ư` it types.
+        let cells = self.index - usize::from(closing.is_some()).min(self.index);
+        if cells == 0 || (!keys.is_empty() && self.is_horned_word(cells)) {
+            return None;
+        }
+        Some(BracketWord {
+            mark,
+            keys,
+            closing,
+            on_field: self.screen,
+        })
+    }
+
+    /// Is the `ơ` an opening bracket typed still the word's first cell, and the
+    /// first `cells` cells a word? `ơi` and `ơm` stretched (`[iii`, `[fmmm`) are such words too, and
+    /// the shortest of them is two cells.
+    fn is_horned_word(&mut self, cells: usize) -> bool {
+        chr_of(self.cell(0)) == KEY_O
+            && self.cell(0) & TONEW_MASK != 0
+            && (self.spelling_accepts(cells) || self.is_stretched_over(2, 2, false))
+    }
+
     /// Drop every word the engine could restore: the caller has put other text
     /// on the field in place of the word the last break saved.
     ///
@@ -1913,14 +1960,8 @@ impl Engine {
         let Some(mark @ ('[' | '{')) = cell_to_char(self.bracket_keys[0]) else {
             return false;
         };
-        // The `ơ` the bracket typed is still the word's first cell and the word
-        // is one: `ơn` is not a bracket followed by `n`. `ơi` and `ơm`
-        // stretched (`[iii`, `[fmmm`) are words starting with `ơ` too, and the
-        // shortest of them is two cells.
-        let still_a_horned_word = chr_of(self.cell(0)) == KEY_O
-            && self.cell(0) & TONEW_MASK != 0
-            && (self.spelling_accepts(self.index) || self.is_stretched_over(2, 2, false));
-        if still_a_horned_word {
+        // `ơn` is not a bracket followed by `n`.
+        if self.is_horned_word(self.index) {
             return false;
         }
 
