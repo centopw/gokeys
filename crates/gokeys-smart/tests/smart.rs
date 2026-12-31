@@ -84,8 +84,6 @@ fn the_named_pairs_take_the_sentence_they_are_in() {
         ("of", "ò"),
         ("is", "í"),
         ("his", "hí"),
-        ("bus", "bú"),
-        ("box", "bõ"),
         ("has", "há"),
         ("keeps", "kếp"),
     ] {
@@ -99,6 +97,17 @@ fn the_named_pairs_take_the_sentence_they_are_in() {
             Choice::Vietnamese,
             "{keys} in a Vietnamese sentence"
         );
+    }
+    // Vietnamese borrows these more often than it writes their twin, so they need
+    // more than a Vietnamese sentence to be read as it: a neighbour (`cho con bú`).
+    for (keys, composed) in [("bus", "bú"), ("box", "bõ")] {
+        for context in [&english, &vietnamese] {
+            assert_eq!(
+                smart.decide(&word(keys, composed), context).choice,
+                Choice::AsTyped,
+                "{keys}"
+            );
+        }
     }
 }
 

@@ -30,9 +30,10 @@ data/smart/
   lexicon/en.tsv     48,430 English words + relative frequency
   lexicon/vi.tsv      7,385 Vietnamese syllables + relative frequency
   lexicon/teencode.tsv  410 teencode entries
-  lexicon/pairs-vi.tsv  28,643 Vietnamese word pairs + how much likelier
+  lexicon/pairs-vi.tsv  28,809 Vietnamese word pairs + how much likelier
   lexicon/pairs-en.tsv  27,842 English word pairs + how much likelier
-  build_pairs.py      builds the two pair lists
+  lexicon/borrowed.tsv  73 English words Vietnamese borrows + frequency
+  build_pairs.py      builds the pair lists and borrowed.tsv
   check.py            validator for everything above
   README.md           this file
 ```
@@ -95,6 +96,15 @@ pairs with one of the 835 words that clash are listed (the Telex keys of an Engl
 Vietnamese one, `car` -> `cả`), on either side of the pair, only the pairs that make the word likelier, and
 only those seen at least 4 times. Built by `build_pairs.py`, whose header has the
 commands. Every 200th line of the corpus is left out, for testing.
+
+### lexicon/borrowed.tsv
+
+`English word <TAB> occurrences per million in Vietnamese text`, for the words that
+clash: `bar` is as common there as `bả`. Counted in lower case and only in lines
+whose other words mostly carry marks, so names and untranslated lines stay out.
+The words chat borrows and subtitles hardly know (`reset`, `host`, `hero`) are
+written in `build_pairs.py` (`CHAT`) at 20 per million. `pairs-vi.tsv` holds the
+neighbours of the borrowed words too (`quán bar`).
 
 ### lexicon/teencode.tsv
 

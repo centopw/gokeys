@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Build lexicon/pairs-vi.tsv and lexicon/pairs-en.tsv: which word follows which.
+"""Build lexicon/pairs-vi.tsv, pairs-en.tsv (which word follows which) and
+borrowed.tsv (how often a Vietnamese line holds an English word).
 
     cargo run --release -p gokeys-smart --example smart_eval -- --clashes > clashes.tsv
     python3 -I data/smart/build_pairs.py clashes.tsv OpenSubtitles.en-vi.vi OpenSubtitles.en-vi.en
@@ -32,26 +33,47 @@ MIN_PREVIOUS = 200
 DISCOUNT = 0.75
 # A pair that says less than this is not worth its bytes.
 WORTH = 40
+# Nobody borrows a word this frequent in English (per million): `is`, `of`, `here`.
+FUNCTION_WORD = 500
+# Words chat and offices borrow and film subtitles hardly know, and what they count
+# for (per million). Only words whose Vietnamese twin is rare or keeps to a few
+# neighbours: `quest` and `ref` are not here, because `quét` and `rè` are everyday words.
+CHAT = (
+    "asap aura boost bots box docs hero host kits list mana meme mics mix reset sos visa"
+).split()
+CHAT_FREQUENCY = 20
 TOKEN = re.compile(r"[^\W\d_]+(?:['’-][^\W\d_]+)*|[.!?,;:…\"()\[\]]|\d+")
 
 
 def lexicon(name):
     with open(os.path.join(HERE, name), encoding="utf-8") as fh:
-        return {line.split("\t")[0] for line in fh}
+        return {form: float(value) for form, value, *_ in (line.split("\t") for line in fh)}
 
 
-def count(path):
+def count(path, borrowed):
+    """Words and neighbours. An English word of `borrowed` counts only where a
+    Vietnamese line really uses it: in lower case (not the name `Queen`), in a line
+    whose other words mostly carry marks (not an English line left untranslated).
+    """
     words, pairs = collections.Counter(), collections.Counter()
     with open(path, encoding="utf-8", errors="ignore") as fh:
         for number, line in enumerate(fh):
             if number % HELD_OUT == 0:
                 continue
+            tokens = TOKEN.findall(unicodedata.normalize("NFC", line))
+            letters = [token for token in tokens if token[0].isalpha()]
+            marked = sum(not token.isascii() for token in letters)
+            vietnamese = 2 * marked >= len(letters) - 1
             previous = None
-            for token in TOKEN.findall(unicodedata.normalize("NFC", line).lower()):
+            for token in tokens:
                 if not token[0].isalpha():
                     previous = None
                     continue
-                token = token.replace("’", "'")
+                name = not token.islower()
+                token = token.lower().replace("’", "'")
+                if token in borrowed and (name or not vietnamese):
+                    previous = None
+                    continue
                 words[token] += 1
                 if previous:
                     pairs[previous, token] += 1
@@ -60,8 +82,8 @@ def count(path):
 
 
 def build(job):
-    path, known, wanted, out = job
-    words, pairs = count(path)
+    path, known, wanted, borrowed, out = job
+    words, pairs = count(path, borrowed)
     total = sum(words.values())
     follows, kinds = collections.Counter(), collections.Counter()
     for (previous, _), n in pairs.items():
@@ -83,6 +105,15 @@ def build(job):
     with open(os.path.join(HERE, out), "w", encoding="utf-8") as fh:
         for form in sorted(rows):
             fh.write(f"{form}\t{rows[form]}\n")
+    if borrowed:
+        with open(os.path.join(HERE, "borrowed.tsv"), "w", encoding="utf-8") as fh:
+            for word in sorted(borrowed):
+                frequency = words[word] * 1e6 / total
+                if word in CHAT:
+                    frequency = max(frequency, CHAT_FREQUENCY)
+                elif words[word] < MIN_PAIR:
+                    continue
+                fh.write(f"{word}\t{frequency:.4f}\n")
     return f"{out}: {len(rows)} rows from {total} words"
 
 
@@ -91,9 +122,13 @@ def main():
     vi, en = lexicon("vi.tsv"), lexicon("en.tsv")
     with open(clashes, encoding="utf-8") as fh:
         clash = [line.rstrip("\n").split("\t") for line in fh]
+    english = {keys for keys, _ in clash}
+    loans = {word for word in english if en[word] < FUNCTION_WORD}
     jobs = [
-        (vi_path, vi, {composed for _, composed in clash}, "pairs-vi.tsv"),
-        (en_path, en, {keys for keys, _ in clash}, "pairs-en.tsv"),
+        # Vietnamese lines hold English words too (`quán bar`): both readings of a
+        # clash are counted there, against the same neighbours.
+        (vi_path, set(vi) | loans, {composed for _, composed in clash} | loans, loans, "pairs-vi.tsv"),
+        (en_path, en, english, set(), "pairs-en.tsv"),
     ]
     with multiprocessing.Pool(2) as pool:
         print("\n".join(pool.map(build, jobs)))

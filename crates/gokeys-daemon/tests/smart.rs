@@ -422,19 +422,19 @@ fn the_flip_chord_belongs_to_the_app_when_smart_typing_does_nothing_there() {
 
 #[test]
 fn another_app_drops_the_sentence() {
-    // `bus`/`bú` is decided by the sentence: a Vietnamese run keeps `bú`, and
+    // `his`/`hí` is decided by the sentence: a Vietnamese run keeps `hí`, and
     // with nothing behind it the English word wins.
     let mut world = World::new(smart_config());
-    world.type_text("anh em noi bus ");
-    assert_eq!(world.field(), "anh em noi bú ");
+    world.type_text("anh em noi his ");
+    assert_eq!(world.field(), "anh em noi hí ");
 
     let mut world = World::new(smart_config());
     world.type_text("anh em noi ");
     world.processor.note_app(&AppId::new("com.example.other"));
-    world.type_text("bus ");
+    world.type_text("his ");
     assert_eq!(
         world.field(),
-        "anh em noi bus ",
+        "anh em noi his ",
         "the sentence before the switch no longer leans"
     );
 }
@@ -1032,6 +1032,31 @@ fn the_next_word_settles_the_first_one() {
         ("Thees as ", "Thế á "),
         ("Car to ", "Cả to "),
         ("Box nayf ", "Box này "),
+    ] {
+        let mut world = World::new(smart_config());
+        world.type_text(typed);
+        assert_eq!(world.field(), wanted, "{typed}");
+    }
+}
+
+#[test]
+fn a_borrowed_word_and_its_vietnamese_twin_each_keep_their_sentence() {
+    for (typed, wanted) in [
+        ("Con hero nayf ", "Con hero này "),
+        ("Quans bar ddos ", "Quán bar đó "),
+        ("Cais box nayf ", "Cái box này "),
+        ("baams reset nha ", "bấm reset nha "),
+        ("Ai host buooir nayf ", "Ai host buổi này "),
+        // The same keys, in the sentences of the Vietnamese word.
+        ("Hoom qua bar giaanj ", "Hôm qua bả giận "),
+        ("Con reset bof ", "Con rết bò "),
+        ("Mua hai lits suwax ", "Mua hai lít sữa "),
+        ("Quets nhaf xong ", "Quét nhà xong "),
+        ("Cho con bus ", "Cho con bú "),
+        ("Be bes ddang bus ", "Be bé đang bú "),
+        ("Xe bus ", "Xe bus "),
+        ("Mic nayf ref quas ", "Mic này rè quá "),
+        ("Ddeens quans buns ", "Đến quán bún "),
     ] {
         let mut world = World::new(smart_config());
         world.type_text(typed);

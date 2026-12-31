@@ -81,6 +81,9 @@ pub(crate) struct Lexicon {
     /// (`data/smart/build_pairs.py`).
     pub(crate) vi_pairs: Table,
     pub(crate) en_pairs: Table,
+    /// English word -> its log-frequency in *Vietnamese* text (`bar`, `box`), for
+    /// the words whose keys clash.
+    pub(crate) borrowed: Table,
 }
 
 const DATA: &[u8] = include_bytes!("../data/lexicon.bin");
@@ -121,6 +124,7 @@ impl Lexicon {
         let tc_keys = table(&mut cur);
         let vi_pairs = table(&mut cur);
         let en_pairs = table(&mut cur);
+        let borrowed = table(&mut cur);
         Self {
             en,
             vi,
@@ -129,6 +133,7 @@ impl Lexicon {
             tc_keys,
             vi_pairs,
             en_pairs,
+            borrowed,
         }
     }
 }

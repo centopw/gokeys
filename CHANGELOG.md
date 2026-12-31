@@ -8,6 +8,7 @@ Phần của mỗi phiên bản cũng là nội dung trang phát hành trên Git
 - Gõ thông minh giờ nhìn cả từ đứng trước nên đoán đúng hơn:
   - Chen một từ tiếng Anh vào câu tiếng Việt thì từ sau không bị kéo theo: `Hotel bên kia`, `Healer bên mình`, `Team meeting cả buổi sáng`.
   - Gõ câu tiếng Anh ít bị đổi nhầm hơn: `The car`, `Her car`, `The cow`.
+  - Từ tiếng Anh hay dùng trong câu tiếng Việt được giữ lại: `con hero này`, `quán bar`, `cái box này`, `bấm reset`.
   - Từ đầu câu chưa đoán được thì đợi gõ xong từ thứ hai goKeys sẽ sửa lại: `This sinh` thành `Thí sinh`, `Đi you` thành `Did you`.
   - Không còn ra những chữ tiếng Việt không có thật: `cart` thành `cảt`, `exp` thành `ẽp`, `Nginx` thành `Ngĩn`.
   - `her` trong câu tiếng Anh không còn thành `hẻ`.

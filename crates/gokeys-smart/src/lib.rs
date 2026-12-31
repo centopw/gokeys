@@ -105,7 +105,7 @@
 //! |---|---|---|---|---|
 //! | engine as shipped (`RestoreIfInvalidWord` off) | 65.5% | 69.6% | 97.5% | 100% |
 //! | `RestoreIfInvalidWord` on (today's best) | 81.2% | 88.0% | 96.3% | 100% |
-//! | this crate | **95.9%** | **99.0%** | **100%** | **99.85%** |
+//! | this crate | **96.5%** | **99.3%** | **100%** | **99.78%** |
 //! | oracle (keep whichever reading was wanted) | 99.5% | 100% | 98.8% | 100% |
 //!
 //! The settings were chosen on these sentences. On subtitle lines left out of the
@@ -117,6 +117,12 @@
 //! took the English lines from 96.2% to 99.0%. Letting the word after vote on the
 //! *language* was measured first and cost more than it gave, because Vietnamese
 //! borrows words (`Box này`); it votes only when it is a word nobody borrows.
+//!
+//! An English word is weighed twice: as English, and as a word Vietnamese borrows
+//! (`borrowed.tsv`), by its frequency and neighbours in Vietnamese text. On 90
+//! sentences written for it, half wanting `hero`, `bar`, `reset` and half wanting
+//! `hẻo`, `bả`, `rết`, that took the first half from 53% to 91% right and left the
+//! second at 44 of 45.
 //!
 //! VNI has its own line, because its letters *are* letters ([`Method::Vni`]): with
 //! the method set, 99.9% of sentences and 99.8% of mixed ones are fully right,
@@ -1025,6 +1031,17 @@ impl Smart {
             }
         });
 
+        // An English word is also a word of a Vietnamese sentence (`quán bar`, `nút
+        // reset`). That reading is weighed the way its Vietnamese twin is: by how
+        // often Vietnamese text holds it, next to these neighbours, and with the
+        // same support from the sentence.
+        let borrowed = self.lex.borrowed.get(&keys).map_or(f32::NEG_INFINITY, |b| {
+            f32::from(b)
+                + self.pair(&self.lex.vi_pairs, previous, &keys)
+                + self.pair(&self.lex.vi_pairs, &keys, &next_composed)
+                + sentence_lift
+        });
+
         // The three readings, best first on ties in this order.
         let mut best = (Choice::Vietnamese, vietnamese);
         let consider = |choice: Choice, score: Option<f32>, best: &mut (Choice, Option<f32>)| {
@@ -1043,7 +1060,7 @@ impl Smart {
         consider(Choice::Undone, undone.as_ref().map(|(_, s)| *s), &mut best);
         consider(
             Choice::AsTyped,
-            as_typed.map(|s| s + english_lift + en_pair),
+            as_typed.map(|s| (s + english_lift + en_pair).max(borrowed)),
             &mut best,
         );
 
