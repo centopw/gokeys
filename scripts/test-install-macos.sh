@@ -322,7 +322,7 @@ RUNNING=$!
 # Anchored exactly as the installer matches it: unanchored, the intermediate
 # `/bin/sh run-as.sh <path>` also matches, and the loop would pass before
 # `exec -a` gave the process the daemon's argv0.
-for _ in 1 2 3 4 5 6 7 8 9 10; do
+for _ in $(seq 50); do
   wpids "^$APP2/Contents/MacOS/gokeysd" | grep -q . && break
   sleep 0.2
 done
@@ -330,7 +330,7 @@ sleep 0.3
 if GOKEYS_APP_PATH="$APP2" GOKEYS_ALLOWADHOC=1 bash "$WORK/install.sh" >"$WORK/7.log" 2>&1; then
   # What did the installer start? It starts the daemon in the background, so
   # give the stub a moment to write its argv (bounded, never a bare sleep).
-  for _ in 1 2 3 4 5 6 7 8 9 10; do
+  for _ in $(seq 50); do
     [ -s "$STUB_LOG" ] && break
     sleep 0.2
   done
@@ -376,13 +376,13 @@ printf '<?xml version="1.0"?><plist version="1.0"><dict/></plist>\n' \
 # A daemon of the TARGET is running, so the installer takes its restart branch.
 "$WORK/run-as.sh" "$APP3/Contents/MacOS/gokeysd" &
 RUNNING3=$!
-for _ in 1 2 3 4 5 6 7 8 9 10; do
+for _ in $(seq 50); do
   wpids "^$APP3/Contents/MacOS/gokeysd" | grep -q . && break
   sleep 0.2
 done
 if PATH="$WORK/bin:$PATH" GOKEYS_APP_PATH="$APP3" GOKEYS_ALLOWADHOC=1 \
   bash "$WORK/install.sh" >"$WORK/8.log" 2>&1; then
-  for _ in 1 2 3 4 5 6 7 8 9 10; do
+  for _ in $(seq 50); do
     [ -s "$GOKEYS_LAUNCHCTL_LOG" ] && break
     sleep 0.2
   done
@@ -455,7 +455,7 @@ if GOKEYS_APP_PATH="$APP5" GOKEYS_ALLOWADHOC=1 bash "$WORK/install.sh" \
   RUN_DAEMON=$!
   "$WORK/run-as.sh" "$APP5/Contents/MacOS/gokeys-settings" &
   RUN_WINDOW=$!
-  for _ in 1 2 3 4 5 6 7 8 9 10; do
+  for _ in $(seq 50); do
     if wpids "^$APP5/Contents/MacOS/gokeysd" | grep -q . &&
       wpids "^$APP5/Contents/MacOS/gokeys-settings" | grep -q .; then
       break
@@ -592,7 +592,7 @@ SHIM
   cp "$WORK/stubborn.sh" "$APP9/Contents/MacOS/gokeysd"
   "$APP9/Contents/MacOS/gokeysd" &
   STUBBORN=$!
-  for _ in 1 2 3 4 5 6 7 8 9 10; do
+  for _ in $(seq 50); do
     wpids "^$APP9/Contents/MacOS/gokeysd" | grep -q . && break
     sleep 0.2
   done
@@ -627,7 +627,7 @@ SUPPORT_PLIST="$FAKE_HOME/Library/Application Support/gokeys/com.centopw.gokeys.
 printf '<?xml version="1.0"?><plist version="1.0"><dict/></plist>\n' >"$SUPPORT_PLIST"
 "$WORK/run-as.sh" "$APP8/Contents/MacOS/gokeysd" &
 RUNNING8=$!
-for _ in 1 2 3 4 5 6 7 8 9 10; do
+for _ in $(seq 50); do
   wpids "^$APP8/Contents/MacOS/gokeysd" | grep -q . && break
   sleep 0.2
 done
@@ -737,7 +737,7 @@ make_old_app
 # which is how the installer finds it.
 "$WORK/run-as.sh" "$OLD_APP/Contents/MacOS/viekeysd" run &
 OLD_ENGINE=$!
-for _ in 1 2 3 4 5 6 7 8 9 10; do
+for _ in $(seq 50); do
   wpids "^$OLD_APP/Contents/MacOS/viekeysd" | grep -q . && break
   sleep 0.2
 done
@@ -793,7 +793,7 @@ SHIM
 chmod +x "$WORK/ignore-term.sh"
 "$WORK/ignore-term.sh" "$OLD_APP/Contents/MacOS/viekeysd" &
 STUBBORN=$!
-for _ in 1 2 3 4 5 6 7 8 9 10; do
+for _ in $(seq 50); do
   wpids "^$OLD_APP/Contents/MacOS/viekeysd" | grep -q . && break
   sleep 0.2
 done

@@ -953,3 +953,37 @@ fn the_corpus_english_words_survive_the_real_path() {
         words.len()
     );
 }
+
+#[test]
+fn doubling_the_last_key_fixes_an_english_word_read_as_vietnamese() {
+    // `car` reads as `cả`, so the person presses `r` again; `carr` is a surname
+    // in the word list, and must not win over what they asked for.
+    for (keys, wanted) in [
+        ("carr", "car"),
+        ("herr", "her"),
+        ("Herr", "Her"),
+        ("hiss", "his"),
+        ("barr", "bar"),
+        ("maxx", "max"),
+        ("sixx", "six"),
+        // These words really end in two.
+        ("pass", "pass"),
+        ("boss", "boss"),
+        ("miss", "miss"),
+        ("loss", "loss"),
+        ("less", "less"),
+        ("off", "off"),
+        ("mass", "mass"),
+        // Three presses: the undo, then the letter itself.
+        ("carrr", "carr"),
+    ] {
+        for sentence in ["", "tooi mua "] {
+            let mut world = World::new(smart_config());
+            world.type_text(sentence);
+            let before = world.field();
+            world.type_text(keys);
+            world.type_text(" ");
+            assert_eq!(world.field(), format!("{before}{wanted} "), "{keys}");
+        }
+    }
+}

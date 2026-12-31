@@ -583,6 +583,11 @@ impl Default for Tuning {
     }
 }
 
+/// From here up an English word is one people write every day. Of the pairs in
+/// the list that differ by a doubled last key, only `off` and `ass` are above it
+/// while their single form (`of`, `as`) is more common still.
+const EVERYDAY: f32 = 300.0;
+
 /// Which keys the person's method adds to the letters.
 ///
 /// This is the crate's own copy of the engine's method, because the decision
@@ -823,7 +828,7 @@ impl Smart {
                 // `pass` is a chat form *and* the undo of `passs`; the undo wins
                 // when it is what the engine is showing.
                 let is_the_shown = text.to_lowercase() == composed;
-                if self.lex.en.get(&keys).is_some()
+                if (self.lex.en.get(&keys).is_some() && !self.undoes_at_the_end(&keys, &composed))
                     || self.is_teencode(&keys)
                     || (!is_the_shown && (self.is_teencode(&text) || composed_teencode))
                 {
@@ -1166,6 +1171,22 @@ impl Smart {
             return Some(word.composed.clone());
         }
         None
+    }
+
+    /// Is the doubled last key an undo, although the keys spell a word too?
+    ///
+    /// `carr` is a surname, but who types it saw `cả` and wants `car`. The rarer
+    /// word is not what was meant, unless it is an everyday word itself: `off`
+    /// is rarer than `of`, and `pass` is not rarer than `pas`.
+    fn undoes_at_the_end(&self, keys: &str, composed: &str) -> bool {
+        let last = keys.chars().last();
+        let single = &keys[..keys.len() - last.map_or(0, char::len_utf8)];
+        single == composed
+            && single.chars().last() == last
+            && match (self.lex.en.get(single), self.lex.en.get(keys)) {
+                (Some(single), Some(keys)) => keys < single && f32::from(keys) < EVERYDAY,
+                _ => false,
+            }
     }
 
     /// The keys the `đ` is typed with: `dd` under Telex, `d9` under VNI.

@@ -8,7 +8,7 @@ Phần của mỗi phiên bản cũng là nội dung trang phát hành trên Git
 - Bật Gõ thông minh mà gõ từ tiếng Anh có hai chữ giống nhau thì bị mất một chữ: `password` thành `pasword`, `coffee` thành `cofee`, `error` thành `eror`.
 - `week`, `weekend`, `wood` không còn thành `ưêk`, `ưêkend`, `ưôd`.
 
-Lúc đang gõ bạn vẫn thấy `pasword`, bấm dấu cách, dấu câu hoặc Enter thì goKeys mới sửa lại thành `password`. Mấy từ trùng với tiếng Việt như `car` (cả) hay `her` (hẻ) thì vẫn có lúc đoán sai, bấm <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>Z</kbd> để đổi lại.
+Lúc đang gõ bạn vẫn thấy `pasword`, bấm dấu cách, dấu câu hoặc Enter thì goKeys mới sửa lại thành `password`. Mấy từ trùng với tiếng Việt như `car` (cả) hay `her` (hẻ) thì vẫn có lúc đoán sai. Lúc đó cứ gõ đúp chữ cuối như bình thường (`carr` ra `car`), hoặc bấm <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>Z</kbd> để đổi lại từ vừa gõ.
 
 ## 0.3.0
 
