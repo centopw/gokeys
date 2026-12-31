@@ -886,6 +886,9 @@ impl KeyProcessor for Processor {
             // before is no longer one space away from the one being typed.
             if let Some(smart) = self.smart.as_mut() {
                 smart.leave_before();
+                if let Code::Char(mark) = key.code {
+                    smart.separated_by(mark);
+                }
             }
         }
         if !edit.is_consumed() {

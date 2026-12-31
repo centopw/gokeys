@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Build lexicon/pairs-vi.tsv, pairs-en.tsv (which word follows which) and
-borrowed.tsv (how often a Vietnamese line holds an English word).
+"""Build lexicon/pairs-vi.tsv, pairs-en.tsv (which word follows which),
+borrowed.tsv (how often a Vietnamese line holds an English word) and names.tsv
+(the clashing words that are names inside a Vietnamese sentence).
 
     cargo run --release -p gokeys-smart --example smart_eval -- --clashes > clashes.tsv
     python3 -I data/smart/build_pairs.py clashes.tsv OpenSubtitles.en-vi.vi OpenSubtitles.en-vi.en
@@ -42,6 +43,13 @@ CHAT = (
     "asap aura boost bots box docs hero host kits list mana meme mics mix reset sos visa"
 ).split()
 CHAT_FREQUENCY = 20
+# A name: seen this often with a capital after a lower-case word in Vietnamese lines
+# (`ở Los Angeles`), and this many times as often as its Vietnamese twin is (`Ló`).
+MIN_NAME = 4
+NAME_ODDS = 4
+# Films hardly know the Vietnamese names and dishes these keys also type: Ân, Dân, Hân,
+# Lân, Lẩu, Lê, Mây, Bôn, Dê, Vê.
+VIETNAMESE_NAMES = set("ana dana hana lana laura lee maya boo dee vee".split())
 TOKEN = re.compile(r"[^\W\d_]+(?:['’-][^\W\d_]+)*|[.!?,;:…\"()\[\]]|\d+")
 
 
@@ -50,12 +58,9 @@ def lexicon(name):
         return {form: float(value) for form, value, *_ in (line.split("\t") for line in fh)}
 
 
-def count(path, borrowed):
-    """Words and neighbours. An English word of `borrowed` counts only where a
-    Vietnamese line really uses it: in lower case (not the name `Queen`), in a line
-    whose other words mostly carry marks (not an English line left untranslated).
-    """
-    words, pairs = collections.Counter(), collections.Counter()
+def lines(path):
+    """The tokens of every line not held out, and whether it is Vietnamese: its
+    words mostly carry marks (not an English line left untranslated)."""
     with open(path, encoding="utf-8", errors="ignore") as fh:
         for number, line in enumerate(fh):
             if number % HELD_OUT == 0:
@@ -63,22 +68,51 @@ def count(path, borrowed):
             tokens = TOKEN.findall(unicodedata.normalize("NFC", line))
             letters = [token for token in tokens if token[0].isalpha()]
             marked = sum(not token.isascii() for token in letters)
-            vietnamese = 2 * marked >= len(letters) - 1
-            previous = None
-            for token in tokens:
-                if not token[0].isalpha():
-                    previous = None
-                    continue
-                name = not token.islower()
-                token = token.lower().replace("’", "'")
-                if token in borrowed and (name or not vietnamese):
-                    previous = None
-                    continue
-                words[token] += 1
-                if previous:
-                    pairs[previous, token] += 1
-                previous = token
+            yield tokens, 2 * marked >= len(letters) - 1
+
+
+def count(path, borrowed):
+    """Words and neighbours. An English word of `borrowed` counts only where a
+    Vietnamese line really uses it: in lower case (not the name `Queen`), in a line
+    whose other words mostly carry marks (not an English line left untranslated).
+    """
+    words, pairs = collections.Counter(), collections.Counter()
+    for tokens, vietnamese in lines(path):
+        previous = None
+        for token in tokens:
+            if not token[0].isalpha():
+                previous = None
+                continue
+            name = not token.islower()
+            token = token.lower().replace("’", "'")
+            if token in borrowed and (name or not vietnamese):
+                previous = None
+                continue
+            words[token] += 1
+            if previous:
+                pairs[previous, token] += 1
+            previous = token
     return words, pairs
+
+
+def names(path, clash):
+    """The English words of `clash` that a capital marks as a name."""
+    seen = collections.Counter()
+    for tokens, vietnamese in lines(path):
+        for previous, token in zip(tokens, tokens[1:]):
+            if vietnamese and previous.islower() and token[0].isupper() and token[1:].islower():
+                seen[token.lower()] += 1
+    rows = {
+        keys: seen[keys]
+        for keys, composed in clash
+        if len(composed) > 1  # `Á` alone (`châu Á`) could be in capitals as well
+        and keys not in VIETNAMESE_NAMES
+        and seen[keys] >= max(MIN_NAME, NAME_ODDS * seen[composed])
+    }
+    with open(os.path.join(HERE, "names.tsv"), "w", encoding="utf-8") as fh:
+        for keys in sorted(rows):
+            fh.write(f"{keys}\t{rows[keys]}\n")
+    return f"names.tsv: {len(rows)} rows"
 
 
 def build(job):
@@ -131,7 +165,9 @@ def main():
         (en_path, en, english, set(), "pairs-en.tsv"),
     ]
     with multiprocessing.Pool(2) as pool:
-        print("\n".join(pool.map(build, jobs)))
+        pairs = pool.map_async(build, jobs)
+        print(names(vi_path, clash))
+        print("\n".join(pairs.get()))
 
 
 if __name__ == "__main__":

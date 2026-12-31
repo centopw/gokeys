@@ -33,7 +33,8 @@ data/smart/
   lexicon/pairs-vi.tsv  28,809 Vietnamese word pairs + how much likelier
   lexicon/pairs-en.tsv  27,842 English word pairs + how much likelier
   lexicon/borrowed.tsv  73 English words Vietnamese borrows + frequency
-  build_pairs.py      builds the pair lists and borrowed.tsv
+  lexicon/names.tsv   103 names + how often they were seen
+  build_pairs.py      builds the pair lists, borrowed.tsv and names.tsv
   check.py            validator for everything above
   README.md           this file
 ```
@@ -105,6 +106,13 @@ whose other words mostly carry marks, so names and untranslated lines stay out.
 The words chat borrows and subtitles hardly know (`reset`, `host`, `hero`) are
 written in `build_pairs.py` (`CHAT`) at 20 per million. `pairs-vi.tsv` holds the
 neighbours of the borrowed words too (`quán bar`).
+
+### lexicon/names.tsv
+
+`English word <TAB> times seen`, for the words that clash and are names when a capital
+starts them inside a Vietnamese sentence: `ở Los Angeles` was seen 371 times and `Ló`
+in that place once. Films hardly know Vietnamese names, so the keys that also type one
+(`Lana` for Lân, `Lee` for Lê) are left out by hand in `build_pairs.py`.
 
 ### lexicon/teencode.tsv
 

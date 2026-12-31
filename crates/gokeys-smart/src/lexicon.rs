@@ -84,6 +84,9 @@ pub(crate) struct Lexicon {
     /// English word -> its log-frequency in *Vietnamese* text (`bar`, `box`), for
     /// the words whose keys clash.
     pub(crate) borrowed: Table,
+    /// The clashing words that are names when a capital starts them inside a
+    /// Vietnamese sentence (`Max`, `Los`), and how often they were seen so.
+    pub(crate) names: Table,
 }
 
 const DATA: &[u8] = include_bytes!("../data/lexicon.bin");
@@ -125,6 +128,7 @@ impl Lexicon {
         let vi_pairs = table(&mut cur);
         let en_pairs = table(&mut cur);
         let borrowed = table(&mut cur);
+        let names = table(&mut cur);
         Self {
             en,
             vi,
@@ -134,6 +138,7 @@ impl Lexicon {
             vi_pairs,
             en_pairs,
             borrowed,
+            names,
         }
     }
 }

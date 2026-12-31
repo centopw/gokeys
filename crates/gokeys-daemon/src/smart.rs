@@ -124,6 +124,14 @@ impl SmartTyping {
         self.before = None;
     }
 
+    /// A mark that stands apart from the last word (`nhập \"Mã`) parts it from the
+    /// next one too. A digit is a word of its own, not a mark.
+    pub fn separated_by(&mut self, mark: char) {
+        if !mark.is_alphanumeric() {
+            self.context.separated_by(mark.encode_utf8(&mut [0; 4]));
+        }
+    }
+
     /// The word the break key ends: what the field should hold instead of the
     /// engine's composition, if anything.
     ///

@@ -1056,6 +1056,35 @@ fn the_next_word_settles_the_first_one() {
 }
 
 #[test]
+fn a_capital_inside_a_sentence_marks_a_name() {
+    for (typed, wanted) in [
+        ("anh Max ddeens ", "anh Max đến "),
+        ("mua iPhone 15 Pro Max nha ", "mua iPhone 15 Pro Max nha "),
+        ("caauj Queen aj ", "cậu Queen ạ "),
+        ("bay sang Los Angeles ", "bay sang Los Angeles "),
+        ("dungf Visa nha ", "dùng Visa nha "),
+        ("ddi thooi, Max ", "đi thôi, Max "),
+        // Vietnamese names keep their marks, whichever way they are typed.
+        ("anh Lana ddeens ", "anh Lân đến "),
+        ("chij Hana ddeens ", "chị Hân đến "),
+        ("anh Lee ddeens ", "anh Lê đến "),
+        ("bawcs Kinh Bawcs ", "bắc Kinh Bắc "),
+        // A title, the start of a sentence and a word without a capital.
+        ("Trung Taam Max Soos ", "Trung Tâm Mã Số "),
+        ("Max soos ", "Mã số "),
+        ("xong. Max soos ", "xong. Mã số "),
+        ("nhaapj: Max soos ", "nhập: Mã số "),
+        ("nhaapj \"Max soos ", "nhập \"Mã số "),
+        ("nhaapj max soos ", "nhập mã số "),
+        ("NHAAPJ MAX SOOS ", "NHẬP MÃ SỐ "),
+    ] {
+        let mut world = World::new(smart_config());
+        world.type_text(typed);
+        assert_eq!(world.field(), wanted, "{typed}");
+    }
+}
+
+#[test]
 fn a_borrowed_word_and_its_vietnamese_twin_each_keep_their_sentence() {
     for (typed, wanted) in [
         ("Con hero nayf ", "Con hero này "),

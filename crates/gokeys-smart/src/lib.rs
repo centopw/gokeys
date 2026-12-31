@@ -364,6 +364,11 @@ struct Post {
     /// (`web bị DDOS`, where `DDOS` is the attack). A digit and a one-letter word
     /// count as capitals, so `NGÀY 5 THÁNG 6 Ở ĐÓ` stays one sentence.
     caps: bool,
+    /// Whether it started with a capital letter.
+    capital: bool,
+    /// Whether a mark other than a comma follows it: a quote or a colon may start
+    /// a sentence of its own.
+    closed: bool,
 }
 
 /// The last few decided words of the sentence, and what was decided for them.
@@ -415,6 +420,8 @@ impl Context {
             // lower-case letter. A digit (`5`) and a one-letter word (`Y`, `A`)
             // do not, and must not stop `DDOS` being `ĐÓ`.
             caps: !keys.chars().any(char::is_lowercase),
+            capital: keys.starts_with(char::is_uppercase),
+            closed: false,
         });
         self.len += 1;
     }
@@ -435,6 +442,7 @@ impl Context {
         }
         if let Some(post) = self.posts[..self.len].last_mut().and_then(Option::as_mut) {
             post.shown.clear();
+            post.closed |= text.trim() != ",";
         }
     }
 
@@ -443,6 +451,12 @@ impl Context {
     fn previous(&self) -> &str {
         let last = self.posts[..self.len].last().and_then(Option::as_ref);
         last.map_or("", |post| &post.shown)
+    }
+
+    /// The word before, unless the sentence starts here or may start here.
+    fn sentence_goes_on(&self) -> Option<&Post> {
+        let last = self.posts[..self.len].last().and_then(Option::as_ref);
+        last.filter(|post| !post.closed)
     }
 
     /// Remember a word, working out from both readings whether it is evidence:
@@ -802,6 +816,21 @@ impl Smart {
         decision
     }
 
+    /// Is this a name inside a sentence: `ở Los`, `này, Max`, `iPhone 15 Pro Max`?
+    /// The first word of a sentence has its capital anyway, and so has every word
+    /// of a title (`Trung Tâm Mã Hoá`), so a capital there says nothing.
+    fn is_a_name(&self, word: &Typed, keys: &str, context: &Context) -> bool {
+        let Some(previous) = context.sentence_goes_on() else {
+            return false;
+        };
+        // After a comma the text is not known, only the capital.
+        let title = previous.capital
+            && (previous.shown.is_empty() || self.vietnamese(&previous.shown).is_some());
+        let one_capital = word.keys.starts_with(char::is_uppercase)
+            && !word.keys.chars().skip(1).any(char::is_uppercase);
+        one_capital && !title && self.lex.names.get(keys).is_some()
+    }
+
     /// How much the word after says, by itself, that the sentence is English, from
     /// 0 to 1: `did you` in full, `these people` nearly so. A Vietnamese word or
     /// one Vietnamese borrows settles nothing that the pairs do not.
@@ -879,6 +908,10 @@ impl Smart {
                 text: None,
                 evidence: true,
             };
+        }
+
+        if self.is_a_name(word, &keys, context) {
+            return keep_keys(Decision::CERTAIN);
         }
 
         // The sentence, as one number: positive is English, negative Vietnamese.
@@ -1051,12 +1084,7 @@ impl Smart {
         }
 
         if vietnamese.is_none() && as_typed.is_none() && undone.is_none() {
-            return Decision {
-                choice: Choice::AsTyped,
-                sure: Decision::CERTAIN,
-                text: None,
-                evidence: true,
-            };
+            return keep_keys(Decision::CERTAIN);
         }
 
         // A rare Vietnamese spelling does not beat an English word the list has
@@ -1221,7 +1249,7 @@ impl Smart {
             if composed_vietnamese {
                 return None;
             }
-            return Some(as_typed(Decision::CERTAIN));
+            return Some(keep_keys(Decision::CERTAIN));
         }
         // Vietnamese written in capitals (headings, forms, notices: `VIỆT`,
         // `THÔNG BÁO`, `HÀ NỘI`). The marks the engine put on the composition are
@@ -1270,7 +1298,7 @@ impl Smart {
                 return None;
             }
         }
-        Some(as_typed(Decision::CERTAIN))
+        Some(keep_keys(Decision::CERTAIN))
     }
 
     /// The text the undo would leave, and the English word it is.
@@ -1638,7 +1666,7 @@ fn everyday_english(score: f32) -> f32 {
     ((score - BORROWED_BELOW) / (ENGLISH_FROM - BORROWED_BELOW)).clamp(0.0, 1.0)
 }
 
-fn as_typed(sure: f32) -> Decision {
+fn keep_keys(sure: f32) -> Decision {
     Decision {
         choice: Choice::AsTyped,
         sure,
