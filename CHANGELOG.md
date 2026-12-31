@@ -2,6 +2,14 @@
 
 Phần của mỗi phiên bản cũng là nội dung trang phát hành trên GitHub.
 
+## Sắp tới
+
+### Đã sửa
+- Gõ thông minh đoán đúng hơn:
+  - Không còn ra những chữ tiếng Việt không có thật: `cart` thành `cảt`, `exp` thành `ẽp`, `Nginx` thành `Ngĩn`.
+  - `her` trong câu tiếng Anh không còn thành `hẻ`.
+  - `bên`, `bún`, `móp` ít bị đổi nhầm thành `been`, `buns`, `mops`.
+
 ## 0.3.1
 
 ### Đã sửa

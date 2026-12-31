@@ -588,6 +588,14 @@ impl Default for Tuning {
 /// while their single form (`of`, `as`) is more common still.
 const EVERYDAY: f32 = 300.0;
 
+/// An English word this far above a rare Vietnamese one is about seven times as
+/// common.
+const OUTNUMBERED: f32 = 200.0;
+
+/// How far below `Tuning::common_from` a Vietnamese syllable still earns part of
+/// the common bonus.
+const COMMON_RAMP: f32 = 100.0;
+
 /// Which keys the person's method adds to the letters.
 ///
 /// This is the crate's own copy of the engine's method, because the decision
@@ -767,16 +775,21 @@ impl Smart {
         // Vietnamese: the composed text, reading through the tone family when the
         // exact spelling is not written, and keeping a stretched word.
         let raw_vietnamese = self.vietnamese(&composed);
+        // A rare Vietnamese word gives way to an English one that is far more
+        // common (`tét` to `test`), not to one as rare as itself (`móp` to `mops`).
+        let outnumbered = match (self.english(&keys), raw_vietnamese) {
+            (Some(en), Some(vi)) => en - vi >= OUTNUMBERED,
+            _ => false,
+        };
         let mut vietnamese = raw_vietnamese.or_else(|| {
             self.vietnamese_base(&composed)
                 .map(|base| base - self.tuning.family_penalty)
         });
         if let Some(vi) = vietnamese {
-            let common = if vi >= self.tuning.common_from {
-                self.tuning.common_bonus
-            } else {
-                0.0
-            };
+            // Paid in full from `common_from`, and in part a little below it:
+            // `bên` is hardly less of an everyday word than `thể`.
+            let below = (self.tuning.common_from - vi).max(0.0);
+            let common = self.tuning.common_bonus * (1.0 - below / COMMON_RAMP).max(0.0);
             let tc = if self.is_teencode(&composed) {
                 self.tuning.teencode_pull
             } else {
@@ -786,7 +799,7 @@ impl Smart {
             // word people write. A rare spelling (`môm`, `quét` typed `quest`) is
             // not made into the right reading by the sentence being Vietnamese;
             // it is only the *common* syllable that the sentence confirms.
-            let lift = if vi + common + tc >= self.tuning.lift_from {
+            let lift = if vi + common + tc >= self.tuning.lift_from || !outnumbered {
                 sentence_lift
             } else {
                 0.0
@@ -847,8 +860,11 @@ impl Smart {
         // `zậy` when `z` is not allowed as an onset, `ween` is `wên`. That is a
         // reading of its own, and it is what the person typed for. It is only
         // taken when the keys are not already the form (`pass` is `pass`, and
-        // the engine's `pas` is not).
-        if !letters_only && !self.is_teencode(&keys) {
+        // the engine's `pas` is not), and not when the keys are an everyday
+        // English word: `her` also types `hẻ`, so those two are weighed like any
+        // other pair.
+        let everyday = self.english(&keys).is_some_and(|en| en >= EVERYDAY);
+        if !letters_only && !self.is_teencode(&keys) && !everyday {
             if let Some(form) = self.teencode_for_keys(&keys) {
                 let cased = match_case(&word.keys, form);
                 // The field already shows the form: nothing to restore.
@@ -915,11 +931,10 @@ impl Smart {
         // A *common* syllable (`cả`, `có`, `thêm`) is untouched, and so is a
         // spelling at the edge of the list (`cót`), which the undo rule defends.
         let vietnamese = vietnamese.map(|vi| {
-            let rare = vi < self.tuning.common_from;
-            match as_typed {
-                None => vi,
-                Some(en) if rare && vi < self.tuning.rare_below && en >= vi => f32::NEG_INFINITY,
-                Some(_) => vi,
+            if outnumbered && vi < self.tuning.rare_below {
+                f32::NEG_INFINITY
+            } else {
+                vi
             }
         });
 
@@ -1282,19 +1297,23 @@ impl Smart {
     ///
     /// The exact spelled syllable first; then its tone-stripped family, because
     /// the corpus lists one spelling per syllable and a person may type another
-    /// tone; then the floor for a spelling that is possible but unseen.
+    /// tone; then the floor for a spelling that is possible but unseen. A tone
+    /// the syllable cannot carry (`cảt`, `ẽp`) is no reading at all, however
+    /// common the family is.
     fn vietnamese(&self, composed: &str) -> Option<f32> {
-        let exact = self.lex.vi.get(composed);
+        if let Some(exact) = self.lex.vi.get(composed) {
+            return Some(f32::from(exact));
+        }
+        if !syllable::is_syllable(composed) {
+            return None;
+        }
         let family = self
             .lex
             .syllable
             .get(&syllable::strip_tone(composed))
             .map(|f| f32::from(f) - self.tuning.family_penalty)
             .filter(|f| *f > self.tuning.unseen);
-        exact
-            .map(f32::from)
-            .or(family)
-            .or_else(|| syllable::is_syllable(composed).then_some(self.tuning.unseen))
+        family.or(Some(self.tuning.unseen))
     }
 
     /// Does this word say anything about the sentence's language?

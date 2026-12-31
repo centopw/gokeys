@@ -84,6 +84,10 @@ fn splits(s: &str, tone: u8) -> bool {
         if rest.is_empty() {
             continue;
         }
+        // Before `e`, `ê`, `i` and `y` the spelling is `k` and `ngh`.
+        if matches!(onset, "c" | "ng") && rest.starts_with(['e', 'ê', 'i', 'y']) {
+            continue;
+        }
         for nucleus in NUCLEI {
             let Some(coda) = rest.strip_prefix(nucleus) else {
                 continue;
@@ -200,6 +204,16 @@ mod tests {
         assert!(is_syllable("mặt"));
         assert!(!is_syllable("mằt"));
         assert!(!is_syllable("mảt"));
+    }
+
+    #[test]
+    fn front_vowels_take_k_and_ngh() {
+        for word in ["kĩ", "kể", "nghĩ", "nghe", "gì", "chị", "cả", "ngã"] {
+            assert!(is_syllable(word), "{word}");
+        }
+        for word in ["cĩ", "cể", "ngĩn", "nge"] {
+            assert!(!is_syllable(word), "{word}");
+        }
     }
 
     #[test]

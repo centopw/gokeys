@@ -987,3 +987,26 @@ fn doubling_the_last_key_fixes_an_english_word_read_as_vietnamese() {
         }
     }
 }
+
+#[test]
+fn the_reading_people_write_wins_through_the_real_path() {
+    for (typed, wanted) in [
+        // No Vietnamese syllable carries these spellings.
+        ("theem test cho cart ", "thêm test cho cart "),
+        ("restart Nginx giups chij ", "restart Nginx giúp chị "),
+        // `her` also types the chat form `hẻ`; an English sentence wants `her`.
+        ("She keeps her ", "She keeps her "),
+        // An everyday Vietnamese word first in the sentence.
+        ("Been kia ", "Bên kia "),
+        // A rare word of a Vietnamese sentence against a rare English one, and
+        // against a far more common one.
+        ("mua theem moojt too buns ", "mua thêm một tô bún "),
+        ("em chayj laij test ", "em chạy lại test "),
+        // One English word does not make the sentence English.
+        ("Server lag car toois ", "Server lag cả tối "),
+    ] {
+        let mut world = World::new(smart_config());
+        world.type_text(typed);
+        assert_eq!(world.field(), wanted, "{typed}");
+    }
+}
