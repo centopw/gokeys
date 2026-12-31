@@ -10,8 +10,8 @@ The format is read by `src/lexicon.rs`.
 
     magic  b"VKLX01\\0\\0"
     u32    table count
-    Then, for each table (en, vi, teencode, syllable, teencode keys, teencode
-    forms), in that order:
+    Then, for each table (en, vi, teencode, syllable, teencode keys, Vietnamese
+    pairs, English pairs), in that order:
       u32 count
       u32 blob_len
       u8[blob_len]      forms, concatenated, sorted by bytes
@@ -186,6 +186,8 @@ def main():
         build_table(tc, raw=True),
         build_table(syll),
         build_table(tc_keys, raw=True),
+        build_table(read_tsv("pairs-vi.tsv"), raw=True),
+        build_table(read_tsv("pairs-en.tsv"), raw=True),
     ]
     blob = bytearray(b"VKLX01\0\0")
     blob.extend(struct.pack("<I", len(tables)))

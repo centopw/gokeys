@@ -5,7 +5,9 @@ Phần của mỗi phiên bản cũng là nội dung trang phát hành trên Git
 ## Sắp tới
 
 ### Đã sửa
-- Gõ thông minh đoán đúng hơn:
+- Gõ thông minh giờ nhìn cả từ đứng trước nên đoán đúng hơn:
+  - Chen một từ tiếng Anh vào câu tiếng Việt thì từ sau không bị kéo theo: `Hotel bên kia`, `Healer bên mình`, `Team meeting cả buổi sáng`.
+  - Gõ câu tiếng Anh ít bị đổi nhầm hơn: `The car`, `Her car`, `The cow`.
   - Không còn ra những chữ tiếng Việt không có thật: `cart` thành `cảt`, `exp` thành `ẽp`, `Nginx` thành `Ngĩn`.
   - `her` trong câu tiếng Anh không còn thành `hẻ`.
   - `bên`, `bún`, `móp` ít bị đổi nhầm thành `been`, `buns`, `mops`.

@@ -76,7 +76,7 @@ struct Word {
 }
 
 impl SmartTyping {
-    /// Load the word lists once: 754 KB of read-only data plus the index the
+    /// Load the word lists once: 1.1 MB of read-only data plus the index the
     /// crate builds in one pass. Never on the key path.
     pub fn new() -> Self {
         Self {
@@ -116,7 +116,9 @@ impl SmartTyping {
             .map_or_else(|| typed.keys.clone(), str::to_owned);
         // The sentence leans on this word whatever happens to the field: the
         // decision is the same decision either way.
-        self.context.record(&typed.keys, decision);
+        self.context.record_word(&typed, decision);
+        self.context
+            .separated_by(separator.as_deref().unwrap_or_default());
         let viet = if choice == Choice::Vietnamese {
             shown.clone()
         } else {
@@ -224,11 +226,11 @@ impl SmartTyping {
             Decision {
                 choice: flip.choice,
                 sure: Decision::CERTAIN,
-                text: (flip.choice == Choice::Vietnamese && flip.target != word.composed)
-                    .then(|| flip.target.clone()),
+                text: Some(flip.target.clone()),
                 evidence: word.evidence,
             },
         );
+        self.context.separated_by(&word.separator);
         // A second flip goes back: the field now holds the other reading, and
         // that word is no longer in the engine's history.
         word.shown = flip.target;

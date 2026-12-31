@@ -143,7 +143,7 @@
 //! One decision costs 1.2 µs in release on this machine, measured at low load
 //! (200,000 calls, mixed words, one loaded table). The number only means anything
 //! on a quiet machine: the same run reports 4-25 µs while other builds share the
-//! CPU, so compare timings taken together and nothing else. The embedded list is 754 KB of read-only data; the
+//! CPU, so compare timings taken together and nothing else. The embedded list is 1.1 MB of read-only data; the
 //! index on top of it is ~350 KB of heap, built in one pass at [`Smart::new`].
 //!
 //! # The three readings, and the classes people report
@@ -350,13 +350,16 @@ impl Decision {
 /// How many decided words of the sentence the decision looks at.
 pub const CONTEXT_WORDS: usize = 4;
 
-/// How much agreed-on words are needed before the context counts fully. With
-/// two, one word leans a third, four lean two thirds.
-const CONTEXT_MASS: f32 = 2.0;
+/// How much agreed-on words are needed before the context counts fully: one word
+/// that is sure of its language leans two thirds, four lean eight ninths. A
+/// borrowed word is not sure of it (`BORROWED`), so it hardly leans at all.
+const CONTEXT_MASS: f32 = 0.5;
 
 #[derive(Clone, Debug)]
 struct Post {
     keys: String,
+    /// What the field shows for it, lower case; empty when the caller did not say.
+    shown: String,
     choice: Choice,
     sure: f32,
     /// Whether this word says anything about the sentence's language. A number
@@ -408,6 +411,11 @@ impl Context {
         }
         self.posts[self.len] = Some(Post {
             keys: keys.to_lowercase(),
+            shown: match (decision.text, decision.choice) {
+                (Some(text), _) => text.to_lowercase(),
+                (None, Choice::AsTyped) => keys.to_lowercase(),
+                (None, _) => String::new(),
+            },
             choice: decision.choice,
             sure: decision.sure.clamp(0.0, 1.0),
             evidence,
@@ -417,6 +425,32 @@ impl Context {
             caps: !keys.chars().any(char::is_lowercase),
         });
         self.len += 1;
+    }
+
+    /// Remember the decision for a word whose two readings the caller has. This
+    /// is the one to use while typing: the next word is also judged by the text
+    /// it follows, which the keys alone do not tell.
+    pub fn record_word(&mut self, word: &Typed, mut decision: Decision) {
+        decision.text = decision.text(word).map(str::to_owned);
+        self.record(&word.keys, decision);
+    }
+
+    /// What was typed right after the last word: two words are neighbours only
+    /// across a space, so a mark between them parts them.
+    pub fn separated_by(&mut self, text: &str) {
+        if text.chars().all(char::is_whitespace) {
+            return;
+        }
+        if let Some(post) = self.posts[..self.len].last_mut().and_then(Option::as_mut) {
+            post.shown.clear();
+        }
+    }
+
+    /// The text of the word before the one being decided; empty when there is
+    /// none or it is not known.
+    fn previous(&self) -> &str {
+        let last = self.posts[..self.len].last().and_then(Option::as_ref);
+        last.map_or("", |post| &post.shown)
     }
 
     /// Remember a word, working out from both readings whether it is evidence:
@@ -561,6 +595,8 @@ pub struct Tuning {
     /// word ever reaches this rule, so rare-but-real syllables typed once are
     /// untouched.
     pub undo_ceiling: f32,
+    /// How much of what the previous word says about this one is believed.
+    pub pair_pull: f32,
 }
 
 impl Default for Tuning {
@@ -579,6 +615,7 @@ impl Default for Tuning {
             undo_ceiling: 200.0,
             rare_below: -20.0,
             lift_from: 0.0,
+            pair_pull: 1.5,
         }
     }
 }
@@ -587,6 +624,13 @@ impl Default for Tuning {
 /// the list that differ by a doubled last key, only `off` and `ass` are above it
 /// while their single form (`of`, `as`) is more common still.
 const EVERYDAY: f32 = 300.0;
+
+/// An English word this frequent is part of the language's frame (`she`, `have`)
+/// and says in full that the sentence is English. One below `BORROWED_BELOW` is as
+/// easily a word Vietnamese borrowed, and says only `BORROWED` of that.
+const ENGLISH_FROM: f32 = 750.0;
+const BORROWED_BELOW: f32 = 500.0;
+const BORROWED: f32 = 0.05;
 
 /// An English word this far above a rare Vietnamese one is about seven times as
 /// common.
@@ -705,6 +749,14 @@ impl Smart {
         }
         let shown = decision.text(word).unwrap_or(&word.composed).to_string();
         decision.evidence = self.evidence_shown(&word.keys, &word.composed, &shown);
+        // Vietnamese borrows nouns all day (`meeting cả buổi sáng`, `cloud bên
+        // mình`) and never borrows `the` or `she`: the more everyday the English
+        // word, the more it says that the sentence is English.
+        if matches!(decision.choice, Choice::AsTyped | Choice::Undone) {
+            let freq = self.english(&shown.to_lowercase()).unwrap_or(0.0);
+            let share = (freq - BORROWED_BELOW) / (ENGLISH_FROM - BORROWED_BELOW);
+            decision.sure *= share.clamp(BORROWED, 1.0);
+        }
         decision
     }
 
@@ -777,8 +829,13 @@ impl Smart {
         let raw_vietnamese = self.vietnamese(&composed);
         // A rare Vietnamese word gives way to an English one that is far more
         // common (`tét` to `test`), not to one as rare as itself (`móp` to `mops`).
+        // What the word before adds to each reading: `bên` after `phía`, `car`
+        // after `the`.
+        let previous = context.previous();
+        let vi_pair = self.pair(&self.lex.vi_pairs, previous, &composed);
+        let en_pair = self.pair(&self.lex.en_pairs, previous, &keys);
         let outnumbered = match (self.english(&keys), raw_vietnamese) {
-            (Some(en), Some(vi)) => en - vi >= OUTNUMBERED,
+            (Some(en), Some(vi)) => en + en_pair - vi - vi_pair >= OUTNUMBERED,
             _ => false,
         };
         let mut vietnamese = raw_vietnamese.or_else(|| {
@@ -804,7 +861,7 @@ impl Smart {
             } else {
                 0.0
             };
-            vietnamese = Some(vi + common + tc + lift);
+            vietnamese = Some(vi + common + tc + lift + vi_pair);
         }
 
         // As typed: an English word, a teencode form, or text no syllable can be.
@@ -956,7 +1013,7 @@ impl Smart {
         consider(Choice::Undone, undone.as_ref().map(|(_, s)| *s), &mut best);
         consider(
             Choice::AsTyped,
-            as_typed.map(|s| s + english_lift),
+            as_typed.map(|s| s + english_lift + en_pair),
             &mut best,
         );
 
@@ -1204,6 +1261,13 @@ impl Smart {
             }
     }
 
+    /// What `previous` adds to `word` in one language's pairs, in the unit of the
+    /// scores; 0 for a pair the corpus does not know.
+    fn pair(&self, pairs: &lexicon::Table, previous: &str, word: &str) -> f32 {
+        let value = pairs.get(&format!("{previous} {word}")).unwrap_or(0);
+        self.tuning.pair_pull * f32::from(value)
+    }
+
     /// The keys the `đ` is typed with: `dd` under Telex, `d9` under VNI.
     fn d_key(&self) -> &'static str {
         match self.method {
@@ -1417,6 +1481,11 @@ impl Smart {
     /// The Vietnamese frequency of a spelling.
     pub fn vietnamese_freq(&self, word: &str) -> Option<f32> {
         self.vietnamese(&word.to_lowercase())
+    }
+
+    /// Is this exact spelling in the Vietnamese list?
+    pub fn lists_vietnamese(&self, word: &str) -> bool {
+        self.lex.vi.get(&word.to_lowercase()).is_some()
     }
 
     /// The syllable table's size, for the size report.

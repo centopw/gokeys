@@ -10,6 +10,13 @@ The frequencies come from:
   Licence: CC-BY-SA-4.0.
   https://github.com/hermitdave/FrequencyWords
 
+The word pairs are counted from:
+
+* OPUS OpenSubtitles v2018, en-vi — http://www.opensubtitles.org/
+  https://opus.nlpl.eu/OpenSubtitles-v2018.php
+  P. Lison and J. Tiedemann, 2016, OpenSubtitles2016: Extracting Large Parallel
+  Corpora from Movie and TV Subtitles, LREC 2016.
+
 The corpus was checked against:
 
 * dwyl/english-words — `words_alpha.txt`, used when the vocabulary was built to

@@ -30,6 +30,8 @@
 //! * `--dict [path]` — every word of an English dictionary (`/usr/share/dict/words`
 //!   by default) typed as its own letters, per method: how many come back as
 //!   something else, and which reading took them.
+//! * `--clashes` — the English words whose Telex keys compose another word, one
+//!   `keys <TAB> composed` per line: the input of `data/smart/build_pairs.py`.
 
 use std::collections::BTreeMap;
 
@@ -704,7 +706,13 @@ fn run_with(
             keys: step.keys.clone(),
             composed: step.composed.clone(),
         });
-        context.record(&step.keys, decision);
+        let typed = Typed {
+            keys: step.keys.clone(),
+            composed: step.composed.clone(),
+            undone: None,
+        };
+        context.record_word(&typed, decision);
+        context.separated_by(&step.tail);
     }
 
     Outcome {
@@ -755,6 +763,7 @@ fn main() {
     let mut ablate = false;
     let mut exact = false;
     let mut misses = false;
+    let mut clashes = false;
     let mut caps = false;
     let mut capsent = false;
     let mut doubled = false;
@@ -827,6 +836,10 @@ fn main() {
                 doubled = true;
                 i += 1;
             }
+            "--clashes" => {
+                clashes = true;
+                i += 1;
+            }
             "--misses" => {
                 misses = true;
                 i += 1;
@@ -849,6 +862,21 @@ fn main() {
             }
             other => panic!("unknown flag {other:?}"),
         }
+    }
+
+    if clashes {
+        let smart = Smart::new();
+        let mut config = Config::legacy_defaults(Platform::MacOs);
+        config.allow_consonant_zfwj = true;
+        let mut verifier = Verifier::new();
+        let words = std::fs::read_to_string("data/smart/lexicon/en.tsv").expect("en.tsv");
+        for word in words.lines().filter_map(|line| line.split('\t').next()) {
+            let (composed, _) = compose_keys(&mut verifier, &config, word);
+            if composed != word && smart.lists_vietnamese(&composed) {
+                println!("{word}\t{composed}");
+            }
+        }
+        return;
     }
 
     let rows = load(&split);

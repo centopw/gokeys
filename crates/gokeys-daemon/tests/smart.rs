@@ -1002,6 +1002,14 @@ fn the_reading_people_write_wins_through_the_real_path() {
         // against a far more common one.
         ("mua theem moojt too buns ", "mua thêm một tô bún "),
         ("em chayj laij test ", "em chạy lại test "),
+        // A borrowed noun does not make the sentence English; `she` does.
+        ("Hotel been kia ", "Hotel bên kia "),
+        ("Healer been minhf ", "Healer bên mình "),
+        ("Team meeting car buooir ", "Team meeting cả buổi "),
+        // The word before tells the two readings apart.
+        ("The car ", "The car "),
+        ("Her car ", "Her car "),
+        ("The cow ", "The cow "),
         // One English word does not make the sentence English.
         ("Server lag car toois ", "Server lag cả tối "),
     ] {

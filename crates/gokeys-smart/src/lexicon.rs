@@ -66,7 +66,7 @@ impl Table {
     }
 }
 
-/// The four tables, read once per [`crate::Smart`].
+/// The tables, read once per [`crate::Smart`].
 pub(crate) struct Lexicon {
     pub(crate) en: Table,
     pub(crate) vi: Table,
@@ -76,6 +76,11 @@ pub(crate) struct Lexicon {
     /// forms the engine cannot compose itself (`zậy`, `wên` when `z` and `w` are
     /// not allowed as onsets, and any form typed with the tone in the other place).
     pub(crate) tc_keys: Table,
+    /// `previous word` -> how much likelier the word is there than anywhere. Only
+    /// the words whose keys clash with the other language are listed
+    /// (`data/smart/build_pairs.py`).
+    pub(crate) vi_pairs: Table,
+    pub(crate) en_pairs: Table,
 }
 
 const DATA: &[u8] = include_bytes!("../data/lexicon.bin");
@@ -114,12 +119,16 @@ impl Lexicon {
         let teencode = table(&mut cur);
         let syllable = table(&mut cur);
         let tc_keys = table(&mut cur);
+        let vi_pairs = table(&mut cur);
+        let en_pairs = table(&mut cur);
         Self {
             en,
             vi,
             teencode,
             syllable,
             tc_keys,
+            vi_pairs,
+            en_pairs,
         }
     }
 }
