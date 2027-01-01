@@ -1023,6 +1023,14 @@ fn the_reading_people_write_wins_through_the_real_path() {
 fn the_next_word_settles_the_first_one() {
     for (typed, wanted) in [
         ("This sinh ", "Thí sinh "),
+        ("Chaos longf ", "Cháo lòng "),
+        ("Chef thais ", "Chè thái "),
+        ("Rets quas ", "Rét quá "),
+        ("Too phowr ", "Tô phở "),
+        ("is laf ", "is là "),
+        ("Server ddang ", "Server đang "),
+        ("Team minhf ", "Team mình "),
+        ("Hotel been ", "Hotel bên "),
         ("There are ", "There are "),
         ("There was ", "There was "),
         ("Did you ", "Did you "),

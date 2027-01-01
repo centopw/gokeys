@@ -13,7 +13,7 @@ Phần của mỗi phiên bản cũng là nội dung trang phát hành trên Git
   - Nhiều từ tiếng Anh hay chen vào câu tiếng Việt không còn bị đổi thành chữ lạ: `pair` thành `pải`, `wax` thành `ữa`, `nerf` thành `nè`, `burst` thành `bút`.
   - Tên riêng viết hoa ở giữa câu được giữ nguyên: `anh Max`, `iPhone 15 Pro Max`, `ở Los Angeles`, `cậu Queen`. Tên Việt như `Lân`, `Hân`, `Lê` vẫn có dấu.
   - Từ tiếng Anh và con số trong ngoặc vuông, ngoặc nhọn ít bị đổi nhầm hơn: `[test]`, `{first}`, `a[0]`. Chữ tiếng Việt gõ bằng `[` và `]` vẫn như cũ.
-  - Từ đầu câu chưa đoán được thì đợi gõ xong từ thứ hai goKeys sẽ sửa lại: `This sinh` thành `Thí sinh`, `Đi you` thành `Did you`, `Thế people` thành `These people`, `Thể could` thành `There could`.
+  - Từ đầu câu chưa đoán được thì đợi gõ xong từ thứ hai goKeys sẽ sửa lại: `This sinh` thành `Thí sinh`, `Đi you` thành `Did you`, `Thế people` thành `These people`, `Thể could` thành `There could`, `Chaos lòng` thành `Cháo lòng`, `Chef thái` thành `Chè thái`.
   - Không còn ra những chữ tiếng Việt không có thật: `cart` thành `cảt`, `exp` thành `ẽp`, `Nginx` thành `Ngĩn`.
   - `her` trong câu tiếng Anh không còn thành `hẻ`.
   - `bên`, `bún`, `móp` ít bị đổi nhầm thành `been`, `buns`, `mops`.

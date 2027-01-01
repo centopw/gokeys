@@ -838,10 +838,11 @@ impl Smart {
         one_capital && !title && self.lex.names.get(keys).is_some()
     }
 
-    /// How much the word after says, by itself, that the sentence is English, from
-    /// 0 to 1: `did you` in full, `these people` nearly so. A Vietnamese word or
-    /// one Vietnamese borrows settles nothing that the pairs do not.
-    fn english_frame(&self, next: &Typed) -> f32 {
+    /// Which language the word after speaks for by itself, from -1 (Vietnamese:
+    /// `cháo lòng`) to 1 (English: `did you` in full, `these people` nearly so). A
+    /// word of both, or one Vietnamese borrows, settles nothing that the pairs do
+    /// not.
+    fn next_lean(&self, next: &Typed) -> f32 {
         let keys = next.keys.to_lowercase();
         // The Vietnamese list has these two only from lines left in English.
         if next.keys == "I" || keys == "the" {
@@ -850,12 +851,24 @@ impl Smart {
         if SHARED.contains(&keys.as_str()) {
             return 0.0;
         }
-        let english = self.english(&keys).unwrap_or(f32::MIN);
-        let vietnamese = self.vietnamese(&next.composed.to_lowercase());
-        if english - vietnamese.unwrap_or(f32::MIN) < NEVER_VIETNAMESE {
+        let composed = next.composed.to_lowercase();
+        let english = self.english(&keys).unwrap_or(self.tuning.unseen);
+        let vietnamese = self.vietnamese(&composed).unwrap_or(f32::MIN);
+        if composed != keys && vietnamese - english >= NEVER_VIETNAMESE {
+            return -1.0;
+        }
+        if !self.only_english(&keys, &composed) {
             return 0.0;
         }
         everyday_english(english)
+    }
+
+    /// Are these keys so much more often the English word that they are never the
+    /// Vietnamese one?
+    fn only_english(&self, keys: &str, composed: &str) -> bool {
+        let vietnamese = self.vietnamese(composed).unwrap_or(f32::MIN);
+        self.english(keys)
+            .is_some_and(|english| english - vietnamese >= NEVER_VIETNAMESE)
     }
 
     /// The decision itself, without the "is this word evidence at all" answer.
@@ -922,21 +935,24 @@ impl Smart {
         }
 
         // The sentence, as one number: positive is English, negative Vietnamese.
-        let lean = context.lean() * self.tuning.context_pull;
+        // An apostrophe says that it is English, and a word after that belongs to
+        // one language says which.
+        let frame = match after {
+            After::Apostrophe => 1.0,
+            // `is là động từ`: no neighbour makes `í` of `is`.
+            After::Word(next) => match self.next_lean(next) {
+                lean if lean < 0.0 && self.only_english(&keys, &composed) => 0.0,
+                lean => lean,
+            },
+            After::Unknown => 0.0,
+        };
+        let lean = (context.lean() + frame / (1.0 + CONTEXT_MASS)) * self.tuning.context_pull;
         // The word after, in both of its readings: the pairs below ask whether
         // `thể` goes with `í` or `there` with `is`.
         let (next_composed, next_keys) = match after {
             After::Word(next) => (next.composed.to_lowercase(), next.keys.to_lowercase()),
             After::Unknown | After::Apostrophe => Default::default(),
         };
-        // An apostrophe says that the sentence is English, and so does a word
-        // that is only English.
-        let frame = match after {
-            After::Apostrophe => 1.0,
-            After::Word(next) => self.english_frame(next),
-            After::Unknown => 0.0,
-        };
-        let english_lift = lean + frame * self.tuning.context_pull / (1.0 + CONTEXT_MASS);
         let sentence_lift = if lean < 0.0 { -lean } else { 0.0 };
 
         // Vietnamese: the composed text, reading through the tone family when the
@@ -1149,7 +1165,7 @@ impl Smart {
         consider(Choice::Undone, undone.as_ref().map(|(_, s)| *s), &mut best);
         consider(
             Choice::AsTyped,
-            as_typed.map(|s| (s + english_lift + en_pair).max(borrowed)),
+            as_typed.map(|s| (s + lean + en_pair).max(borrowed)),
             &mut best,
         );
 
