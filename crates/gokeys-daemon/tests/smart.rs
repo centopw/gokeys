@@ -284,6 +284,43 @@ fn the_flip_key_puts_the_other_reading_back_and_remembers_it() {
 }
 
 #[test]
+fn the_flip_first_undoes_what_the_next_word_changed() {
+    for (typed, steps) in [
+        // `thái` has another reading too: the second press goes on to it.
+        (
+            "Chef thais ",
+            &["Chè thái ", "Chef thái ", "Chè thais ", "Chè thái "][..],
+        ),
+        // `you` has none, so the presses go back and forth.
+        (
+            "Did you ",
+            &["Did you ", "Đi you ", "Did you ", "Đi you "][..],
+        ),
+        ("Chaos longf,", &["Cháo lòng,", "Chaos lòng,"][..]),
+    ] {
+        let mut world = World::new(smart_config());
+        world.type_text(typed);
+        for (press, wanted) in steps.iter().enumerate() {
+            if press > 0 {
+                assert_eq!(world.flip(), Disposition::Consumed);
+            }
+            assert_eq!(world.field(), *wanted, "{typed} {press}");
+        }
+    }
+}
+
+#[test]
+fn undoing_the_first_word_is_not_a_rule_for_it() {
+    let mut world = World::new(smart_config());
+    world.type_text("Chef thais ");
+    world.flip();
+    world.type_text("naaus awn. ");
+    assert_eq!(world.field(), "Chef thái nấu ăn. ");
+    world.type_text("Chef thais ngon ");
+    assert_eq!(world.field(), "Chef thái nấu ăn. Chè thái ngon ");
+}
+
+#[test]
 fn the_flip_is_gone_once_another_key_is_typed() {
     let mut world = World::new(smart_config());
     world.type_text("test ");

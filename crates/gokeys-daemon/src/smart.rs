@@ -34,6 +34,21 @@ pub struct SmartTyping {
     /// The last word, while the field holds it, one space and the word being
     /// typed, and nothing else.
     before: Option<Before>,
+    /// The word before the last one, when the last one changed it.
+    corrected: Option<Corrected>,
+}
+
+/// A word the next one changed, which the flip key can still put back.
+struct Corrected {
+    /// What the field shows for it, and what the flip key would show instead.
+    shown: String,
+    other: String,
+    /// The sentence with that other reading.
+    context: Context,
+    /// What the field holds after it and its space: the last word and its separator.
+    rest: String,
+    /// The flip key has put the first reading back.
+    undone: bool,
 }
 
 /// A decided word the next one may still change.
@@ -55,10 +70,10 @@ pub struct Flip {
     /// The engine still holds that word in history, so a Backspace over the
     /// separator would restore text the field no longer shows: drop it.
     pub forget: bool,
-    /// The reading this puts on the field, and the choice it stands for; kept
-    /// until the post is known to have landed ([`SmartTyping::flipped`]).
-    choice: Choice,
-    target: String,
+    /// The reading this puts on the field for the last word, and the choice it
+    /// stands for; kept until the post is known to have landed
+    /// ([`SmartTyping::flipped`]). `None` when only the word before it changes.
+    last: Option<(Choice, String)>,
 }
 
 /// One word at the break, before the field is touched.
@@ -71,6 +86,7 @@ pub struct AtBreak {
     decided: Word,
     /// What the next break may ask again, once this one is on the field.
     before: Before,
+    corrected: Option<Corrected>,
 }
 
 /// A word the break decided, as the field and the history have it.
@@ -101,6 +117,7 @@ impl SmartTyping {
             context: Context::new(),
             last: None,
             before: None,
+            corrected: None,
         }
     }
 
@@ -113,7 +130,7 @@ impl SmartTyping {
     /// caret, the language or the app moved.
     pub fn clear(&mut self) {
         self.context.clear();
-        self.last = None;
+        self.clear_flip();
         self.before = None;
     }
 
@@ -152,9 +169,9 @@ impl SmartTyping {
                 .smart
                 .decide_again(&before.typed, &before.context, &typed)?;
             let text = again.text(&before.typed)?.to_owned();
-            self.context = before.context;
+            let unchanged = std::mem::replace(&mut self.context, before.context);
             self.context.record_word(&before.typed, again);
-            Some((before.shown, text))
+            Some((before.shown, text, unchanged))
         });
         let context = self.context.clone();
         let decision = match separator.as_deref() {
@@ -165,6 +182,7 @@ impl SmartTyping {
         let shown = decision
             .text(&typed)
             .map_or_else(|| typed.keys.clone(), str::to_owned);
+        let same_decision = changed.is_some().then(|| decision.clone());
         // The sentence leans on this word whatever happens to the field: the
         // decision is the same decision either way.
         self.context.record_word(&typed, decision);
@@ -188,16 +206,33 @@ impl SmartTyping {
         let mut replace_with = (span_ok && shown != typed.composed).then_some(shown.clone());
         // Both words go in one replacement, so the field never shows one of them
         // changed and the other not.
-        if let Some((old, new)) = changed {
+        let mut corrected = None;
+        if let Some((old, new, mut unchanged)) = changed {
             let both = old.chars().count() + 1 + back;
             if both <= LONGEST_WORD {
                 back = both;
                 replace_with = Some(format!("{new} {shown}"));
+                // Only a separator that typed a character can be typed again.
+                corrected = separator
+                    .as_ref()
+                    .zip(same_decision)
+                    .map(|(mark, decision)| {
+                        unchanged.record_word(&typed, decision);
+                        unchanged.separated_by(mark);
+                        Corrected {
+                            shown: new,
+                            other: old,
+                            context: unchanged,
+                            rest: format!("{shown}{mark}"),
+                            undone: false,
+                        }
+                    });
             }
         }
         AtBreak {
             back: u16::try_from(back).unwrap_or(u16::MAX),
             replace_with,
+            corrected,
             before: Before {
                 typed: typed.clone(),
                 context,
@@ -219,7 +254,7 @@ impl SmartTyping {
     /// `None` when the engine's reading stands. The flip key and the next word have
     /// no say in it, since the closing bracket stands between them and the word.
     pub fn in_brackets(&mut self, keys: String, composed: String) -> Option<String> {
-        self.last = None;
+        self.clear_flip();
         self.before = None;
         let typed = Typed {
             keys,
@@ -260,21 +295,45 @@ impl SmartTyping {
         // the field from.
         let flippable = word.separator.chars().count() == 1 && word.keys != word.viet;
         self.last = flippable.then_some(word);
+        self.corrected = at_break.corrected.filter(|_| replaced);
     }
 
     /// The other key came: the flip is gone.
     pub fn clear_flip(&mut self) {
         self.last = None;
+        self.corrected = None;
     }
 
-    /// The flip key: what the other reading of the last word would put on the
-    /// field.
+    /// The flip key: what it would put on the field.
+    ///
+    /// That is the other reading of the last word, unless this word changed the one
+    /// before it. Then the first press undoes that change, which nobody asked for,
+    /// and the second one brings it back and goes on to the last word.
     ///
     /// Nothing is remembered here. The post can be refused, and then the word,
     /// the table and the sentence must be exactly what they were — remembering
     /// first made a refused flip followed by a second one rewrite the wrong
     /// span (`anh test ` -> `anh ttest `, `verifier #438` item 2).
     pub fn flip(&self) -> Option<Flip> {
+        let Some(first) = &self.corrected else {
+            return self.flip_last();
+        };
+        let last = self.flip_last().filter(|_| first.undone);
+        let rest = last.as_ref().map_or(&first.rest, |flip| &flip.text);
+        let back = first.shown.chars().count() + 1 + first.rest.chars().count();
+        if back > LONGEST_WORD {
+            return None;
+        }
+        Some(Flip {
+            back: u16::try_from(back).ok()?,
+            text: format!("{} {rest}", first.other),
+            // The correction took the place of the engine's words already.
+            forget: false,
+            last: last.and_then(|flip| flip.last),
+        })
+    }
+
+    fn flip_last(&self) -> Option<Flip> {
         let word = self.last.as_ref()?;
         // The flip goes between the two readings the lists weighed: the
         // Vietnamese one and the keys as typed. A third reading (the undo's
@@ -299,33 +358,43 @@ impl SmartTyping {
             back,
             text: format!("{target}{}", word.separator),
             forget: word.in_history,
-            choice,
-            target,
+            last: Some((choice, target)),
         })
     }
 
     /// The flip reached the field: remember it, so the same word is decided
     /// that way from now on, and a second flip goes back.
     pub fn flipped(&mut self, flip: Flip) {
+        // The person has said what the word is; the next one has no say.
+        self.before = None;
+        if let Some(first) = &mut self.corrected {
+            std::mem::swap(&mut first.shown, &mut first.other);
+            std::mem::swap(&mut first.context, &mut self.context);
+            first.undone = !first.undone;
+        }
+        // Nothing is learned from the word before: both its readings are words, and
+        // only its neighbour misled (`Chef Thái` does not make `chè` wrong).
+        let Some((choice, target)) = flip.last else {
+            return;
+        };
+        self.corrected = None;
         let Some(mut word) = self.last.take() else {
             return;
         };
-        // The person has said what the word is; the next one has no say.
-        self.before = None;
-        self.smart.learn(&word.keys, flip.choice);
+        self.smart.learn(&word.keys, choice);
         self.context.record(
             &word.keys,
             Decision {
-                choice: flip.choice,
+                choice,
                 sure: Decision::CERTAIN,
-                text: Some(flip.target.clone()),
+                text: Some(target.clone()),
                 evidence: word.evidence,
             },
         );
         self.context.separated_by(&word.separator);
         // A second flip goes back: the field now holds the other reading, and
         // that word is no longer in the engine's history.
-        word.shown = flip.target;
+        word.shown = target;
         word.in_history = false;
         self.last = Some(word);
     }
