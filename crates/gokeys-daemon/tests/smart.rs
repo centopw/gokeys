@@ -1315,3 +1315,116 @@ fn backspacing_into_a_two_word_correction_edits_what_the_field_shows() {
     world.type_text("s ");
     assert_eq!(world.field(), "Theres ");
 }
+
+/// The marks and spaces of `text`, with `w` for every word.
+fn skeleton(text: &str) -> String {
+    let mut out = String::new();
+    for c in text.chars() {
+        if !c.is_alphabetic() {
+            out.push(c);
+        } else if !out.ends_with('w') {
+            out.push('w');
+        }
+    }
+    out
+}
+
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !c.is_alphabetic())
+        .filter(|word| !word.is_empty())
+}
+
+/// Whatever is typed, corrected and flipped, only words change: each stays one of its
+/// own readings, and no space or mark around them is lost, added or moved.
+#[test]
+fn random_typing_never_damages_the_text_around_a_word() {
+    const WORDS: [&str; 40] = [
+        "chef", "thais", "chaos", "longf", "These", "people", "Did", "you", "there", "could",
+        "car", "test", "cais", "nayf", "tesst", "passs", "Max", "anh", "queen", "quaan", "ddc",
+        "zaajy", "DDOS", "ddang", "pair", "nerf", "i", "I", "a", "as", "is", "been", "hero",
+        "rooif", "Trung", "taam", "the", "thees", "x", "ddi",
+    ];
+    // The second word of each settles the first one.
+    const PAIRS: [[&str; 2]; 5] = [
+        ["chef", "thais"],
+        ["chaos", "longf"],
+        ["These", "people"],
+        ["Did", "you"],
+        ["there", "could"],
+    ];
+    const MARKS: [&str; 26] = [
+        " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", ", ", ". ",
+        "! ", ": ", " \"", "\" ", " (", ") ", "-", "  ", " 3 ",
+    ];
+    let mut seed = 0x9E37_79B9_7F4A_7C15_u64;
+    let mut below = |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        usize::try_from(seed % n as u64).expect("small")
+    };
+    let mut corrected_twice = 0;
+    for round in 0..400 {
+        // A flip is remembered, so every round starts with nothing learned.
+        let mut world = World::new(smart_config());
+        let (mut typed, mut script, mut edited) = (String::new(), String::new(), false);
+        let opening = PAIRS.get(below(2 * PAIRS.len()));
+        for at in 0..=1 + below(5) {
+            let word = match opening.and_then(|pair| pair.get(at)) {
+                Some(word) => word,
+                None => WORDS[below(WORDS.len())],
+            };
+            let mark = MARKS[below(MARKS.len())];
+            if below(12) == 0 {
+                world.refuse_posts();
+            }
+            world.type_text(word);
+            world.type_text(mark);
+            world.allow_posts();
+            typed += word;
+            typed += mark;
+            script = script + word + mark;
+            for _ in 0..below(8).saturating_sub(3) {
+                world.flip();
+                script.push('@');
+            }
+            let field = world.field();
+            assert_eq!(
+                skeleton(&field),
+                skeleton(&typed),
+                "{round}: {script:?} -> {field:?}"
+            );
+            // A word is one of its readings, and none has more letters than keys.
+            // (A word taken up again after a Backspace may go back to its keys.)
+            for (shown, keys) in words(&field).zip(words(&typed)).filter(|_| !edited) {
+                assert!(
+                    shown.chars().count() <= keys.chars().count(),
+                    "{round}: {script:?} -> {field:?}"
+                );
+            }
+            // Backspace is the person's key: it takes one character, whatever was
+            // corrected or flipped behind it, and the typing goes on from there.
+            for _ in 0..below(9).saturating_sub(4) {
+                edited = true;
+                let before = world.field();
+                world.key(Key::new(Code::Backspace));
+                script.push('<');
+                typed = world.field();
+                assert_eq!(
+                    typed.chars().count(),
+                    before.chars().count().saturating_sub(1),
+                    "{round}: {script:?}: {before:?} -> {typed:?}"
+                );
+            }
+        }
+        let both = |edit: &Edit| {
+            edit.text()
+                .is_some_and(|text| text.trim_end().contains(' '))
+        };
+        corrected_twice += world.posts().iter().filter(|edit| both(edit)).count();
+    }
+    assert!(
+        corrected_twice > 10,
+        "the two-word edits were hardly tried: {corrected_twice}"
+    );
+}
