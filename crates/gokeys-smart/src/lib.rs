@@ -466,6 +466,12 @@ impl Context {
         last.map_or("", |post| &post.shown)
     }
 
+    /// Was the word before left as the keys spell it?
+    fn after_as_typed(&self) -> bool {
+        let last = self.posts[..self.len].last().and_then(Option::as_ref);
+        last.is_some_and(|post| post.choice == Choice::AsTyped)
+    }
+
     /// A digit was typed: a mark after it stands right beside it.
     pub fn digit(&mut self) {
         self.touching = true;
@@ -1185,7 +1191,14 @@ impl Smart {
         // A *common* syllable (`cả`, `có`, `thêm`) is untouched, and so is a
         // spelling at the edge of the list (`cót`), which the undo rule defends.
         let vietnamese = vietnamese.map(|vi| {
-            if outnumbered && vi < self.tuning.rare_below {
+            // Nor is `how` ever `hơ` right after an everyday English word, however
+            // Vietnamese the sentence was before it (`rất nhiều problems with how`).
+            let switched = context.after_as_typed()
+                && self
+                    .english(previous)
+                    .is_some_and(|en| en >= BORROWED_BELOW)
+                && self.only_english(&keys, &composed);
+            if switched || outnumbered && vi < self.tuning.rare_below {
                 f32::NEG_INFINITY
             } else {
                 vi

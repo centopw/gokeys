@@ -1172,6 +1172,26 @@ fn the_next_word_settles_the_first_one() {
 }
 
 #[test]
+fn an_everyday_english_word_switches_the_sentence() {
+    for (typed, wanted) in [
+        (
+            "vaanx conf raats nhieeuf problems with how it being handles ",
+            "vẫn còn rất nhiều problems with how it being handles ",
+        ),
+        ("anh chuwa bieets about how ", "anh chưa biết about how "),
+        // After a Vietnamese word the Vietnamese twins stand.
+        ("baf how khoo ", "bà hơ khô "),
+        ("con ngwaj his vang ", "con ngựa hí vang "),
+        ("bes must tay ", "bé mút tay "),
+        ("tieengs is owis ", "tiếng í ới "),
+    ] {
+        let mut world = World::new(smart_config());
+        world.type_text(typed);
+        assert_eq!(world.field(), wanted, "{typed}");
+    }
+}
+
+#[test]
 fn chat_words_survive_in_a_vietnamese_sentence() {
     for (typed, wanted) in [
         // `pải`, `bía` and `ữa` are syllables nobody writes.

@@ -2,6 +2,11 @@
 
 Phần của mỗi phiên bản cũng là nội dung trang phát hành trên GitHub.
 
+## Sắp tới
+
+### Đã sửa
+- Câu tiếng Việt chuyển sang tiếng Anh giữa chừng thì `how` không còn thành `hơ`: `rất nhiều problems with how it`.
+
 ## 0.3.2
 
 ### Đã sửa
