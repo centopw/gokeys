@@ -308,9 +308,13 @@ impl Mac {
     }
 
     fn start(&self, config: Config) -> Daemon<FakeTransport> {
-        Daemon::new(FakeTransport::new(), config)
-            .with_launch_agents(None)
-            .with_host_dir(self.dir.clone())
+        Daemon::with_injector(
+            FakeTransport::new(),
+            config,
+            Box::<common::Field>::default(),
+        )
+        .with_launch_agents(None)
+        .with_host_dir(self.dir.clone())
     }
 
     /// Everything in the folder that could hold a learned word.

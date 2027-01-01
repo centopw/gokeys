@@ -44,6 +44,7 @@ pub fn char_key(c: char) -> Key {
 /// An injector that applies its edits to a shared text field, the way the probe
 /// sink in `gokeys-macos` does: delete, insert, and let a pass-through key
 /// through.
+#[derive(Default)]
 pub struct Field {
     text: Arc<Mutex<String>>,
     /// Refuse every replacement, the way a lost post-event grant does.
