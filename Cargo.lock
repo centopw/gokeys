@@ -1091,6 +1091,8 @@ name = "gokeys-smart"
 version = "0.3.2"
 dependencies = [
  "gokeys-core",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

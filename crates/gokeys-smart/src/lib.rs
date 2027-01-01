@@ -258,12 +258,15 @@
 //!
 #![deny(missing_docs)]
 
+mod learned;
 mod lexicon;
 mod syllable;
 
 use std::collections::BTreeMap;
 
+pub use learned::{may_be_saved, Correction, Learned, LearnedWord};
 use lexicon::Lexicon;
+use serde::{Deserialize, Serialize};
 
 /// Which reading of the word stays on screen.
 ///
@@ -273,7 +276,7 @@ use lexicon::Lexicon;
 /// nor the keys as typed. It is a whole extra reading, and the one that settles
 /// the words people complain about most: a doubled key is a habit, not an
 /// English word, so its result has to be available.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Choice {
     /// Keep the composed Vietnamese word (`tiếng`).
     Vietnamese,
