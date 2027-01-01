@@ -72,7 +72,7 @@ for name, script in [("index.html", "app.js"), ("panel.html", "panel.js"), ("set
 PY
 
 JOBS=()
-printf '%s\n' "${SURFACES[@]}" | grep -qx window && JOBS+=(window window-missing window-partial window-old-engine window-openkey window-page-tat window-page-app window-page-phim window-page-ma window-page-may)
+printf '%s\n' "${SURFACES[@]}" | grep -qx window && JOBS+=(window window-learned window-missing window-partial window-old-engine window-openkey window-page-tat window-page-app window-page-phim window-page-ma window-page-may)
 # Each state of the permission step is its own render: the card it draws, the
 # one button that state leaves, and the label that button carries.
 printf '%s\n' "${SURFACES[@]}" | grep -qx setup && JOBS+=(setup-method setup-prefs setup-access setup-ready setup-support \
@@ -93,6 +93,7 @@ url() {
     panel-heights-360) echo "panel-short.test.html?p=home&heights=1&apps=0&t=light" ;;
     window) echo "index.test.html" ;;
     window-partial) echo "index.test.html?state=partial&page=may" ;;
+    window-learned) echo "index.test.html?learned=1" ;;
     window-page-*) echo "index.test.html?page=${1#window-page-}" ;;
     window-*) echo "index.test.html?state=${1#window-}" ;;
     setup-access-stale) echo "setup.test.html?screen=access&state=stale" ;;

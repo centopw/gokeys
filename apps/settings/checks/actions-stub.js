@@ -43,6 +43,12 @@
   let settingsOpen = q.get("guideopen") === "1" || q.get("guideopen") === "closed";
   let guideClosing = q.get("guideopen") === "closed";
   let guidePolls = 0;
+  // `learned=1`: smart typing and its memory are on, and it remembers four words.
+  let learned = [];
+  window.__relearn = () => {
+    learned = [["car", 5], ["theme", 3], ["tét", 2], ["max", 1]].map(([text, times]) => ({ text, times }));
+    Object.assign(view.config, { smart_typing: true, learn_typing: true });
+  };
   // `faildrag=1`: the banner's drag is refused, so the page has to say so.
   const failDrag = q.get("faildrag") === "1";
   const view = {
@@ -79,6 +85,7 @@
     page: requestedPage,
     page_request: Math.max(1, pageRequest),
   };
+  if (q.get("learned") === "1") window.__relearn();
   // The tables are stateful: one-row writes answer the table as it now stands,
   // which is what the pages draw.
   let apps = [
@@ -166,6 +173,13 @@
         }
         switch (cmd) {
           case "macros": return macros;
+          case "learned": return window.__noEngine ? null : learned.slice();
+          case "forget_learned":
+            learned = learned.filter((word) => word.text !== args.text);
+            return learned.slice();
+          case "clear_learned":
+            learned = [];
+            return [];
           case "apps": return apps;
           case "installed_apps": return installed;
           case "import_macros": return [{ key: "cty", value: "công ty", enabled: true }];

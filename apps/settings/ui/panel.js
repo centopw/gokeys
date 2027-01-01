@@ -131,7 +131,7 @@ function ticks(rows) {
       ([field, label, tip]) =>
         `<label class="ph" data-tip="${esc(tip || label)}"><input type="checkbox" data-field="${field}"${
           readField(view.config, field) ? " checked" : ""
-        }>${esc(label)}</label>`,
+        }${field === "learn_typing" && !view.config.smart_typing ? " disabled" : ""}>${esc(label)}</label>`,
     )
     .join("")}</div>`;
 }

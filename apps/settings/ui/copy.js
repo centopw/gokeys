@@ -77,7 +77,36 @@ const T = {
       "Gõ thông minh (thử nghiệm)",
       "Giữ nguyên từ tiếng Anh khi gõ tiếng Việt · Đổi lại từ vừa gõ: ⌃⌥Z · Chỉ dùng với bảng mã Unicode",
     ],
+    [
+      "learn_typing",
+      "Ghi nhớ từ đã sửa",
+      "Lần sau goKeys gõ đúng từ bạn đã đổi lại · Chỉ lưu trên máy này · Cần bật Gõ thông minh",
+    ],
   ],
+
+  /* What smart typing remembers from ⌃⌥Z, under the switch above. */
+  learned: {
+    count: (n) => `Đã nhớ ${n} từ`,
+    none: "Chưa nhớ từ nào",
+    show: "Xem",
+    hide: "Thu gọn",
+    showTip: "Xem các từ goKeys đã nhớ",
+    find: "Tìm từ",
+    notFound: "Không có từ này",
+    more: (n) => `Còn ${n} từ nữa. Gõ vào ô tìm để thấy.`,
+    times: (n) => `đã sửa ${n} lần`,
+    forget: (word) => `Xóa ${word}`,
+    forgetTip: "goKeys sẽ quên từ này",
+    forgot: (word) => `Đã quên “${word}”`,
+    clear: "Xóa tất cả",
+    clearTip: "Quên tất cả từ đã nhớ",
+    question: "Xóa tất cả từ đã nhớ?",
+    answers: [
+      ["cancel", "Hủy"],
+      ["clear", "Xóa tất cả"],
+    ],
+    cleared: "Đã xóa tất cả từ đã nhớ",
+  },
 
   /* The rest of the typing habits live behind the reference's one disclosure. */
   advancedHeading: "Tuỳ chọn nâng cao",

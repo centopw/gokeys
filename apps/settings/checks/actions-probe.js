@@ -21,6 +21,7 @@
     "view",
     "macros",
     "apps",
+    "learned",
     "installed_apps",
     // Recording holds the engine's chords off; that is not the control's action.
     "hold_hotkeys",
@@ -59,6 +60,7 @@
     if (el.dataset.clip !== undefined) return "#clip";
     if (el.dataset.m !== undefined) return "macro:cell";
     if (el.dataset.en !== undefined) return "macro:en";
+    if (el.closest("#learned")) return "learned:del";
     if (el.dataset.del !== undefined) return "macro:del";
     if (el.tagName === "SUMMARY") return "summary:" + el.textContent.trim().slice(0, 24);
     if (el.dataset.choice && el.dataset.value) return "choice:" + el.dataset.choice;
@@ -85,6 +87,8 @@
     [/^#beep$/, ["set_config"]],
     [/^#conflict-clear$/, ["set_config"]],
     [/^#macros-all$/, []],
+    [/^#learned-(show|clear|find)$/, []],
+    [/^learned:del$/, ["forget_learned"]],
     [/^#macro-import$/, ["import_macros"]],
     [/^#macro-export$/, ["export_macros"]],
     [/^#reset$/, []],
@@ -1714,6 +1718,80 @@
       }
     }
   }
+  // What smart typing remembers: seen, searched, deleted one by one and all at once.
+  if (!panel && new URLSearchParams(location.search).get("learned") === "1") {
+    const $id = (id) => document.getElementById(id);
+    const wrong = (kind, detail) => faults.push({ kind, control: "learned", calls: detail });
+    const shown = () => [...document.querySelectorAll("#learned li[data-word]")].map((row) => row.dataset.word);
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const live = async () => {
+      window.__fire("gokeys://view");
+      await sleep(100);
+    };
+    // The phases before this one pressed every control once.
+    window.__relearn();
+    if (document.getElementById("learned-show").getAttribute("aria-expanded") === "true") document.getElementById("learned-show").click();
+    await live();
+    const smart = document.querySelector('[data-field="smart_typing"]').closest("label");
+    const learn = document.querySelector('[data-field="learn_typing"]');
+    if (smart.nextElementSibling !== learn.closest("label")) wrong("not-under-smart-typing");
+    if ($id("learned-row").hidden || !$id("learned-count").textContent.includes("4")) wrong("count-not-shown", $id("learned-count").textContent);
+    if (!$id("learned-view").hidden) wrong("list-open-before-asked");
+    $id("learned-show").click();
+    if ($id("learned-view").hidden || $id("learned-show").getAttribute("aria-expanded") !== "true") wrong("list-not-opened");
+    if (!same(shown(), ["car", "theme", "tét", "max"])) wrong("wrong-list", shown());
+    const find = $id("learned-find");
+    find.focus();
+    // A tone may be left out, and a live update leaves the search alone.
+    find.value = "te";
+    find.dispatchEvent(new Event("input", { bubbles: true }));
+    await live();
+    if (!same(shown(), ["tét"])) wrong("search-ignored", shown());
+    if (find.value !== "te" || document.activeElement !== find) wrong("search-lost");
+    find.value = "zz";
+    find.dispatchEvent(new Event("input", { bubbles: true }));
+    if (shown().length || !$id("learned").textContent.trim()) wrong("no-match-not-said");
+    find.value = "";
+    find.dispatchEvent(new Event("input", { bubbles: true }));
+    const del = (word) => document.querySelector(`#learned li[data-word="${word}"] button`);
+    reset();
+    del("theme").focus();
+    del("theme").click();
+    await sleep(120);
+    if (!same(callsNow(), ["forget_learned"])) wrong("wrong-calls", callsNow());
+    if (!same(shown(), ["car", "tét", "max"])) wrong("not-deleted", shown());
+    if (document.activeElement !== del("tét")) wrong("focus-lost-after-delete");
+    await live();
+    if (document.activeElement !== del("tét")) wrong("focus-lost-by-update");
+    reset();
+    $id("learned-clear").click();
+    await sleep(60);
+    if (callsNow().length || !$id("ask").open) wrong("deleted-without-asking", callsNow());
+    document.querySelector('#ask [data-answer="cancel"]').click();
+    await sleep(60);
+    if (callsNow().length) wrong("deleted-after-no", callsNow());
+    // Switched off, what was kept can still be deleted.
+    learn.click();
+    await sleep(120);
+    if (learn.checked || $id("learned-row").hidden) wrong("kept-words-hidden-when-off");
+    document.querySelector('[data-field="smart_typing"]').click();
+    await sleep(120);
+    if (!learn.disabled) wrong("not-disabled-without-smart-typing");
+    reset();
+    $id("learned-clear").click();
+    await sleep(60);
+    document.querySelector('#ask [data-answer="clear"]').click();
+    await sleep(120);
+    if (!same(callsNow(), ["clear_learned"])) wrong("wrong-calls", callsNow());
+    if (!$id("learned-row").hidden || !$id("learned-view").hidden) wrong("row-left-with-nothing");
+    if (document.activeElement === document.body) wrong("focus-lost-after-clear");
+    window.__noEngine = true;
+    await live();
+    if (!$id("learned-row").hidden) wrong("shown-without-an-engine");
+    window.__noEngine = false;
+    results.push({ control: "learned", calls: [] });
+  }
+
   // Every row that opens a page opens the page it names, and a back button
   // returns; neither writes anything. The window's sidebar pages are checked
   // the same way, and each visit returns to the page the render started on, so

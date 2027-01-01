@@ -23,7 +23,7 @@ use gokeys_core::{AppId, Config, ConvertOptions, Encoding, Language, Macro, Macr
 
 use crate::apps::{AppEntry, AppTable};
 use crate::Status;
-use gokeys_smart::LearnedWord;
+pub use gokeys_smart::LearnedWord;
 
 /// Protocol version. Bump on any breaking change to [`Request`] or [`Response`].
 ///

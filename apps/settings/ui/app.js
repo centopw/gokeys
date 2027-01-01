@@ -12,6 +12,7 @@ let view = null; // the last render from Rust
 let macros = []; // the shortcut table as last read or saved
 let apps = []; // the per-app table as last read or saved
 let appChoices = []; // the installed bundles "Thêm ứng dụng" offers
+let learned = null; // the words smart typing remembers; null without an engine
 let macrosAll = false; // whether the whole shortcut table is shown
 let converted = ""; // the last conversion, for "Sao chép kết quả"
 let routed = null; // the last page Rust asked the window to open
@@ -163,6 +164,13 @@ function buildPage() {
   $("#h-ma").textContent = T.convert.title;
   $("#h-may").textContent = T.h_may;
 
+  $("#learned-clear").textContent = T.learned.clear;
+  $("#learned-clear").setAttribute("data-tip", T.learned.clearTip);
+  $("#learned-show").setAttribute("data-tip", T.learned.showTip);
+  const find = $("#learned-find");
+  find.setAttribute("aria-label", T.learned.find);
+  find.setAttribute("placeholder", T.learned.find);
+  find.setAttribute("data-tip", T.learned.find);
   const tryInput = $("#try");
   tryInput.setAttribute("data-tip", T.tryTip);
   tryInput.setAttribute("aria-label", T.tryHeading);
@@ -403,6 +411,7 @@ function render(next) {
   paintEngine();
   paintChords();
   paintMacros();
+  paintLearned();
   paintApps();
   paintRoute();
 }
@@ -430,6 +439,7 @@ function paintSwitches() {
     const value = Boolean(readField(view.config, box.dataset.field));
     if (box.checked !== value) box.checked = value;
   }
+  $("[data-field=learn_typing]").disabled = !view.config.smart_typing;
   const beep = $("#beep");
   const on = Boolean((view.config.switch_key_status ?? 0) & 0x8000);
   if (beep && beep.checked !== on) beep.checked = on;
@@ -639,6 +649,8 @@ document.addEventListener(
 );
 window.addEventListener("blur", () => recorder.blur());
 
+const CROSS = `<svg viewBox="0 0 12 12" width="12" height="12"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+
 /* ---- the shortcut table -------------------------------------------------- */
 function macroRow(entry) {
   // The tick is a direct child of the row's own grid: wrapped in a label it sat
@@ -653,7 +665,7 @@ function macroRow(entry) {
 <input class="v" data-m="1" value="${esc(entry.value)}" aria-label="${esc(T.macro.valueField)}" spellcheck="false" data-tip="${esc(
     T.macro.valueField,
   )}">
-<button class="x" data-del="1" aria-label="Xóa ${esc(entry.key)}" data-tip="Xóa từ gõ tắt"><svg viewBox="0 0 12 12" width="12" height="12"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></li>`;
+<button class="x" data-del="1" aria-label="Xóa ${esc(entry.key)}" data-tip="Xóa từ gõ tắt">${CROSS}</button></li>`;
 }
 
 /* The stored row a control belongs to, by the key its list item was drawn
@@ -739,6 +751,105 @@ async function writeMacro(row) {
     return false;
   }
 }
+
+/* ---- what smart typing remembers ----------------------------------------- */
+const LEARNED_SHOWN = 100;
+/* `te` finds `tét` and `thế`: nobody types the marks to look a word up. */
+function bare(text) {
+  return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
+}
+
+function paintLearned() {
+  const row = $("#learned-row");
+  const box = $("#learned-view");
+  const some = learned?.length > 0;
+  // With the switch off, what was kept can still be seen and deleted.
+  row.hidden = !learned || !(some || (view.config.smart_typing && view.config.learn_typing));
+  const open = some && $("#learned-show").getAttribute("aria-expanded") === "true";
+  $("#learned-count").textContent = some ? T.learned.count(learned.length) : T.learned.none;
+  $("#learned-show").hidden = !some;
+  $("#learned-clear").hidden = !some;
+  $("#learned-show").textContent = open ? T.learned.hide : T.learned.show;
+  $("#learned-show").setAttribute("aria-expanded", String(Boolean(open)));
+  box.hidden = row.hidden || !open;
+  if (box.hidden) return;
+
+  const list = $("#learned");
+  const focused = list.contains(document.activeElement)
+    ? document.activeElement.closest("li")?.dataset.word
+    : undefined;
+  const wanted = bare($("#learned-find").value.trim());
+  const found = learned.filter((word) => bare(word.text).includes(wanted));
+  const rows = found.slice(0, LEARNED_SHOWN).map(
+    ({ text, times }) =>
+      `<li data-word="${esc(text)}"><b>${esc(text)}</b><span>${esc(T.learned.times(times))}</span><button class="x" type="button" aria-label="${esc(
+        T.learned.forget(text),
+      )}" data-tip="${esc(T.learned.forgetTip)}">${CROSS}</button></li>`,
+  );
+  if (!found.length) rows.push(`<li class="empty">${esc(T.learned.notFound)}</li>`);
+  if (found.length > LEARNED_SHOWN) {
+    rows.push(`<li class="empty">${esc(T.learned.more(found.length - LEARNED_SHOWN))}</li>`);
+  }
+  const html = rows.join("");
+  if (html === learnedPaintKey) return;
+  learnedPaintKey = html;
+  list.innerHTML = html;
+  if (focused !== undefined) focusLearned(focused);
+}
+
+let learnedPaintKey = "";
+
+function focusLearned(word) {
+  [...$$("#learned li")].find((row) => row.dataset.word === word)?.querySelector("button")?.focus();
+}
+
+async function refreshLearned() {
+  try {
+    learned = await loadLearned();
+  } catch (error) {
+    learned = null;
+    report(`learned: ${error}`);
+  }
+  paintLearned();
+}
+
+$("#learned-show").addEventListener("click", (event) => {
+  const open = event.currentTarget.getAttribute("aria-expanded") === "true";
+  event.currentTarget.setAttribute("aria-expanded", String(!open));
+  $("#learned-find").value = "";
+  paintLearned();
+});
+$("#learned-find").addEventListener("input", paintLearned);
+$("#learned").addEventListener("click", async (event) => {
+  const row = event.target.closest("button")?.closest("li");
+  if (!row) return;
+  const text = row.dataset.word;
+  // The keyboard goes on from where it was: the next word, or the one before.
+  const next = (row.nextElementSibling ?? row.previousElementSibling)?.dataset.word;
+  try {
+    learned = await invoke("forget_learned", { text });
+    paintLearned();
+    if (next !== undefined) focusLearned(next);
+    else if (learned.length) $("#learned-find").focus();
+    else $("[data-field=learn_typing]").focus();
+    say(T.learned.forgot(text));
+  } catch (error) {
+    fail(T.learned.forget(text), error);
+  }
+});
+$("#learned-clear").addEventListener("click", async () => {
+  if ((await ask(T.learned.question, T.learned.answers)) !== "clear") return;
+  try {
+    learned = await invoke("clear_learned");
+    paintLearned();
+    // The button is gone with the words; the switch above may be off limits.
+    const learn = $("[data-field=learn_typing]");
+    (learn.disabled ? $("[data-field=smart_typing]") : learn).focus();
+    say(T.learned.cleared);
+  } catch (error) {
+    fail(T.learned.clear, error);
+  }
+});
 
 async function deleteMacro(key) {
   try {
@@ -1293,7 +1404,7 @@ function ask(detail, answers) {
     row.replaceChildren();
     for (const [id, text] of answers) {
       const button = document.createElement("button");
-      button.className = id === "reset" || id === "replace" ? "go" : "link";
+      button.className = id === "reset" || id === "replace" || id === "clear" ? "go" : "link";
       button.type = "button";
       button.textContent = text;
       button.dataset.answer = id;
@@ -1406,6 +1517,7 @@ async function boot() {
   }
   await Promise.all([
     refreshMacros(),
+    refreshLearned(),
     refreshApps(),
     loadAppChoices()
       .then(paintApps)
@@ -1424,6 +1536,7 @@ async function boot() {
       // The two tables live outside the render: a change made by the panel or
       // by gokeysctl shows up here too.
       refreshMacros();
+      refreshLearned();
       refreshApps();
     });
   } catch (error) {

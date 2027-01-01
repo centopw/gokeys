@@ -123,6 +123,11 @@ async function saveMacros(rows) {
   return (await invoke("set_macros", { rows })) ?? [];
 }
 
+/* What smart typing remembers; `null` when no engine answers. */
+async function loadLearned() {
+  return invoke("learned");
+}
+
 async function loadApps() {
   return (await invoke("apps")) ?? [];
 }
