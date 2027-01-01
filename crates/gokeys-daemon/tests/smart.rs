@@ -310,6 +310,26 @@ fn the_flip_first_undoes_what_the_next_word_changed() {
 }
 
 #[test]
+fn a_flip_between_two_everyday_words_is_remembered_for_its_neighbour() {
+    for (flipped, after, next, wanted) in [
+        // The same words again need no second flip, and other sentences keep theirs.
+        ("thuee car ", "thuê car ", "thuee car ", "thuê car "),
+        ("thuee car ", "thuê car ", "goij car nhaf ", "gọi cả nhà "),
+        ("gias max ", "giá max ", "nhaapj max nayf ", "nhập mã này "),
+        ("gias max ", "giá max ", "gias max ", "giá max "),
+        // A word with one everyday reading is remembered everywhere.
+        ("mua tax ", "mua tax ", "tinhs tax ", "tính tax "),
+    ] {
+        let mut world = World::new(smart_config());
+        world.type_text(flipped);
+        world.flip();
+        assert_eq!(world.field(), after, "{flipped}");
+        world.type_text(next);
+        assert_eq!(world.field(), format!("{after}{wanted}"), "{flipped}{next}");
+    }
+}
+
+#[test]
 fn undoing_the_first_word_is_not_a_rule_for_it() {
     let mut world = World::new(smart_config());
     world.type_text("Chef thais ");

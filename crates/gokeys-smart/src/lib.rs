@@ -448,7 +448,7 @@ impl Context {
 
     /// The text of the word before the one being decided; empty when there is
     /// none or it is not known.
-    fn previous(&self) -> &str {
+    pub fn previous(&self) -> &str {
         let last = self.posts[..self.len].last().and_then(Option::as_ref);
         last.map_or("", |post| &post.shown)
     }
@@ -880,7 +880,8 @@ impl Smart {
         // two readings are Telex's way of writing, not the word's.
         let letters_only = self.method == Method::Vni;
 
-        if let Some(choice) = self.flips.get(&keys) {
+        let learned = self.flips.get(&neighbours(context.previous(), &keys));
+        if let Some(choice) = learned.or_else(|| self.flips.get(&keys)) {
             // VNI has no undo reading, so a flip learned while reading Telex keys
             // and read back under VNI means what is left: the keys themselves.
             let choice = match choice {
@@ -1418,7 +1419,7 @@ impl Smart {
     /// What `previous` adds to `word` in one language's pairs, in the unit of the
     /// scores; 0 for a pair the corpus does not know.
     fn pair(&self, pairs: &lexicon::Table, previous: &str, word: &str) -> f32 {
-        let value = pairs.get(&format!("{previous} {word}")).unwrap_or(0);
+        let value = pairs.get(&neighbours(previous, word)).unwrap_or(0);
         self.tuning.pair_pull * f32::from(value)
     }
 
@@ -1622,7 +1623,24 @@ impl Smart {
         self.flips.remove(&keys.to_lowercase());
     }
 
-    /// The flips remembered so far, for showing them or saving them.
+    /// Remember a flip where it was made, after the word `previous`.
+    ///
+    /// When both readings are everyday words the flip says what this one was, not
+    /// what the keys always are: `thuê car` must not turn `cả nhà` into `car nhà`.
+    /// It is then remembered for the same neighbour only.
+    pub fn learn_after(&mut self, previous: &str, word: &Typed, choice: Choice) {
+        let keys = word.keys.to_lowercase();
+        let vietnamese = self.vietnamese_freq(&word.composed.to_lowercase());
+        let both = [self.english(&keys), vietnamese];
+        if both.iter().all(|f| f.is_some_and(|f| f >= EVERYDAY)) {
+            self.flips.insert(neighbours(previous, &keys), choice);
+        } else {
+            self.learn(&keys, choice);
+        }
+    }
+
+    /// The flips remembered so far, for showing them or saving them: the keys, with
+    /// the word before them where the flip holds only after that one.
     pub fn flips(&self) -> impl Iterator<Item = (&str, Choice)> {
         self.flips.iter().map(|(k, v)| (k.as_str(), *v))
     }
@@ -1709,6 +1727,11 @@ fn keep_keys(sure: f32) -> Decision {
         text: None,
         evidence: true,
     }
+}
+
+/// A word and the one before it, the way the pair lists and the flips name them.
+fn neighbours(previous: &str, keys: &str) -> String {
+    format!("{previous} {keys}")
 }
 
 /// Do these Telex keys, which compose a syllable, set its tone more than once? No

@@ -95,6 +95,8 @@ struct Word {
     keys: String,
     /// The Vietnamese reading the engine composed.
     composed: String,
+    /// The word before it, as far as the sentence knows one.
+    previous: String,
     /// What the field holds for the word now.
     shown: String,
     /// The Vietnamese reading a flip goes back to.
@@ -174,6 +176,7 @@ impl SmartTyping {
             Some((before.shown, text, unchanged))
         });
         let context = self.context.clone();
+        let previous = self.context.previous().to_owned();
         let decision = match separator.as_deref() {
             Some("'" | "’") => self.smart.decide_before_apostrophe(&typed, &self.context),
             _ => self.smart.decide(&typed, &self.context),
@@ -242,6 +245,7 @@ impl SmartTyping {
                 shown,
                 keys: typed.keys,
                 composed: typed.composed,
+                previous,
                 viet,
                 separator: separator.unwrap_or_default(),
                 in_history: true,
@@ -381,7 +385,12 @@ impl SmartTyping {
         let Some(mut word) = self.last.take() else {
             return;
         };
-        self.smart.learn(&word.keys, choice);
+        let typed = Typed {
+            keys: word.keys.clone(),
+            composed: word.composed.clone(),
+            undone: None,
+        };
+        self.smart.learn_after(&word.previous, &typed, choice);
         self.context.record(
             &word.keys,
             Decision {
