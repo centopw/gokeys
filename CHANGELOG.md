@@ -4,6 +4,12 @@ Phần của mỗi phiên bản cũng là nội dung trang phát hành trên Git
 
 ## Sắp tới
 
+### Mới
+- **Ghi nhớ từ đã sửa**: goKeys đoán sai mà bạn đổi lại thì lần sau goKeys gõ đúng từ đó, tắt máy mở lại vẫn nhớ. Đổi lại bằng <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>Z</kbd>, gõ đúp phím cuối (`carr` ra `car`), hoặc xóa đi gõ lại hai lần.
+  - Mặc định tắt. Bật ở trang **Bộ gõ**, cần bật **Gõ thông minh** trước.
+  - goKeys chỉ lưu từ bạn đổi lại và từ đứng ngay trước nó, trên máy bạn. Ô mật khẩu và những app bạn đã loại trừ thì không lưu gì.
+  - Xem, tìm và xóa từng từ hay xóa tất cả ngay trong Cài đặt.
+
 ### Đã sửa
 - Câu tiếng Việt chuyển sang tiếng Anh giữa chừng thì `how` không còn thành `hơ`: `rất nhiều problems with how it`.
 

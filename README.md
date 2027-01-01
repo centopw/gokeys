@@ -12,7 +12,7 @@ goKeys gõ được Telex và VNI, viết lại từ OpenKey, miễn phí và m�
 - Gõ tắt, ví dụ `vn` thành `Việt Nam`.
 - Hỗ trợ Unicode, TCVN3 (ABC), VNI Windows, Unicode tổ hợp và CP1258, có sẵn công cụ chuyển mã cho mấy văn bản cũ.
 - Đang gõ mà bị macOS hay app khác chặn thì goKeys báo ngay trên menu, kèm cách sửa.
-- Không kết nối mạng, không lưu lại những gì bạn gõ.
+- Không kết nối mạng. Mặc định goKeys không lưu gì bạn gõ. Nếu bạn bật **Ghi nhớ từ đã sửa**, goKeys chỉ nhớ từ bạn đổi lại và từ đứng ngay trước nó, lưu ngay trên máy bạn. Xem lại hay xoá lúc nào cũng được.
 
 ### Gõ thông minh (thử nghiệm)
 

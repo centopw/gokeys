@@ -19,7 +19,7 @@ Your keyboard has no `ế` or `ư`. goKeys turns ordinary keys into Vietnamese l
 - **Try it first.** The settings window has a box to test your typing style before you give any permission.
 - **Old documents.** Types and converts Unicode, TCVN3 (ABC), VNI Windows, Unicode tổ hợp and CP1258.
 - **Tells you when something is wrong.** If macOS blocks goKeys or another app locks the keyboard, the menu says so and says what to do.
-- **Private.** goKeys has no network code and never saves what you type.
+- **Private.** goKeys has no network code, and by default it saves nothing you type. If you turn on **Ghi nhớ từ đã sửa** (remember corrected words), it keeps only the words you changed back and the word right before each one, on your Mac. You can see or delete them at any time.
 
 ## Is it ready?
 

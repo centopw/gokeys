@@ -102,7 +102,7 @@ The exact weights are left to the builder, chosen by measurement.
 Under "Gõ thông minh" on the typing page, following the Guided Setup guide:
 
 ```
-Học từ bạn đã sửa                                        [ o]
+Ghi nhớ từ đã sửa                                        [ o]
 Lần sau gõ đúng từ bạn đã đổi lại · Chỉ lưu trên máy này
 
    Đã học 214 từ                     [Xem]  [Xoá tất cả]
@@ -119,7 +119,7 @@ an update must not start saving without the person choosing it.
 
 Replaces "Không kết nối mạng, không lưu lại những gì bạn gõ." when this ships, not before:
 
-> - Không kết nối mạng. Mặc định goKeys không lưu gì bạn gõ. Nếu bạn bật **Học từ bạn đã
+> - Không kết nối mạng. Mặc định goKeys không lưu gì bạn gõ. Nếu bạn bật **Ghi nhớ từ đã
 >   sửa**, goKeys chỉ nhớ từ bạn đổi lại và từ đứng ngay trước nó, lưu ngay trên máy bạn.
 >   Xem lại hay xoá lúc nào cũng được.
 
