@@ -1,14 +1,15 @@
-//! What typing teaches smart typing ([`gokeys_smart::Learned`]), and what it must not.
+//! Corrections a person makes while typing, besides the flip key, and where they must not
+//! be heard ([`gokeys_smart::Learned`] keeps them).
 //!
-//! A word counts when the next one is typed, not when it ends: until then the person
-//! may still delete it or flip it, and a word alone on its line may be a password
-//! typed at a prompt. It counts only when its reading is certain: it has one, or the
-//! person chose it. A guess left alone says nothing, or goKeys would learn its own
+//! There are two: the last key pressed twice (`carr`), and a word deleted and typed again
+//! the other way. A guess that is left alone says nothing, or goKeys would learn its own
 //! mistakes.
 //!
-//! A word that touches anything but a space in front, or letters, digits or another
-//! word behind, is part of an address, a path, a name of code or a password, and is
-//! left out. Nothing here touches a file.
+//! A correction counts when the next word is typed: until then the word may still be
+//! deleted, and a word alone on its line may be a password typed at a prompt. A word that
+//! touches anything but a space in front, or letters, digits or another word behind, is
+//! part of an address, a path, a name of code or a password, and is left out. Nothing
+//! here touches a file.
 
 use std::collections::BTreeSet;
 
@@ -31,10 +32,6 @@ pub struct Heard {
 /// The last word, which has not counted yet.
 struct Held {
     heard: Heard,
-    /// The word it counts for, when that is certain.
-    text: Option<String>,
-    /// The certain word just before it.
-    pair: Option<String>,
     /// It is the first of its line.
     first: bool,
     /// Something but a letter or a digit is known to follow it.
@@ -71,12 +68,13 @@ impl Listener {
             }
             self.held = None;
         } else {
-            let pair = self.count(smart);
-            let text = self.certain(smart, &heard, erased.map(|(heard, _)| heard));
+            self.count(smart);
+            // A word alone on its line may be a password typed again.
+            if let Some((erased, _)) = erased.filter(|_| self.words > 0) {
+                self.retyped(smart, &heard, erased);
+            }
             self.held = Some(Held {
                 heard,
-                text,
-                pair,
                 first: self.words == 0,
                 closed: separator.is_none_or(char::is_whitespace),
                 adjacent: true,
@@ -158,63 +156,42 @@ impl Listener {
     /// The flip key changed the last word to `text`, and the store knows it.
     pub fn flipped(&mut self, text: &str) {
         self.changed = true;
-        if let Some(held) = &mut self.held {
-            let heard = &mut held.heard;
+        if let Some(Held { heard, .. }) = &mut self.held {
             heard.undoubled = None;
             if heard.shown != text {
                 heard.other = std::mem::replace(&mut heard.shown, text.to_owned());
             }
-            held.text = Some(text.to_owned());
         }
     }
 
-    /// Count the last word, and answer it when the next one stands right behind it.
-    fn count(&mut self, smart: &mut Smart) -> Option<String> {
-        let held = self.held.take()?;
-        if let Some(short) = &held.heard.undoubled {
-            smart.learn_after(&held.heard.previous, short, Choice::AsTyped, &short.keys);
+    /// The last word stands: what its doubled key said counts.
+    fn count(&mut self, smart: &mut Smart) {
+        let Some(Held { heard, .. }) = self.held.take() else {
+            return;
+        };
+        if let Some(short) = &heard.undoubled {
+            smart.learn_after(&heard.previous, short, Choice::AsTyped, &short.keys);
             self.changed = true;
         }
-        let text = held.text?;
-        smart.learned_mut().used(held.pair.as_deref(), &text);
-        self.changed = true;
-        held.adjacent.then_some(text)
     }
 
-    /// The word this certainly is; `erased` is the one that stood in its place.
-    fn certain(
-        &mut self,
-        smart: &mut Smart,
-        heard: &Heard,
-        erased: Option<Heard>,
-    ) -> Option<String> {
-        if heard.undoubled.is_some() {
-            return Some(heard.shown.clone());
+    /// `heard` was typed in the place of `erased`.
+    fn retyped(&mut self, smart: &mut Smart, heard: &Heard, erased: Heard) {
+        if heard.undoubled.is_some() || heard.shown != erased.other || heard.shown == erased.shown {
+            return;
         }
-        if let Some(erased) = erased {
-            if heard.shown == erased.other && heard.shown != erased.shown {
-                let place = (erased.previous.clone(), erased.typed.keys.to_lowercase());
-                // Once may be a change of mind.
-                if self.retyped.contains(&place) {
-                    let choice = if erased.other == erased.typed.keys {
-                        Choice::AsTyped
-                    } else {
-                        Choice::Vietnamese
-                    };
-                    smart.learn_after(&erased.previous, &erased.typed, choice, &erased.other);
-                    self.changed = true;
-                    return Some(heard.shown.clone());
-                }
-                self.retyped.insert(place);
-            }
+        // Once may be a change of mind.
+        let place = (erased.previous.clone(), erased.typed.keys.to_lowercase());
+        if self.retyped.insert(place) {
+            return;
         }
-        let keys = &heard.typed.keys;
-        if smart.learned().correction(&heard.previous, keys).is_some() {
-            return Some(heard.shown.clone());
-        }
-        smart
-            .only_reading(&heard.typed)
-            .filter(|text| text.to_lowercase() == heard.shown.to_lowercase())
+        let choice = if erased.other == erased.typed.keys {
+            Choice::AsTyped
+        } else {
+            Choice::Vietnamese
+        };
+        smart.learn_after(&erased.previous, &erased.typed, choice, &erased.other);
+        self.changed = true;
     }
 }
 

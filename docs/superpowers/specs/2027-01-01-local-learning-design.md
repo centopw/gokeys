@@ -1,6 +1,15 @@
 # Local learning for smart typing
 
-Status: approved by the owner on 2027-01-01.
+Status: approved by the owner on 2027-01-01, and narrowed the same day.
+
+**Narrowed after measuring: only corrections are kept.** Counts of words and word pairs
+were built and tried on four simulated people. At modest weights they changed no guess;
+at weights strong enough to matter they broke other sentences (95 wrong words became
+125 in 8,356). Corrections alone took mistakes in week 4 from 11–23 per 1,000 words to
+7–10. So the counts are gone, and with them the 3-use rule and the pair limit. Where the
+text below speaks of use counts or pairs, this paragraph holds instead. What is kept is
+the corrected word, its keys, the reading chosen and how often, and the word before it.
+A word alone on its line is never learned: it may be a password.
 
 ## Intent
 
@@ -93,8 +102,8 @@ The exact weights are left to the builder, chosen by measurement.
 Under "Gõ thông minh" on the typing page, following the Guided Setup guide:
 
 ```
-Học từ cách gõ của bạn                                   [ o]
-Nhớ từ bạn hay dùng và từ bạn đã sửa · Chỉ lưu trên máy này
+Học từ bạn đã sửa                                        [ o]
+Lần sau gõ đúng từ bạn đã đổi lại · Chỉ lưu trên máy này
 
    Đã học 214 từ                     [Xem]  [Xoá tất cả]
 ```
@@ -110,9 +119,9 @@ an update must not start saving without the person choosing it.
 
 Replaces "Không kết nối mạng, không lưu lại những gì bạn gõ." when this ships, not before:
 
-> - Không kết nối mạng. Mặc định goKeys không lưu gì bạn gõ. Nếu bạn bật **Học từ cách gõ
->   của bạn**, goKeys chỉ nhớ từ hay dùng và từ hay đi cùng nhau, lưu ngay trên máy bạn,
->   không lưu câu, bỏ qua ô mật khẩu. Xem lại hay xoá lúc nào cũng được.
+> - Không kết nối mạng. Mặc định goKeys không lưu gì bạn gõ. Nếu bạn bật **Học từ bạn đã
+>   sửa**, goKeys chỉ nhớ từ bạn đổi lại và từ đứng ngay trước nó, lưu ngay trên máy bạn.
+>   Xem lại hay xoá lúc nào cũng được.
 
 ## Constraints
 

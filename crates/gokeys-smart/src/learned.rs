@@ -1,21 +1,18 @@
-//! What a person's own typing taught: how often they use a word, which words they
-//! use together, and which reading they chose when a guess was wrong.
+//! What a person taught smart typing: which reading they chose when a guess was wrong,
+//! and after which word.
 //!
-//! Counts only, never sentences, times or applications. What may leave memory is
-//! decided in one place, [`Learned::to_save`].
+//! Corrections only. What is typed otherwise is not kept, in memory or on disk: word
+//! counts were tried and made no guess better (`docs/superpowers/specs`). What may leave
+//! memory is decided in one place, [`Learned::to_save`].
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::{neighbours, Choice};
+use crate::Choice;
 
-/// The most words and word pairs kept.
+/// The most words kept.
 const MAX_WORDS: usize = 5_000;
-const MAX_PAIRS: usize = 20_000;
-
-/// A word used less often than this is held in memory only.
-const USES_TO_SAVE: u32 = 3;
 
 /// A longer run of letters is no word.
 const LONGEST: usize = 24;
@@ -28,15 +25,11 @@ const PHRASES: usize = 3;
 /// spelled like it.
 const ANYWHERE: &str = "*";
 
-/// What a person's typing taught.
+/// What a person's corrections taught.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Learned {
     #[serde(deserialize_with = "known_version")]
     version: u32,
-    /// How often each word was used.
-    words: BTreeMap<String, u32>,
-    /// How often two words stood together, named as [`neighbours`] does.
-    pairs: BTreeMap<String, u32>,
     /// The keys of a word, the word before it or [`ANYWHERE`], and what was chosen.
     corrections: BTreeMap<String, BTreeMap<String, Correction>>,
 }
@@ -57,18 +50,14 @@ pub struct Correction {
 pub struct LearnedWord {
     /// The word, in lower case.
     pub text: String,
-    /// How often it was used, or chosen when that is more.
+    /// How often it was chosen.
     pub times: u32,
-    /// The person chose this reading for its keys.
-    pub corrected: bool,
 }
 
 impl Default for Learned {
     fn default() -> Self {
         Self {
             version: Self::VERSION,
-            words: BTreeMap::new(),
-            pairs: BTreeMap::new(),
             corrections: BTreeMap::new(),
         }
     }
@@ -78,21 +67,14 @@ impl Learned {
     /// The layout of the saved document. Any other is refused, not half understood.
     pub const VERSION: u32 = 1;
 
-    /// A word whose reading is certain was typed, after `previous` when that one is
-    /// certain too.
-    pub fn used(&mut self, previous: Option<&str>, text: &str) {
-        let text = text.to_lowercase();
-        if let Some(previous) = previous {
-            let pair = neighbours(&previous.to_lowercase(), &text);
-            count(&mut self.pairs, pair, MAX_PAIRS);
-        }
-        count(&mut self.words, text, MAX_WORDS);
-    }
-
     /// The person chose a reading for these keys, after `previous` or after any word.
     pub fn correct(&mut self, previous: Option<&str>, keys: &str, choice: Choice, text: &str) {
         let previous = previous.map_or_else(|| ANYWHERE.to_owned(), str::to_lowercase);
-        let places = self.corrections.entry(keys.to_lowercase()).or_default();
+        let keys = keys.to_lowercase();
+        if self.corrections.len() >= MAX_WORDS && !self.corrections.contains_key(&keys) {
+            self.drop_the_least_chosen();
+        }
+        let places = self.corrections.entry(keys).or_default();
         let times = places
             .get(&previous)
             .filter(|old| old.choice == choice)
@@ -123,89 +105,57 @@ impl Learned {
         agreed.then_some(first)
     }
 
-    /// How often this word was used.
-    pub fn word(&self, text: &str) -> u32 {
-        self.words.get(&text.to_lowercase()).copied().unwrap_or(0)
+    /// Make room for one more word.
+    fn drop_the_least_chosen(&mut self) {
+        let chosen =
+            |places: &BTreeMap<_, Correction>| places.values().map(|said| said.times).max();
+        let least = self
+            .corrections
+            .iter()
+            .min_by_key(|(_, places)| chosen(places))
+            .map(|(keys, _)| keys.clone());
+        if let Some(keys) = least {
+            self.corrections.remove(&keys);
+        }
     }
 
-    /// How often `text` followed `previous`.
-    pub fn pair(&self, previous: &str, text: &str) -> u32 {
-        let pair = neighbours(&previous.to_lowercase(), &text.to_lowercase());
-        self.pairs.get(&pair).copied().unwrap_or(0)
-    }
-
-    /// The part that may be written to disk: words used often enough and corrections,
-    /// and of both only what reads like a word ([`may_be_saved`]).
+    /// The part that may be written to disk: what reads like a word ([`may_be_saved`]).
     pub fn to_save(&self) -> Self {
-        let words: BTreeMap<_, _> = self
-            .words
-            .iter()
-            .filter(|(text, times)| **times >= USES_TO_SAVE && may_be_saved(text))
-            .map(|(text, times)| (text.clone(), *times))
-            .collect();
-        let mut corrections = BTreeMap::new();
-        for (keys, places) in &self.corrections {
-            let kept: BTreeMap<_, _> = places
-                .iter()
-                .filter(|(previous, said)| {
-                    let place = previous.is_empty() || *previous == ANYWHERE;
-                    (place || may_be_saved(previous)) && may_be_saved(&said.text)
-                })
-                .map(|(previous, said)| (previous.clone(), said.clone()))
-                .collect();
-            if !kept.is_empty() {
-                corrections.insert(keys.clone(), kept);
-            }
+        let mut saved = self.clone();
+        for places in saved.corrections.values_mut() {
+            places.retain(|previous, said| {
+                let place = previous.is_empty() || previous == ANYWHERE;
+                (place || may_be_saved(previous)) && may_be_saved(&said.text)
+            });
         }
-        let corrected = corrected_texts(&corrections);
-        let known = |text: &str| words.contains_key(text) || corrected.contains(text);
-        let pairs = self
-            .pairs
-            .iter()
-            .filter(|(pair, _)| {
-                pair.split_once(' ')
-                    .is_some_and(|(a, b)| known(a) && known(b))
-            })
-            .map(|(pair, times)| (pair.clone(), *times))
-            .collect();
-        Self {
-            version: Self::VERSION,
-            words,
-            pairs,
-            corrections,
-        }
+        saved.corrections.retain(|_, places| !places.is_empty());
+        saved
     }
 
-    /// The learned words, the most used first. It shows what is saved and no more.
+    /// The learned words, the most often chosen first. It shows what is saved and no
+    /// more.
     pub fn listed(&self) -> Vec<LearnedWord> {
-        let saved = self.to_save();
-        let mut words = saved.words;
-        let corrected: BTreeSet<String> = corrected_texts(&saved.corrections)
-            .into_iter()
-            .map(str::to_owned)
-            .collect();
-        for said in saved.corrections.values().flat_map(BTreeMap::values) {
-            let times = words.entry(said.text.clone()).or_default();
-            *times = said.times.max(*times);
+        let mut words = BTreeMap::<String, u32>::new();
+        for said in self
+            .to_save()
+            .corrections
+            .into_values()
+            .flat_map(BTreeMap::into_values)
+        {
+            let times = words.entry(said.text).or_default();
+            *times = times.saturating_add(said.times);
         }
         let mut listed: Vec<_> = words
             .into_iter()
-            .map(|(text, times)| LearnedWord {
-                corrected: corrected.contains(&text),
-                text,
-                times,
-            })
+            .map(|(text, times)| LearnedWord { text, times })
             .collect();
         listed.sort_by(|a, b| b.times.cmp(&a.times).then_with(|| a.text.cmp(&b.text)));
         listed
     }
 
-    /// Forget a word: its uses, its pairs, and every correction it has a part in.
+    /// Forget a word: every correction it has a part in.
     pub fn forget(&mut self, text: &str) {
         let text = text.to_lowercase();
-        self.words.remove(&text);
-        self.pairs
-            .retain(|pair, _| pair.split(' ').all(|word| word != text));
         self.corrections.remove(&text);
         for places in self.corrections.values_mut() {
             places.retain(|previous, said| *previous != text && said.text != text);
@@ -215,7 +165,7 @@ impl Learned {
 
     /// Nothing was learned.
     pub fn is_empty(&self) -> bool {
-        self.words.is_empty() && self.pairs.is_empty() && self.corrections.is_empty()
+        self.corrections.is_empty()
     }
 }
 
@@ -227,38 +177,6 @@ pub fn may_be_saved(text: &str) -> bool {
         && text
             .chars()
             .all(|c| c.is_alphabetic() || matches!(c, '\'' | '’'))
-}
-
-/// The words the corrections chose.
-fn corrected_texts(corrections: &BTreeMap<String, BTreeMap<String, Correction>>) -> BTreeSet<&str> {
-    corrections
-        .values()
-        .flat_map(BTreeMap::values)
-        .map(|said| said.text.as_str())
-        .collect()
-}
-
-/// Count one more, and make room when there are too many: every count is halved, so
-/// old habits fade, and the smallest go. A quarter of the room is freed at once, or
-/// each new word would halve the rest again.
-fn count(counts: &mut BTreeMap<String, u32>, name: String, most: usize) {
-    let times = counts.entry(name).or_default();
-    *times = times.saturating_add(1);
-    if counts.len() <= most {
-        return;
-    }
-    counts.retain(|_, times| {
-        *times /= 2;
-        *times > 0
-    });
-    let room = most / 4 * 3;
-    if counts.len() > room {
-        let mut by_use: Vec<_> = counts.iter().map(|(n, t)| (*t, n.clone())).collect();
-        by_use.sort_unstable();
-        for (_, name) in &by_use[..by_use.len() - room] {
-            counts.remove(name);
-        }
-    }
 }
 
 fn known_version<'de, D: Deserializer<'de>>(from: D) -> Result<u32, D::Error> {
@@ -276,12 +194,6 @@ fn known_version<'de, D: Deserializer<'de>>(from: D) -> Result<u32, D::Error> {
 mod tests {
     use super::*;
     use crate::Choice::{AsTyped, Vietnamese};
-
-    fn use_times(learned: &mut Learned, text: &str, times: usize) {
-        for _ in 0..times {
-            learned.used(None, text);
-        }
-    }
 
     fn chosen(learned: &Learned, previous: &str, keys: &str) -> Option<Choice> {
         learned.correction(previous, keys).map(|c| c.choice)
@@ -332,24 +244,6 @@ mod tests {
     }
 
     #[test]
-    fn two_uses_stay_in_memory_and_three_are_saved() {
-        let mut learned = Learned::default();
-        use_times(&mut learned, "Ardia", 2);
-        use_times(&mut learned, "mở", 3);
-        learned.used(Some("mở"), "ardia");
-        assert_eq!(learned.to_save().word("ardia"), 3);
-        assert_eq!(learned.to_save().pair("mở", "ardia"), 1);
-
-        let mut learned = Learned::default();
-        use_times(&mut learned, "mở", 3);
-        learned.used(Some("mở"), "ardia");
-        learned.used(Some("mở"), "ardia");
-        assert_eq!(learned.word("ardia"), 2);
-        assert_eq!(learned.to_save().word("ardia"), 0);
-        assert_eq!(learned.to_save().pair("mở", "ardia"), 0);
-    }
-
-    #[test]
     fn a_correction_is_saved_at_once() {
         let mut learned = Learned::default();
         learned.correct(Some("thuê"), "car", AsTyped, "car");
@@ -364,8 +258,6 @@ mod tests {
         let mut learned = Learned::default();
         let long = "a".repeat(25);
         for text in ["otp123", "car_id", "a@b.com", "/var", &long] {
-            use_times(&mut learned, text, 5);
-            learned.used(Some(text), "nhà");
             learned.correct(None, text, AsTyped, text);
             learned.correct(Some(text), "car", AsTyped, "car");
         }
@@ -376,83 +268,52 @@ mod tests {
     }
 
     #[test]
-    fn a_full_store_halves_and_stays_within_its_limits() {
-        let word = |mut n: usize| {
-            let mut text = String::new();
-            for _ in 0..4 {
-                text.push(char::from(b'a' + (n % 26) as u8));
-                n /= 26;
-            }
-            text
-        };
-        let mut learned = Learned::default();
-        use_times(&mut learned, "được", 100);
-        for n in 0..6_000 {
-            learned.used(None, &word(n));
-        }
-        assert!(learned.words.len() <= MAX_WORDS);
-        assert!(learned.word("được") >= 50, "{}", learned.word("được"));
-
-        let mut learned = Learned::default();
-        for _ in 0..100 {
-            learned.used(Some("cả"), "nhà");
-        }
-        for n in 0..21_000 {
-            learned.used(Some(&word(n)), "nhà");
-        }
-        assert!(learned.pairs.len() <= MAX_PAIRS);
-        assert!(learned.pair("cả", "nhà") >= 50);
-    }
-
-    /// A vocabulary that is all in regular use must not be halved by every new word.
-    #[test]
-    fn a_full_store_makes_room_for_many_words_at_once() {
-        let mut learned = Learned::default();
-        for n in 0..MAX_WORDS {
-            learned.words.insert(format!("w{n}"), 1_000);
-        }
-        for n in 0..1_000 {
-            learned.used(None, &format!("x{n}"));
-        }
-        assert!(learned.words.values().any(|times| *times == 500));
-    }
-
-    #[test]
-    fn forgetting_a_word_takes_its_pairs_and_corrections() {
-        let mut learned = Learned::default();
-        for text in ["thuê", "car", "mới"] {
-            use_times(&mut learned, text, 3);
-        }
-        learned.used(Some("thuê"), "car");
-        learned.used(Some("car"), "mới");
-        learned.correct(Some("thuê"), "car", AsTyped, "car");
-        learned.correct(Some("car"), "mois", Vietnamese, "mới");
-        learned.forget("Car");
-        let json = serde_json::to_string(&learned).expect("json");
-        assert!(!json.contains("car"), "{json}");
-        assert_eq!(learned.word("thuê"), 3);
-    }
-
-    #[test]
-    fn the_list_shows_used_and_corrected_words() {
-        let mut learned = Learned::default();
-        use_times(&mut learned, "nhà", 4);
-        use_times(&mut learned, "ít", 1);
-        learned.correct(Some("thuê"), "car", AsTyped, "car");
-        let listed = learned.listed();
-        let texts: Vec<_> = listed
-            .iter()
-            .map(|w| (w.text.as_str(), w.times, w.corrected))
-            .collect();
-        assert_eq!(texts, [("nhà", 4, false), ("car", 1, true)]);
-    }
-
-    #[test]
     fn another_version_does_not_decode() {
         let json = serde_json::to_string(&Learned::default()).expect("json");
         assert!(serde_json::from_str::<Learned>(&json).is_ok());
         let newer = json.replace("\"version\":1", "\"version\":2");
         assert_ne!(json, newer);
         assert!(serde_json::from_str::<Learned>(&newer).is_err());
+    }
+
+    #[test]
+    fn a_full_store_drops_the_least_chosen() {
+        let mut learned = Learned::default();
+        for _ in 0..2 {
+            learned.correct(Some("thuê"), "car", AsTyped, "car");
+        }
+        for n in 0..6_000 {
+            learned.correct(None, &format!("w{n}"), AsTyped, "word");
+        }
+        assert_eq!(learned.corrections.len(), MAX_WORDS);
+        assert!(learned.correction("thuê", "car").is_some());
+        assert!(
+            learned.correction("", "w5999").is_some(),
+            "the newest stays"
+        );
+    }
+
+    #[test]
+    fn forgetting_a_word_takes_every_correction_it_is_in() {
+        let mut learned = Learned::default();
+        learned.correct(Some("thuê"), "car", AsTyped, "car");
+        learned.correct(Some("car"), "mois", Vietnamese, "mới");
+        learned.correct(None, "test", AsTyped, "test");
+        learned.forget("Car");
+        let json = serde_json::to_string(&learned).expect("json");
+        assert!(!json.contains("car"), "{json}");
+        assert!(learned.correction("", "test").is_some());
+    }
+
+    #[test]
+    fn the_list_shows_the_words_chosen() {
+        let mut learned = Learned::default();
+        learned.correct(Some("thuê"), "car", AsTyped, "car");
+        learned.correct(Some("mua"), "car", AsTyped, "car");
+        learned.correct(None, "tets", Vietnamese, "tét");
+        learned.correct(None, "pin123", AsTyped, "pin123");
+        let listed = learned.listed();
+        let texts: Vec<_> = listed.iter().map(|w| (w.text.as_str(), w.times)).collect();
+        assert_eq!(texts, [("car", 2), ("tét", 1)]);
     }
 }

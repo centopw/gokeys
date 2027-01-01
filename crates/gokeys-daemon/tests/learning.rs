@@ -6,7 +6,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use gokeys_core::{AppId, Code, Config, Key, Language, Macro, MacroTable, Method};
+use gokeys_core::{AppId, Code, Config, Key, Language, Method};
 use gokeys_daemon::apps::{AppEntry, AppTable};
 use gokeys_daemon::ipc::{Request, Response};
 use gokeys_daemon::Daemon;
@@ -99,55 +99,82 @@ fn deleting_and_retyping_counts_the_second_time() {
     assert!(learned(&world).correction("bánh", "test").is_none());
 }
 
+/// The promise in Settings: what is typed and not corrected is not kept.
 #[test]
-fn a_word_left_alone_proves_nothing() {
+fn ordinary_typing_leaves_nothing() {
     let mut world = learning();
     for _ in 0..10 {
-        world.type_text("minhf thuee car ddi hocj\n");
+        world.type_text("minhf thuee car ddi hocj brief, test Ardia\n");
     }
-    assert_eq!(learned(&world).word("car"), 0);
-    assert_eq!(learned(&world).word("cả"), 0);
-    assert!(learned(&world).correction("thuê", "car").is_none());
-    assert_eq!(learned(&world).word("thuê"), 10);
-    assert_eq!(learned(&world).pair("mình", "thuê"), 10);
-    assert_eq!(learned(&world).pair("thuê", "đi"), 0, "car stood between");
-    assert_eq!(learned(&world).pair("đi", "học"), 10);
+    assert!(learned(&world).is_empty(), "{:?}", learned(&world));
 }
 
+/// The same doubled key that teaches `car` in a sentence teaches nothing here.
 #[test]
-fn a_corrected_word_counts_from_then_on() {
+fn nothing_private_reaches_the_file() {
+    let teaches = |before: &str, text: &str, after: &str| {
+        let mut world = learning();
+        for _ in 0..5 {
+            for part in [before, text, after] {
+                world.type_text(part);
+            }
+        }
+        !learned(&world).to_save().is_empty()
+    };
+    assert!(teaches("ddi ", "carr", " ddi\n"), "in a sentence");
+    assert!(teaches("ddi ", "carr", "\n"), "at its end");
+    for (before, after) in [
+        ("", "\n"),
+        ("ddi /", " ddi\n"),
+        ("ddi /var/", "/log ddi\n"),
+        ("ddi a@", ".com ddi\n"),
+        ("ddi ", "_id ddi\n"),
+        ("ddi ", "7 ddi\n"),
+        ("ddi 7", " ddi\n"),
+        ("ddi [", "] ddi\n"),
+        ("ddi hello!", " ddi\n"),
+        ("ddi ", "!hello ddi\n"),
+    ] {
+        assert!(!teaches(before, "carr", after), "{before}carr{after}");
+    }
+
+    // A password deleted and typed again at a prompt.
     let mut world = learning();
-    world.type_text("thuee car ");
-    world.flip();
-    world.type_text("ddi thuee car ddi ");
-    assert_eq!(learned(&world).word("car"), 2);
-    assert_eq!(learned(&world).pair("thuê", "car"), 2);
-    assert_eq!(learned(&world).word("cả"), 0);
+    for _ in 0..5 {
+        world.type_text("test ");
+        backspaces(&mut world, 5);
+        world.type_text("tets\n");
+    }
+    assert!(learned(&world).is_empty());
+
+    let mut world = learning();
+    world.processor.note_secure_input(true);
+    world.type_text("ddi carr ddi\n");
+    world.processor.note_secure_input(false);
+    let terminal = AppId::new("com.example.terminal");
+    let mut apps = AppTable::new();
+    apps.set(
+        &terminal,
+        AppEntry {
+            language: None,
+            encoding: None,
+            excluded: true,
+        },
+    );
+    world.processor.set_apps(apps);
+    world.processor.note_app(&terminal);
+    world.type_text("ddi carr ddi\n");
+    assert!(learned(&world).is_empty());
 }
 
+/// Deleted before the next word, it may have been a slip.
 #[test]
-fn a_deleted_word_is_not_counted() {
+fn a_deleted_correction_teaches_nothing() {
     let mut world = learning();
-    world.type_text("ddi hocj thooi ");
-    backspaces(&mut world, 5);
-    world.type_text("nhes ddi ");
-    assert_eq!(learned(&world).word("học"), 1);
-    assert_eq!(learned(&world).word("thôi"), 0);
-}
-
-/// The engine no longer knows all the keys of a word that was repaired with
-/// Backspace, so smart typing leaves it alone. Its neighbours are no pair.
-#[test]
-fn a_repaired_word_is_left_out_and_parts_its_neighbours() {
-    let mut world = learning();
-    world.type_text("ddi nhaf");
-    backspaces(&mut world, 1);
-    world.type_text("af laf ddi ");
-    assert_eq!(world.field(), "đi nhà là đi ");
-    assert_eq!(learned(&world).word("nhà"), 0);
-    assert_eq!(learned(&world).word("đi"), 1);
-    assert_eq!(learned(&world).word("là"), 1);
-    assert_eq!(learned(&world).pair("đi", "là"), 0);
+    world.type_text("ddi carr ");
+    backspaces(&mut world, 4);
+    world.type_text("nhaf ddi\n");
+    assert!(learned(&world).is_empty());
 }
 
 #[test]
@@ -167,97 +194,13 @@ fn vni_corrections_are_saved() {
     assert!(json.contains("\"cả\""), "{json}");
 }
 
-/// Each of these is typed five times, in a sentence where the plain words around it
-/// are learned, so that only the exclusion can keep it out.
-#[test]
-fn nothing_private_reaches_the_file() {
-    let mut world = learning();
-    world
-        .processor
-        .set_macros(MacroTable::from_entries([Macro::new("btw", "zulu kilo")]));
-    for _ in 0..5 {
-        for text in [
-            "/quebec/tango ",
-            "romeo@sierra.com ",
-            "uniform_victor ",
-            "482913 ",
-            "G-482913 ",
-            "xray7 ",
-            "[whiskey] ",
-            "[dduowngf] ",
-            "btw ",
-            "oscar!papa ",
-        ] {
-            world.type_text("ddi hocj ");
-            world.type_text(text);
-            world.type_text("ddi hocj\n");
-        }
-        // A password at a prompt: one word, alone on its line.
-        for line in ["foxtrot\n", "ddi\n", "golf!hotel\n", "india1juliet\n"] {
-            world.type_text(line);
-        }
-        world.type_text("foxtrox ");
-        backspaces(&mut world, 8);
-        world.type_text("foxtrot\n");
-
-        world.processor.note_secure_input(true);
-        world.type_text("ddi lima lima\n");
-        world.processor.note_secure_input(false);
-
-        let mut apps = AppTable::new();
-        let terminal = AppId::new("com.example.terminal");
-        apps.set(
-            &terminal,
-            AppEntry {
-                language: None,
-                encoding: None,
-                excluded: true,
-            },
-        );
-        world.processor.set_apps(apps);
-        world.processor.note_app(&terminal);
-        world.type_text("ddi mike mike\n");
-        world.processor.note_app(&AppId::new("com.example.editor"));
-    }
-    let json = saved(&world);
-    assert!(json.contains("\"học\""), "the rest was learned: {json}");
-    for secret in [
-        "quebec",
-        "tango",
-        "romeo",
-        "sierra",
-        "com",
-        "uniform",
-        "victor",
-        "482913",
-        "\"g\"",
-        "xray",
-        "whiskey",
-        "đường",
-        "btw",
-        "zulu",
-        "kilo",
-        "oscar",
-        "papa",
-        "foxtro",
-        "golf",
-        "hotel",
-        "india",
-        "juliet",
-        "lima",
-        "mike",
-    ] {
-        assert!(!json.contains(secret), "{secret} is in {json}");
-    }
-}
-
 #[test]
 fn english_mode_and_the_switch_off_learn_nothing() {
     let mut english = World::new(Config {
         language: Language::English,
         ..learning_config()
     });
-    english.type_text("brief brief brief brief brief\n");
+    english.type_text("ddi carr ddi carr ddi\n");
     assert!(learned(&english).is_empty());
 
     let mut off = World::new(smart_config());
@@ -282,7 +225,7 @@ fn switching_off_forgets_what_was_learned_here() {
 #[test]
 fn a_change_is_reported_once() {
     let mut world = learning();
-    world.type_text("ddi ");
+    world.type_text("ddi carr ");
     assert!(!world.processor.learned_changed());
     world.type_text("hocj ");
     assert!(world.processor.learned_changed());
@@ -349,7 +292,10 @@ fn words(response: Response) -> Vec<String> {
     }
 }
 
-const SENTENCE: &str = "ddi hocj ddi hocj ddi hocj\n";
+/// Teaches `car` and `max`.
+const SENTENCE: &str = "thuee carr anh maxx ddi\n";
+/// Teaches `theme`.
+const ANOTHER: &str = "suwar themee ddi\n";
 
 #[test]
 fn what_was_learned_is_there_after_a_restart_and_only_the_person_can_read_it() {
@@ -362,7 +308,7 @@ fn what_was_learned_is_there_after_a_restart_and_only_the_person_can_read_it() {
     assert_eq!(mode & 0o777, 0o600);
 
     let mut next = mac.start(learning_config());
-    assert_eq!(words(next.handle(Request::GetLearned)), ["học", "đi"]);
+    assert_eq!(words(next.handle(Request::GetLearned)), ["car", "max"]);
 }
 
 #[test]
@@ -374,13 +320,13 @@ fn it_writes_at_most_every_thirty_seconds_and_on_stop() {
     daemon.keep_learned(start + Duration::from_secs(29));
     assert!(!mac.file().exists());
     daemon.keep_learned(start + Duration::from_secs(31));
-    assert!(mac.kept().contains("học"));
+    assert!(mac.kept().contains("car"));
 
-    type_at(&daemon, "laf nhaf laf nhaf laf nhaf\n");
+    type_at(&daemon, ANOTHER);
     daemon.keep_learned(start + Duration::from_secs(60));
-    assert!(!mac.kept().contains("nhà"));
+    assert!(!mac.kept().contains("theme"));
     daemon.stop();
-    assert!(mac.kept().contains("nhà"));
+    assert!(mac.kept().contains("theme"));
 
     // Nothing new, nothing written.
     fs::remove_file(mac.file()).expect("removed");
@@ -391,10 +337,7 @@ fn it_writes_at_most_every_thirty_seconds_and_on_stop() {
 
 #[test]
 fn a_damaged_or_newer_file_is_set_aside_and_typing_goes_on() {
-    for text in [
-        "{ nonsense",
-        r#"{"version":2,"words":{"học":9},"pairs":{},"corrections":{}}"#,
-    ] {
+    for text in ["{ nonsense", r#"{"version":2,"corrections":{}}"#] {
         let mac = Mac::new("damaged");
         fs::write(mac.file(), text).expect("write");
         let mut daemon = mac.start(learning_config());
@@ -402,7 +345,7 @@ fn a_damaged_or_newer_file_is_set_aside_and_typing_goes_on() {
         assert_eq!(mac.kept(), text, "its content stays");
         type_at(&daemon, SENTENCE);
         daemon.stop();
-        assert_eq!(words(daemon.handle(Request::GetLearned)), ["học", "đi"]);
+        assert_eq!(words(daemon.handle(Request::GetLearned)), ["car", "max"]);
 
         // "Delete everything" means the copy as well.
         assert!(words(daemon.handle(Request::ClearLearned)).is_empty());
@@ -416,10 +359,10 @@ fn nothing_deleted_comes_back() {
     let mut daemon = mac.start(learning_config());
     type_at(&daemon, SENTENCE);
     daemon.stop();
-    type_at(&daemon, "laf nhaf laf nhaf laf nhaf\n");
-    let left = words(daemon.handle(Request::ForgetLearned("học".into())));
-    assert_eq!(left, ["là", "nhà", "đi"]);
-    assert!(!mac.kept().contains("học"), "at once, not in 30 seconds");
+    type_at(&daemon, ANOTHER);
+    let left = words(daemon.handle(Request::ForgetLearned("car".into())));
+    assert_eq!(left, ["max", "theme"]);
+    assert!(!mac.kept().contains("car"), "at once, not in 30 seconds");
 
     daemon.handle(Request::ClearLearned);
     daemon.stop();
@@ -440,17 +383,17 @@ fn off_keeps_the_file_and_on_reads_it_again() {
         },
     ] {
         daemon.set_config(off);
-        assert!(mac.kept().contains("học"), "nothing learned is lost");
-        type_at(&daemon, "laf nhaf laf nhaf laf nhaf\n");
+        assert!(mac.kept().contains("car"), "nothing learned is lost");
+        type_at(&daemon, ANOTHER);
         // What was kept can still be seen, and deleted, while it is off.
-        assert_eq!(words(daemon.handle(Request::GetLearned)), ["học", "đi"]);
+        assert_eq!(words(daemon.handle(Request::GetLearned)), ["car", "max"]);
         daemon.set_config(learning_config());
-        assert_eq!(words(daemon.handle(Request::GetLearned)), ["học", "đi"]);
+        assert_eq!(words(daemon.handle(Request::GetLearned)), ["car", "max"]);
     }
     daemon.set_config(smart_config());
-    let left = words(daemon.handle(Request::ForgetLearned("học".into())));
-    assert_eq!(left, ["đi"]);
-    assert!(!mac.kept().contains("học"));
+    let left = words(daemon.handle(Request::ForgetLearned("car".into())));
+    assert_eq!(left, ["max"]);
+    assert!(!mac.kept().contains("car"));
     daemon.handle(Request::ClearLearned);
     assert_eq!(mac.kept(), "");
 }
@@ -468,16 +411,10 @@ fn a_full_store_does_not_hold_up_a_key() {
         text
     };
     let mut full = Learned::default();
-    for _ in 0..3 {
-        for n in 0..5_000 {
-            full.used(None, &letters(n));
+    for n in 0..5_000 {
+        for previous in ["thuê", "mua", "bán", "rửa"] {
+            full.correct(Some(previous), &letters(n), Choice::AsTyped, &letters(n));
         }
-    }
-    for n in 0..15_000 {
-        full.used(
-            Some(&letters(n % 4_999)),
-            &letters((n * 7 + n / 4_999) % 5_000),
-        );
     }
     let slowest = (0..20)
         .map(|_| {
@@ -710,22 +647,6 @@ fn people_make_fewer_corrections_every_week() {
     }
 }
 
-/// What goKeys makes of these sentences for someone it has learned `kept` from.
-fn guesses(kept: &Learned, sentences: &[String]) -> Vec<String> {
-    let mut world = learning();
-    sentences
-        .iter()
-        .map(|sentence| {
-            // The same knowledge for each sentence, and nothing learned on the way.
-            world.processor.set_learned(kept.clone());
-            let from = world.field().len();
-            let mut dice = Dice(1);
-            type_sentences(&mut world, std::slice::from_ref(sentence), 0, &mut dice);
-            world.field()[from..].to_owned()
-        })
-        .collect()
-}
-
 fn after_four_weeks(person: &str, topic: &str, notices: usize) -> Learned {
     let mut world = learning();
     let mut dice = Dice(0xD1B5_4A32_D192_ED03);
@@ -736,18 +657,10 @@ fn after_four_weeks(person: &str, topic: &str, notices: usize) -> Learned {
 }
 
 #[test]
-fn never_correcting_changes_nothing() {
+fn never_correcting_teaches_nothing() {
     for (person, topic) in PEOPLE {
         let kept = after_four_weeks(person, topic, 0);
-        assert!(kept.listed().len() > 50, "{person} taught it words");
-        let sentences: Vec<String> = weeks(person, topic).concat();
-        let (now, then) = (
-            guesses(&kept, &sentences),
-            guesses(&Learned::default(), &sentences),
-        );
-        for (now, then) in now.iter().zip(&then) {
-            assert_eq!(now, then, "{person}");
-        }
+        assert!(kept.is_empty(), "{person}: {kept:?}");
     }
 }
 
