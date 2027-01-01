@@ -310,6 +310,29 @@ fn the_flip_first_undoes_what_the_next_word_changed() {
 }
 
 #[test]
+fn a_held_vowel_keeps_the_word_and_its_mark() {
+    for (typed, wanted) in [
+        ("ddepj quasaaa ", "đẹp quáaa "),
+        ("ddepj quasaaaaaa ", "đẹp quáaaaaa "),
+        ("veef nhafaa ", "về nhàa "),
+        ("daj vaang ajaaa ", "dạ vâng ạaa "),
+        ("xong rooifi ", "xong rồii "),
+        ("xong rooifiii ", "xong rồiiii "),
+        ("buoonf quasaaa, ", "buồn quáaa, "),
+        ("DDEPJ QUASAAA ", "ĐẸP QUÁAA "),
+        // Chat words, in a Vietnamese sentence and in an English one.
+        ("Hix ddau quas ", "Hix đau quá "),
+        ("Doo doo ", "Dô dô "),
+        ("anh Keefe ", "anh Keefe "),
+        ("Hee hee ", "Hee hee "),
+    ] {
+        let mut world = World::new(smart_config());
+        world.type_text(typed);
+        assert_eq!(world.field(), wanted, "{typed}");
+    }
+}
+
+#[test]
 fn a_flip_between_two_everyday_words_is_remembered_for_its_neighbour() {
     for (flipped, after, next, wanted) in [
         // The same words again need no second flip, and other sentences keep theirs.

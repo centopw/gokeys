@@ -29,7 +29,7 @@ data/smart/
   eval/test.tsv       600 sentences
   lexicon/en.tsv     48,430 English words + relative frequency
   lexicon/vi.tsv      7,385 Vietnamese syllables + relative frequency
-  lexicon/teencode.tsv  410 teencode entries
+  lexicon/teencode.tsv  413 teencode entries
   lexicon/pairs-vi.tsv  28,809 Vietnamese word pairs + how much likelier
   lexicon/pairs-en.tsv  27,842 English word pairs + how much likelier
   lexicon/borrowed.tsv  86 English words Vietnamese borrows + frequency

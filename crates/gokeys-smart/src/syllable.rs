@@ -155,6 +155,17 @@ pub fn strip_tone(word: &str) -> String {
         .collect()
 }
 
+/// The word with its one tone moved to each of its vowels in turn: `quaá` is `quáa`
+/// and `quaá`.
+pub(crate) fn tone_placings(plain: &str, tone: u8) -> impl Iterator<Item = String> + '_ {
+    plain.char_indices().filter_map(move |(at, c)| {
+        let (_, forms) = VOWELS.iter().find(|(vowel, _)| *vowel == c)?;
+        let (head, tail) = plain.split_at(at);
+        let toned = forms.get(usize::from(tone))?;
+        Some(format!("{head}{toned}{}", &tail[c.len_utf8()..]))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

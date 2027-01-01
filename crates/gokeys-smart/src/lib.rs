@@ -1096,6 +1096,22 @@ impl Smart {
             }
         }
 
+        // A toned word with its last vowel held down: the engine moves the mark along
+        // or takes it for a typo (`quasaaa`), and the word is `quá` all the same.
+        // `Keefe` is not: there the vowel was doubled before the mark as well.
+        let pressed = |last: char| keys.chars().filter(|key| *key == last).count();
+        let held = trailing_run(&keys) > 1 || keys.chars().last().is_some_and(|c| pressed(c) == 2);
+        if !letters_only && held && undone.is_none() && self.english(&keys).is_none() {
+            if let Some(text) = self.held_vowel(&composed) {
+                return Decision {
+                    choice: Choice::Vietnamese,
+                    sure: Decision::CERTAIN,
+                    text: Some(match_case(&word.keys, &text)),
+                    evidence: true,
+                };
+            }
+        }
+
         // An English word reached by deleting one doubled letter *is* the text on
         // screen: the reading is the undo, whatever else the word spells (`pass`).
         if let Some((text, _)) = &undone {
@@ -1148,6 +1164,13 @@ impl Smart {
                 + sentence_lift
         });
 
+        // A chat form typed as it is (`hix`) is a word of a Vietnamese sentence too.
+        let chat = if self.is_teencode(&keys) {
+            self.tuning.teencode_pull + sentence_lift
+        } else {
+            f32::NEG_INFINITY
+        };
+
         // The three readings, best first on ties in this order.
         let mut best = (Choice::Vietnamese, vietnamese);
         let consider = |choice: Choice, score: Option<f32>, best: &mut (Choice, Option<f32>)| {
@@ -1166,7 +1189,7 @@ impl Smart {
         consider(Choice::Undone, undone.as_ref().map(|(_, s)| *s), &mut best);
         consider(
             Choice::AsTyped,
-            as_typed.map(|s| (s + lean + en_pair).max(borrowed)),
+            as_typed.map(|s| (s + lean + en_pair).max(borrowed).max(chat)),
             &mut best,
         );
 
@@ -1208,6 +1231,31 @@ impl Smart {
             text,
             evidence: true,
         }
+    }
+
+    /// The stretched word `composed` stands for, when it is a toned everyday word whose
+    /// last vowel is repeated: `quaáa` is `quáaa`, `rôìi` is `rồii`. `None` too when
+    /// the mark stands before the repeats and the engine had it right (`rồiii`).
+    fn held_vowel(&self, composed: &str) -> Option<String> {
+        let last = syllable::base(composed.chars().last()?);
+        let held = composed
+            .chars()
+            .rev()
+            .take_while(|c| syllable::base(*c) == last)
+            .count();
+        let mut tones = composed.chars().filter_map(syllable::letter);
+        let (_, tone) = tones.by_ref().find(|(_, tone)| *tone > 0)?;
+        if held < 2 || tones.any(|(_, tone)| tone > 0) {
+            return None;
+        }
+        let mut plain = syllable::strip_tone(composed);
+        let extra = plain.split_off(plain.len() - (held - 1) * last.len_utf8());
+        syllable::tone_placings(&plain, tone)
+            .filter_map(|form| Some((self.lex.vi.get(&form)?, form)))
+            .filter(|(freq, _)| f32::from(*freq) >= IN_USE)
+            .max()
+            .map(|(_, form)| form + &extra)
+            .filter(|text| text != composed || trailing_run(composed) < held)
     }
 
     /// A word written with the Vietnamese `đ` and consonants only: the currency
