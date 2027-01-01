@@ -20,6 +20,7 @@ use gokeys_platform::{AppId, Disposition, Injector, KeyOutcome, KeyProcessor, Pe
 use crate::apps::{self, AppAction, AppEntry, AppTable, UseOptions};
 use crate::hotkey::{Chord, Hotkeys, SMART_FLIP};
 use crate::smart::{separator_of, SmartTyping};
+use gokeys_smart::{Learned, Typed};
 
 /// Something the tap callback learned that the daemon must act on off the hot
 /// path: persist a change, or touch the clipboard.
@@ -262,6 +263,7 @@ impl Processor {
         let smart = config.smart_typing.then(|| {
             let mut smart = SmartTyping::new();
             smart.set_method(smart_method(&config));
+            smart.set_learning(config.learn_typing);
             smart
         });
         Self {
@@ -416,9 +418,34 @@ impl Processor {
         if let Some(smart) = self.smart.as_mut() {
             smart.set_method(smart_method(&config));
             smart.clear();
+            smart.set_learning(config.learn_typing);
         }
         self.engine.set_config(engine_config(&config));
         self.engine.reset();
+    }
+
+    /// What typing taught; `None` unless smart typing and learning are both on.
+    pub fn learned(&self) -> Option<&Learned> {
+        self.smart.as_ref()?.learned()
+    }
+
+    /// The same, to forget a word.
+    pub fn learned_mut(&mut self) -> Option<&mut Learned> {
+        self.smart.as_mut()?.learned_mut()
+    }
+
+    /// Go on from what was learned before. Does nothing while learning is off.
+    pub fn set_learned(&mut self, learned: Learned) {
+        if let Some(smart) = self.smart.as_mut() {
+            smart.set_learned(learned);
+        }
+    }
+
+    /// Was anything learned since this was last asked?
+    pub fn learned_changed(&mut self) -> bool {
+        self.smart
+            .as_mut()
+            .is_some_and(SmartTyping::learned_changed)
     }
 
     /// The chords currently configured.
@@ -601,6 +628,14 @@ impl Processor {
     /// called when the key's edit let the character through: a macro, or the
     /// engine's own restore, owns the break and its word.
     fn settle_break(&mut self, word: InFlight, separator: Option<String>) {
+        let short = self
+            .learned()
+            .and_then(|_| without_second_press(&word.keys))
+            .map(|keys| Typed {
+                keys: keys.to_owned(),
+                composed: typed_alone(self.engine.config(), keys).0,
+                undone: None,
+            });
         let Some(at_break) = self
             .smart
             .as_mut()
@@ -622,7 +657,7 @@ impl Processor {
             None => false,
         };
         if let Some(smart) = self.smart.as_mut() {
-            smart.settled(at_break, replaced);
+            smart.settled(at_break, replaced, short);
         }
     }
 
@@ -714,6 +749,14 @@ fn text_on_field(config: &Config, word: &InFlight) -> Option<String> {
 /// Is this word's last key a `[` that typed an `ơ` (`a[`)?
 fn ends_open(word: &InFlight) -> bool {
     word.keys.ends_with('[') && word.composed.ends_with('ơ')
+}
+
+/// `car` for `carr`: the keys without the last one, when it was pressed twice.
+fn without_second_press(keys: &str) -> Option<&str> {
+    let mut from_the_end = keys.char_indices().rev();
+    let (at, last) = from_the_end.next()?;
+    let (_, before) = from_the_end.next()?;
+    last.eq_ignore_ascii_case(&before).then(|| &keys[..at])
 }
 
 /// What `keys` put on an empty field, and the engine that put it there. No
@@ -834,6 +877,7 @@ impl KeyProcessor for Processor {
         {
             return self.flip_last_word();
         }
+        let inside = !self.word_ended();
         if let Some(smart) = self.smart.as_mut() {
             // The word the flip could still change belonged to the last break;
             // any other key settles the sentence elsewhere. A modifier alone is
@@ -844,6 +888,11 @@ impl KeyProcessor for Processor {
                 Code::Backspace | Code::Unknown(_) => {
                     smart.clear_flip();
                     smart.leave_before();
+                    if key.code == Code::Backspace {
+                        smart.backspace(inside);
+                    } else {
+                        smart.caret_lost();
+                    }
                 }
                 _ => smart.clear_flip(),
             }
@@ -881,6 +930,15 @@ impl KeyProcessor for Processor {
         }
         let at_break = self.word_at_break(&key);
         let edit = self.engine.feed(key);
+        let inside = !self.word_ended();
+        // A word this key ended is heard when it is settled, and a key that only put a
+        // mark on it (VNI's digits) parts nothing.
+        let settles = at_break.is_some() && !edit.is_consumed() && !inside;
+        if may_end_a_word(&key) && !settles && !(edit.is_consumed() && inside) {
+            if let Some(smart) = self.smart.as_mut() {
+                smart.passed(separator_of(&key).and_then(|mark| mark.chars().next()));
+            }
+        }
         if may_end_a_word(&key) && (at_break.is_none() || edit.is_consumed()) {
             // A second separator, a bracket, a macro that expanded: the word
             // before is no longer one space away from the one being typed.

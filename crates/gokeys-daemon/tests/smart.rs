@@ -9,204 +9,16 @@
 //! leaves the word alone, and with the setting off the field is exactly what the
 //! engine produced before this feature existed.
 
-use std::sync::{Arc, Mutex};
+mod common;
 
 use gokeys_core::{
     AppId, Code, Config, Edit, Engine, Ext, Key, Language, Macro, MacroTable, Method, Modifiers,
     Platform, Replay,
 };
 use gokeys_daemon::apps::{AppEntry, AppTable};
-use gokeys_daemon::processor::Processor;
-use gokeys_platform::{Disposition, Injector, KeyProcessor};
+use gokeys_platform::{Disposition, KeyProcessor};
 
-/// The flip chord, `⌃⌥Z`.
-fn flip_key() -> Key {
-    Key::new(Code::Char('z')).with_mods(Modifiers {
-        ctrl: true,
-        alt: true,
-        ..Modifiers::NONE
-    })
-}
-
-/// The character a key types into the field. A shortcut (Command, Control,
-/// Option) types none: the application handles it.
-fn typed(key: &Key) -> Option<char> {
-    if key.mods.ctrl || key.mods.alt || key.mods.cmd {
-        return None;
-    }
-    match key.code {
-        Code::Char(c) => Some(c),
-        Code::Space => Some(' '),
-        Code::Return => Some('\n'),
-        Code::Tab => Some('\t'),
-        _ => None,
-    }
-}
-
-/// One key as a test types it.
-fn char_key(c: char) -> Key {
-    if c == ' ' {
-        Key::new(Code::Space)
-    } else {
-        Key::new(Code::Char(c))
-    }
-}
-
-/// An injector that applies its edits to a shared text field, the way the probe
-/// sink in `gokeys-macos` does: delete, insert, and let a pass-through key
-/// through.
-struct Field {
-    text: Arc<Mutex<String>>,
-    /// Refuse every replacement, the way a lost post-event grant does.
-    refuse: Arc<Mutex<bool>>,
-    /// What was posted, for the assertions about the path.
-    posted: Arc<Mutex<Vec<Edit>>>,
-    /// The order the field saw: a smart correction, then the key the OS typed
-    /// after it. The separator must come second or the correction would delete
-    /// text the field does not have.
-    log: Arc<Mutex<Vec<String>>>,
-}
-
-impl Field {
-    fn apply_to(&mut self, edit: &Edit) {
-        let mut text = self.text.lock().expect("field");
-        match edit {
-            Edit::PassThrough { .. } => {}
-            Edit::Replace {
-                back, text: insert, ..
-            }
-            | Edit::Macro {
-                back, text: insert, ..
-            } => {
-                for _ in 0..*back {
-                    text.pop();
-                }
-                text.push_str(insert);
-            }
-        }
-    }
-}
-
-impl Injector for Field {
-    fn apply(&mut self, edit: &Edit) -> bool {
-        if *self.refuse.lock().expect("refuse") {
-            return false;
-        }
-        self.log.lock().expect("log").push(format!(
-            "post:{}:{}",
-            edit.back(),
-            edit.text().unwrap_or("")
-        ));
-        self.apply_to(edit);
-        self.posted.lock().expect("posts").push(edit.clone());
-        true
-    }
-
-    fn replay(&mut self, key: Key) -> bool {
-        if *self.refuse.lock().expect("refuse") {
-            return false;
-        }
-        if let Some(c) = typed(&key) {
-            self.text.lock().expect("field").push(c);
-        }
-        true
-    }
-
-    fn passed_through(&mut self, key: Key, _ext: Ext) {
-        // The OS types the key untouched.
-        let mut text = self.text.lock().expect("field");
-        match key.code {
-            Code::Backspace => {
-                text.pop();
-            }
-            Code::Char(_) | Code::Space | Code::Return | Code::Tab => {
-                if let Some(c) = typed(&key) {
-                    self.log.lock().expect("log").push(format!("type:{c}"));
-                    text.push(c);
-                }
-            }
-            _ => {}
-        }
-    }
-}
-
-/// A processor over a shared field, typed at like a person would.
-struct World {
-    processor: Processor,
-    text: Arc<Mutex<String>>,
-    refuse: Arc<Mutex<bool>>,
-    posted: Arc<Mutex<Vec<Edit>>>,
-    log: Arc<Mutex<Vec<String>>>,
-}
-
-impl World {
-    fn new(config: Config) -> Self {
-        let text = Arc::new(Mutex::new(String::new()));
-        let refuse = Arc::new(Mutex::new(false));
-        let posted = Arc::new(Mutex::new(Vec::new()));
-        let log = Arc::new(Mutex::new(Vec::new()));
-        let field = Field {
-            text: Arc::clone(&text),
-            refuse: Arc::clone(&refuse),
-            posted: Arc::clone(&posted),
-            log: Arc::clone(&log),
-        };
-        Self {
-            processor: Processor::new(config, Box::new(field)),
-            text,
-            refuse,
-            posted,
-            log,
-        }
-    }
-
-    /// What the field holds now.
-    fn field(&self) -> String {
-        self.text.lock().expect("field").clone()
-    }
-
-    /// Keep the OS from posting a replacement: a lost post-event grant.
-    fn refuse_posts(&self) {
-        *self.refuse.lock().expect("refuse") = true;
-    }
-
-    fn allow_posts(&self) {
-        *self.refuse.lock().expect("refuse") = false;
-    }
-
-    fn posts(&self) -> Vec<Edit> {
-        self.posted.lock().expect("posts").clone()
-    }
-
-    /// What the field saw, in order: corrections and the characters the OS
-    /// typed.
-    fn log(&self) -> Vec<String> {
-        self.log.lock().expect("log").clone()
-    }
-
-    fn key(&mut self, key: Key) -> Disposition {
-        // The injector hears about every key the OS types (`passed_through`,
-        // a refused post included), so the field needs no second copy here.
-        self.processor.process(key)
-    }
-
-    /// Type `text`, one key per character; spaces are Space keys.
-    fn type_text(&mut self, text: &str) {
-        for c in text.chars() {
-            self.key(char_key(c));
-        }
-    }
-
-    fn flip(&mut self) -> Disposition {
-        self.key(flip_key())
-    }
-}
-
-fn smart_config() -> Config {
-    let mut config = Config::legacy_defaults(Platform::MacOs);
-    config.smart_typing = true;
-    config
-}
+use common::{char_key, flip_key, smart_config, World};
 
 /// The field a bare engine produces for `keys`: what the daemon did before this
 /// feature existed, computed through no processor at all.
@@ -1455,9 +1267,12 @@ fn random_typing_never_damages_the_text_around_a_word() {
         usize::try_from(seed % n as u64).expect("small")
     };
     let mut corrected_twice = 0;
-    for round in 0..400 {
+    for round in 0..800 {
         // A flip is remembered, so every round starts with nothing learned.
-        let mut world = World::new(smart_config());
+        let mut world = World::new(Config {
+            learn_typing: round % 2 == 1,
+            ..smart_config()
+        });
         let (mut typed, mut script, mut edited) = (String::new(), String::new(), false);
         let opening = PAIRS.get(below(2 * PAIRS.len()));
         for at in 0..=1 + below(5) {

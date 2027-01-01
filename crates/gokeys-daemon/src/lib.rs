@@ -20,6 +20,7 @@ pub mod config_file;
 pub mod host;
 pub mod hotkey;
 pub mod ipc;
+mod learning;
 pub mod legacy_import;
 pub mod letters;
 pub mod login_item;

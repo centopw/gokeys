@@ -20,7 +20,9 @@
 //! tells the engine when its saved word no longer describes the field.
 
 use gokeys_core::{Code, InFlight, Key};
-use gokeys_smart::{Choice, Context, Decision, Smart, Typed};
+use gokeys_smart::{Choice, Context, Decision, Learned, Smart, Typed};
+
+use crate::learning::{undoubled, Heard, Listener};
 
 /// The longest word this ever rewrites. The transport refuses a deletion batch
 /// beyond its own limit (64), and nothing that long is a word.
@@ -36,6 +38,8 @@ pub struct SmartTyping {
     before: Option<Before>,
     /// The word before the last one, when the last one changed it.
     corrected: Option<Corrected>,
+    /// Learns from the typing, when the person asked for that.
+    listener: Option<Listener>,
 }
 
 /// A word the next one changed, which the flip key can still put back.
@@ -120,6 +124,65 @@ impl SmartTyping {
             last: None,
             before: None,
             corrected: None,
+            listener: None,
+        }
+    }
+
+    /// Learn from typing, or stop and ignore what was learned. Either way it starts
+    /// from an empty store ([`SmartTyping::set_learned`]). While off, a flip is
+    /// remembered until the app quits, and nothing else is.
+    pub fn set_learning(&mut self, on: bool) {
+        if on != self.listener.is_some() {
+            self.listener = on.then(Listener::default);
+            self.smart.set_learned(Learned::default());
+        }
+    }
+
+    /// What was learned; `None` while learning is off.
+    pub fn learned(&self) -> Option<&Learned> {
+        self.listener.as_ref().map(|_| self.smart.learned())
+    }
+
+    /// The same, to forget a word.
+    pub fn learned_mut(&mut self) -> Option<&mut Learned> {
+        self.listener.as_mut()?.changed = true;
+        Some(self.smart.learned_mut())
+    }
+
+    /// Go on from what was learned before. Does nothing while learning is off.
+    pub fn set_learned(&mut self, learned: Learned) {
+        if self.listener.is_some() {
+            self.smart.set_learned(learned);
+        }
+    }
+
+    /// Was anything learned since this was last asked?
+    pub fn learned_changed(&mut self) -> bool {
+        self.listener
+            .as_mut()
+            .is_some_and(|listener| std::mem::take(&mut listener.changed))
+    }
+
+    /// A separator that ended no word, `None` for a key that ends the line.
+    pub fn passed(&mut self, mark: Option<char>) {
+        match (&mut self.listener, mark) {
+            (Some(listener), Some(mark)) => listener.mark(mark),
+            (Some(listener), None) => listener.end_line(&mut self.smart),
+            (None, _) => {}
+        }
+    }
+
+    /// Backspace, `inside` the word being typed or over what stands before it.
+    pub fn backspace(&mut self, inside: bool) {
+        if let Some(listener) = &mut self.listener {
+            listener.backspace(inside);
+        }
+    }
+
+    /// The caret may be anywhere in the line.
+    pub fn caret_lost(&mut self) {
+        if let Some(listener) = &mut self.listener {
+            listener.lost();
         }
     }
 
@@ -134,6 +197,7 @@ impl SmartTyping {
         self.context.clear();
         self.clear_flip();
         self.before = None;
+        self.passed(None);
     }
 
     /// The field between the last word and the caret is no longer one space and
@@ -262,6 +326,9 @@ impl SmartTyping {
     pub fn in_brackets(&mut self, keys: String, composed: String) -> Option<String> {
         self.clear_flip();
         self.before = None;
+        if let Some(listener) = &mut self.listener {
+            listener.in_brackets();
+        }
         let typed = Typed {
             keys,
             composed,
@@ -282,8 +349,9 @@ impl SmartTyping {
     ///
     /// `replaced` says whether the field took the replacement; a refused post
     /// leaves the engine's word in the field, and the engine's history entry is
-    /// then still the truth.
-    pub fn settled(&mut self, at_break: AtBreak, replaced: bool) {
+    /// then still the truth. `short` is the word without its last key, when that key
+    /// was pressed twice and learning is on.
+    pub fn settled(&mut self, at_break: AtBreak, replaced: bool, short: Option<Typed>) {
         let mut word = at_break.decided;
         word.in_history = !replaced;
         if !replaced {
@@ -291,6 +359,25 @@ impl SmartTyping {
             // field's space is beside that word: the flip must rebuild from the
             // word itself, not from the reading nobody saw.
             word.shown = word.composed.clone();
+        }
+        if let Some(listener) = &mut self.listener {
+            let other = if word.shown == word.viet {
+                &word.keys
+            } else {
+                &word.viet
+            };
+            let heard = Heard {
+                typed: Typed {
+                    keys: word.keys.clone(),
+                    composed: word.composed.clone(),
+                    undone: None,
+                },
+                shown: word.shown.clone(),
+                other: other.clone(),
+                previous: word.previous.clone(),
+                undoubled: short.and_then(|short| undoubled(&self.smart, short, &word.shown)),
+            };
+            listener.ended(&mut self.smart, heard, word.separator.chars().next());
         }
         self.before = (word.separator == " ").then(|| Before {
             shown: word.shown.clone(),
@@ -394,6 +481,9 @@ impl SmartTyping {
         };
         self.smart
             .learn_after(&word.previous, &typed, choice, &target);
+        if let Some(listener) = &mut self.listener {
+            listener.flipped(&target);
+        }
         self.context.record(
             &word.keys,
             Decision {

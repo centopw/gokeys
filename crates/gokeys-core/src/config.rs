@@ -108,6 +108,10 @@ pub struct Config {
     /// [`Config::restore_if_wrong_spelling`] off, because one policy for the
     /// break is what keeps `smart` and "put the keys back" from fighting.
     pub smart_typing: bool,
+    /// Host: learn words, word pairs and corrections from what is typed while
+    /// [`Config::smart_typing`] is on, and keep the counts on this Mac. Nothing was
+    /// ever saved before it existed, so it ships off.
+    pub learn_typing: bool,
     /// `vAllowConsonantZFWJ` — **engine**: `z w j f` count as consonants while
     /// spell checking.
     pub allow_consonant_zfwj: bool,
@@ -202,6 +206,7 @@ impl Config {
             quick_telex: false,
             restore_if_wrong_spelling,
             smart_typing: false,
+            learn_typing: false,
             allow_consonant_zfwj: false,
             quick_start_consonant: false,
             quick_end_consonant: false,
@@ -245,6 +250,7 @@ mod tests {
         assert!(!c.quick_telex);
         assert!(!c.restore_if_wrong_spelling);
         assert!(!c.smart_typing);
+        assert!(!c.learn_typing);
         assert!(!c.allow_consonant_zfwj);
         assert!(!c.quick_start_consonant);
         assert!(!c.quick_end_consonant);
