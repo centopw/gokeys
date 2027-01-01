@@ -146,7 +146,9 @@ impl SmartTyping {
     /// A mark that stands apart from the last word (`nhập \"Mã`) parts it from the
     /// next one too. A digit is a word of its own, not a mark.
     pub fn separated_by(&mut self, mark: char) {
-        if !mark.is_alphanumeric() {
+        if mark.is_alphanumeric() {
+            self.context.digit();
+        } else {
             self.context.separated_by(mark.encode_utf8(&mut [0; 4]));
         }
     }
@@ -178,8 +180,8 @@ impl SmartTyping {
         let context = self.context.clone();
         let previous = self.context.previous().to_owned();
         let decision = match separator.as_deref() {
-            Some("'" | "’") => self.smart.decide_before_apostrophe(&typed, &self.context),
-            _ => self.smart.decide(&typed, &self.context),
+            Some(mark) => self.smart.decide_before(&typed, &self.context, mark),
+            None => self.smart.decide(&typed, &self.context),
         };
         let (evidence, choice) = (decision.evidence, decision.choice);
         let shown = decision

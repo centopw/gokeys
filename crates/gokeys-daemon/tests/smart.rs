@@ -317,6 +317,8 @@ fn a_held_vowel_keeps_the_word_and_its_mark() {
         ("veef nhafaa ", "về nhàa "),
         ("daj vaang ajaaa ", "dạ vâng ạaa "),
         ("xong rooifi ", "xong rồii "),
+        ("afaa ", "àa "),
+        ("daj vaang ajaa ", "dạ vâng ạa "),
         ("xong rooifiii ", "xong rồiiii "),
         ("buoonf quasaaa, ", "buồn quáaa, "),
         ("DDEPJ QUASAAA ", "ĐẸP QUÁAA "),
@@ -325,6 +327,32 @@ fn a_held_vowel_keeps_the_word_and_its_mark() {
         ("Doo doo ", "Dô dô "),
         ("anh Keefe ", "anh Keefe "),
         ("Hee hee ", "Hee hee "),
+    ] {
+        let mut world = World::new(smart_config());
+        world.type_text(typed);
+        assert_eq!(world.field(), wanted, "{typed}");
+    }
+}
+
+#[test]
+fn names_of_code_and_addresses_take_no_marks() {
+    for (typed, wanted) in [
+        ("gox cd /var/log/cars ", "gõ cd /var/log/cars "),
+        ("bieens car_id sai ", "biến car_id sai "),
+        ("theo @nerf_this ddi ", "theo @nerf_this đi "),
+        ("mail car@test.com nhes ", "mail car@test.com nhé "),
+        (
+            "https://github.com/cars/this xem nayf ",
+            "https://github.com/cars/this xem này ",
+        ),
+        // A slash between words of a sentence is not a path.
+        ("vaf/hoawcj car hai ", "và/hoặc cả hai "),
+        ("50k/cais ", "50k/cái "),
+        ("20/cais ", "20/cái "),
+        ("2 cais/thangs ", "2 cái/tháng "),
+        ("20 / cais ", "20 / cái "),
+        ("nam /nuwx ", "nam /nữ "),
+        ("(cais nayf) ", "(cái này) "),
     ] {
         let mut world = World::new(smart_config());
         world.type_text(typed);

@@ -14,6 +14,7 @@ Phần của mỗi phiên bản cũng là nội dung trang phát hành trên Git
   - Tên riêng viết hoa ở giữa câu được giữ nguyên: `anh Max`, `iPhone 15 Pro Max`, `ở Los Angeles`, `cậu Queen`. Tên Việt như `Lân`, `Hân`, `Lê` vẫn có dấu.
   - Từ tiếng Anh và con số trong ngoặc vuông, ngoặc nhọn ít bị đổi nhầm hơn: `[test]`, `{first}`, `a[0]`. Chữ tiếng Việt gõ bằng `[` và `]` vẫn như cũ.
   - Từ đầu câu chưa đoán được thì đợi gõ xong từ thứ hai goKeys sẽ sửa lại: `This sinh` thành `Thí sinh`, `Đi you` thành `Did you`, `Thế people` thành `These people`, `Thể could` thành `There could`, `Chaos lòng` thành `Cháo lòng`, `Chef thái` thành `Chè thái`.
+  - Đường dẫn, địa chỉ mail và tên biến không bị thêm dấu: `/var/log`, `@nerf_this`, `car_id`, `car@test.com`. `và/hoặc`, `20/cái` vẫn như cũ.
   - Chữ kéo dài giữ đúng dấu: `quáaa`, `nhàa`, `rồii` không còn thành `quasaaa`, `nhafaa`, `rooifi`.
   - Bấm ⌃⌥Z để đổi `thuê cả` thành `thuê car` không còn làm `cả nhà` thành `car nhà`. Từ nào cả hai cách đọc đều hay dùng thì goKeys chỉ nhớ theo từ đứng trước.
   - Nếu goKeys sửa nhầm từ đầu câu, bấm ⌃⌥Z để lấy lại từ cũ. Bấm thêm lần nữa thì từ đầu trở về bản đã sửa, còn từ cuối được đổi nếu có cách đọc khác.

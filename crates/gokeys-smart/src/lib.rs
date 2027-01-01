@@ -379,6 +379,11 @@ struct Post {
 pub struct Context {
     posts: [Option<Post>; CONTEXT_WORDS],
     len: usize,
+    /// The next word goes on with a path, an address or a name of code (`/var`,
+    /// `@nerf`, `user_this`), which is never written with marks.
+    code: bool,
+    /// A word or a number stands right before the caret.
+    touching: bool,
 }
 
 impl Context {
@@ -389,8 +394,7 @@ impl Context {
 
     /// Forget every word (the sentence ended, or the caret moved elsewhere).
     pub fn clear(&mut self) {
-        self.posts = Default::default();
-        self.len = 0;
+        *self = Self::default();
     }
 
     /// Remember the decision for one word.
@@ -402,6 +406,7 @@ impl Context {
     /// Remember a word the caller knows the language of — or knows it says
     /// nothing about it (`evidence == false`: a number, a code, a name).
     pub fn record_with(&mut self, keys: &str, decision: Decision, evidence: bool) {
+        self.touching = true;
         if self.len == CONTEXT_WORDS {
             self.posts.rotate_left(1);
             self.len -= 1;
@@ -437,6 +442,14 @@ impl Context {
     /// What was typed right after the last word: two words are neighbours only
     /// across a space, so a mark between them parts them.
     pub fn separated_by(&mut self, text: &str) {
+        self.code = match text {
+            "_" | "@" => true,
+            // `/var`, and not `và/hoặc` or `100/cái`.
+            "/" => self.code || !self.touching,
+            "." | "-" => self.code,
+            _ => false,
+        };
+        self.touching = false;
         if text.chars().all(char::is_whitespace) {
             return;
         }
@@ -451,6 +464,11 @@ impl Context {
     pub fn previous(&self) -> &str {
         let last = self.posts[..self.len].last().and_then(Option::as_ref);
         last.map_or("", |post| &post.shown)
+    }
+
+    /// A digit was typed: a mark after it stands right beside it.
+    pub fn digit(&mut self) {
+        self.touching = true;
     }
 
     /// The word before, unless the sentence starts here or may start here.
@@ -682,6 +700,7 @@ pub enum Method {
 enum After<'a> {
     Unknown,
     Apostrophe,
+    Code,
     Word(&'a Typed),
 }
 
@@ -768,10 +787,16 @@ impl Smart {
         self.decide_with(word, context, After::Unknown)
     }
 
-    /// Decide a word that an apostrophe ends: `there's` goes on after it, and no
+    /// Decide a word that the mark `mark` ends. An English word goes on after an
+    /// apostrophe (`there's`) and a name of code after `_` or `@` (`car_id`); no
     /// Vietnamese word does.
-    pub fn decide_before_apostrophe(&self, word: &Typed, context: &Context) -> Decision {
-        self.decide_with(word, context, After::Apostrophe)
+    pub fn decide_before(&self, word: &Typed, context: &Context, mark: &str) -> Decision {
+        let after = match mark {
+            "'" | "’" => After::Apostrophe,
+            "_" | "@" => After::Code,
+            _ => After::Unknown,
+        };
+        self.decide_with(word, context, after)
     }
 
     /// Decide a word again now that the word after it is known; `None` when the
@@ -793,6 +818,20 @@ impl Smart {
     }
 
     fn decide_with(&self, word: &Typed, context: &Context, after: After) -> Decision {
+        // `nam /nữ` is a slash in the wrong place, not a path; `/var` is a path, though
+        // no list has the word.
+        let keys = word.keys.to_lowercase();
+        let everyday = keys != "var"
+            && self.english(&keys).is_none()
+            && self
+                .vietnamese_freq(&word.composed)
+                .is_some_and(|vi| vi >= EVERYDAY);
+        if !everyday && (context.code || matches!(after, After::Code)) {
+            return Decision {
+                evidence: false,
+                ..keep_keys(Decision::CERTAIN)
+            };
+        }
         let mut decision = self.decide_inner(word, context, after);
         // A chat form typed and shown unchanged is Vietnamese, whatever the
         // engine did: `ak` is `à`, `tui` is `tôi`. The reading is `AsTyped` only
@@ -945,14 +984,14 @@ impl Smart {
                 lean if lean < 0.0 && self.only_english(&keys, &composed) => 0.0,
                 lean => lean,
             },
-            After::Unknown => 0.0,
+            After::Unknown | After::Code => 0.0,
         };
         let lean = (context.lean() + frame / (1.0 + CONTEXT_MASS)) * self.tuning.context_pull;
         // The word after, in both of its readings: the pairs below ask whether
         // `thể` goes with `í` or `there` with `is`.
         let (next_composed, next_keys) = match after {
             After::Word(next) => (next.composed.to_lowercase(), next.keys.to_lowercase()),
-            After::Unknown | After::Apostrophe => Default::default(),
+            After::Unknown | After::Apostrophe | After::Code => Default::default(),
         };
         let sentence_lift = if lean < 0.0 { -lean } else { 0.0 };
 
@@ -1102,7 +1141,7 @@ impl Smart {
         let pressed = |last: char| keys.chars().filter(|key| *key == last).count();
         let held = trailing_run(&keys) > 1 || keys.chars().last().is_some_and(|c| pressed(c) == 2);
         if !letters_only && held && undone.is_none() && self.english(&keys).is_none() {
-            if let Some(text) = self.held_vowel(&composed) {
+            if let Some(text) = self.held_vowel(&composed).or_else(|| lost_vowel(&keys)) {
                 return Decision {
                     choice: Choice::Vietnamese,
                     sure: Decision::CERTAIN,
@@ -1780,6 +1819,17 @@ fn keep_keys(sure: f32) -> Decision {
 /// A word and the one before it, the way the pair lists and the flips name them.
 fn neighbours(previous: &str, keys: &str) -> String {
     format!("{previous} {keys}")
+}
+
+/// `àa` for the keys `afaa`, and so on: the engine, like OpenKey, loses the mark and a
+/// letter when the vowel is the whole word (`a`).
+fn lost_vowel(keys: &str) -> Option<String> {
+    let mut chars = keys.chars();
+    let (vowel, mark) = (chars.next()?, chars.next()?);
+    let tone = "fsrxj".find(mark)? + 1;
+    let held = matches!(vowel, 'a' | 'e' | 'o') && chars.as_str() == format!("{vowel}{vowel}");
+    let toned = syllable::tone_placings(&vowel.to_string(), u8::try_from(tone).ok()?).next()?;
+    held.then(|| format!("{toned}{vowel}"))
 }
 
 /// Do these Telex keys, which compose a syllable, set its tone more than once? No
