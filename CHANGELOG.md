@@ -2,7 +2,7 @@
 
 Phần của mỗi phiên bản cũng là nội dung trang phát hành trên GitHub.
 
-## Sắp tới
+## 0.3.2
 
 ### Đã sửa
 - Gõ thông minh giờ nhìn cả từ đứng trước nên đoán đúng hơn:
