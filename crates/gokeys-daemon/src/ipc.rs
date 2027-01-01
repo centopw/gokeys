@@ -23,6 +23,7 @@ use gokeys_core::{AppId, Config, ConvertOptions, Encoding, Language, Macro, Macr
 
 use crate::apps::{AppEntry, AppTable};
 use crate::Status;
+use gokeys_smart::LearnedWord;
 
 /// Protocol version. Bump on any breaking change to [`Request`] or [`Response`].
 ///
@@ -41,7 +42,10 @@ use crate::Status;
 /// 5: [`Request::HoldHotkeys`], so the window can record a shortcut: the tap
 /// swallows both chords, and a recorder that never saw ⌥Z was the reason a
 /// person could not change it.
-pub const PROTOCOL_VERSION: u16 = 5;
+///
+/// 6: [`Request::GetLearned`], [`Request::ForgetLearned`] and
+/// [`Request::ClearLearned`], and the `learn_typing` setting.
+pub const PROTOCOL_VERSION: u16 = 6;
 
 /// Largest accepted frame, payload included.
 ///
@@ -108,6 +112,12 @@ pub enum Request {
     SetMacro(Macro),
     /// Delete one macro by its trigger.
     RemoveMacro(String),
+    /// The words learned from typing, whether learning is on or not.
+    GetLearned,
+    /// Forget one of them, as [`Request::GetLearned`] spells it.
+    ForgetLearned(String),
+    /// Forget everything learned, the file included.
+    ClearLearned,
     /// The per-app language and charset table.
     GetApps,
     /// Add or replace one app's entry.
@@ -172,6 +182,8 @@ pub enum Response {
     Config(Config),
     /// Reply to [`Request::GetMacros`] and to every successful macro write.
     Macros(MacroTable),
+    /// Reply to [`Request::GetLearned`] and to every successful deletion.
+    Learned(Vec<LearnedWord>),
     /// Reply to [`Request::GetApps`] and to every successful app write.
     Apps(AppTable),
     /// One `Event`, streamed after the [`Request::Subscribe`] reply.

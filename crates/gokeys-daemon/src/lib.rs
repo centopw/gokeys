@@ -37,7 +37,7 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use gokeys_core::{
     AppId, Config, Edit, Encoding, Engine, Key, Language, MacroTable, Method, SCHEMA_VERSION,
@@ -61,6 +61,9 @@ use ipc::{IpcError, Request, Response};
 /// The trace is for the settings window; a closed window must never grow
 /// memory or slow the tap, so the queue is bounded and `try_send`.
 const TRACE_QUEUE: usize = 256;
+
+/// How long what was learned may wait before it is written.
+const LEARNED_EVERY: Duration = Duration::from_secs(30);
 
 /// How many processed keys to keep for a polling reader.
 const TRACE_LOG_CAPACITY: usize = 1024;
@@ -375,6 +378,8 @@ pub struct Daemon<T: Transport> {
     /// The replaced app's engine that is keeping capture off, as the capture
     /// loop last reported it (`set_paused_by_engine`).
     paused_by_engine: Option<String>,
+    /// When `learned.json` was last written, or this daemon was made.
+    learned_kept_at: Instant,
     /// Whether the transport has been asked for its grants at least once.
     ///
     /// Until it is, `permission()` reports the transport's own default rather
@@ -440,6 +445,7 @@ impl<T: Transport> Daemon<T> {
             launchd: None,
             pending_convert: false,
             paused_by_engine: None,
+            learned_kept_at: Instant::now(),
             asked: false,
         }
     }
@@ -542,6 +548,85 @@ impl<T: Transport> Daemon<T> {
     fn apply_host(&mut self) {
         self.push_macros();
         self.push_apps();
+        self.push_learned();
+    }
+
+    /// Hand what was learned before to the processor, when it is learning.
+    fn push_learned(&mut self) {
+        if self.learning() {
+            let learned = self.host.load_learned();
+            lock_processor(self.processor.handle()).set_learned(learned);
+        }
+    }
+
+    fn learning(&self) -> bool {
+        lock_processor(self.processor.handle()).learned().is_some()
+    }
+
+    /// Write what was learned since the last time, when it is due. The run loop calls
+    /// this through [`Daemon::poll`].
+    pub fn keep_learned(&mut self, now: Instant) {
+        if now.saturating_duration_since(self.learned_kept_at) >= LEARNED_EVERY {
+            self.learned_kept_at = now;
+            self.save_learned();
+        }
+    }
+
+    /// Write what was learned since the last time, now.
+    fn save_learned(&mut self) {
+        let learned = {
+            let mut processor = lock_processor(self.processor.handle());
+            if !processor.learned_changed() {
+                return;
+            }
+            processor.learned().cloned()
+        };
+        // The rest is done with the lock released: the next key needs it.
+        let Some(learned) = learned else { return };
+        if let Err(error) = self.host.save_learned(&learned.to_save()) {
+            self.last_error = Some(format!("cannot write learned.json: {error}"));
+            // Still to be written: asking for it to change marks it so.
+            let _ = lock_processor(self.processor.handle()).learned_mut();
+        }
+    }
+
+    /// What is or would be in the file, whether learning is on or not.
+    fn learned_words(&mut self) -> Response {
+        let now = lock_processor(self.processor.handle()).learned().cloned();
+        let learned = now.unwrap_or_else(|| self.host.load_learned());
+        Response::Learned(learned.listed())
+    }
+
+    fn forget_learned(&mut self, word: &str) -> Response {
+        if self.learning() {
+            if let Some(learned) = lock_processor(self.processor.handle()).learned_mut() {
+                learned.forget(word);
+            }
+            self.save_learned();
+        } else {
+            let mut learned = self.host.load_learned();
+            learned.forget(word);
+            if let Err(error) = self.host.save_learned(&learned) {
+                return Response::Error(IpcError::Rejected(format!(
+                    "cannot write learned.json: {error}"
+                )));
+            }
+        }
+        self.learned_words()
+    }
+
+    fn clear_learned(&mut self) -> Response {
+        {
+            let mut processor = lock_processor(self.processor.handle());
+            processor.set_learned(gokeys_smart::Learned::default());
+            let _ = processor.learned_changed();
+        }
+        if let Err(error) = self.host.delete_learned() {
+            return Response::Error(IpcError::Rejected(format!(
+                "cannot delete learned.json: {error}"
+            )));
+        }
+        self.learned_words()
     }
 
     fn push_macros(&mut self) {
@@ -771,6 +856,7 @@ impl<T: Transport> Daemon<T> {
         self.running = false;
         self.started_at = None;
         self.last_health = Health::Dead(gokeys_platform::Dead::NotRunning);
+        self.save_learned();
     }
 
     /// Whether capture is started.
@@ -874,6 +960,12 @@ impl<T: Transport> Daemon<T> {
         // must not be overwritten by it. A write that really changes the mode —
         // the menu, the window, the CLI asking for the other one — keeps its own.
         self.config = next.clone();
+        // Turning learning off drops what the processor holds, and turning it on
+        // starts from the file: whatever is new goes there first.
+        let was_learning = self.learning();
+        if was_learning && !(next.smart_typing && next.learn_typing) {
+            self.save_learned();
+        }
         {
             // One processor lock covers the engine's language, the decision and
             // the push, so a press cannot slip between them.
@@ -899,6 +991,9 @@ impl<T: Transport> Daemon<T> {
             if *processor.engine().config() != pushed {
                 processor.set_config(pushed);
             }
+        }
+        if !was_learning {
+            self.push_learned();
         }
         let next = self.config.clone();
         self.transport.set_config(next.clone());
@@ -1154,6 +1249,7 @@ impl<T: Transport> Daemon<T> {
         // toggle for the current app, convert the clipboard, write a newly seen
         // app. This is where that work happens.
         published += self.drain_host_events();
+        self.keep_learned(Instant::now());
 
         while let Ok(frame) = self.trace.try_recv() {
             self.events.publish(Event::Keystroke {
@@ -1290,6 +1386,9 @@ impl<T: Transport> Daemon<T> {
                 }
                 Err(error) => Response::Error(IpcError::Rejected(error.to_string())),
             },
+            Request::GetLearned => self.learned_words(),
+            Request::ForgetLearned(word) => self.forget_learned(&word),
+            Request::ClearLearned => self.clear_learned(),
             Request::GetMacros => Response::Macros(self.host.macros().clone()),
             Request::SetMacros(macros) => match self.set_macros(macros) {
                 Ok(()) => Response::Macros(self.host.macros().clone()),
@@ -2195,7 +2294,7 @@ mod tests {
         for line in [
             // The version and the protocol, then the state with its reason: a
             // bare "dead" is not a reason code (`#142` item 5).
-            concat!("phiên bản    ", env!("CARGO_PKG_VERSION"), " (IPC 5,"),
+            concat!("phiên bản    ", env!("CARGO_PKG_VERSION"), " (IPC 6,"),
             "sức khỏe     dead (no-permission)",
             "quyền        partial",
             "bộ bắt phím  enabled=true generation=1 rearms=1",

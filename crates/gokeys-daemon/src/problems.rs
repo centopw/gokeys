@@ -19,6 +19,8 @@ pub enum Document {
     Macros,
     /// `apps.json`.
     Apps,
+    /// `learned.json`.
+    Learned,
 }
 
 /// The sentence for a damaged document, `kept` when the bad file was moved to a
@@ -42,6 +44,12 @@ pub fn damaged(document: Document, kept: bool) -> &'static str {
         }
         (Document::Apps, false) => {
             "Tệp thiết lập theo ứng dụng bị hỏng, goKeys mở với bảng trống và không ghi đè lên tệp đó."
+        }
+        (Document::Learned, true) => {
+            "Tệp từ đã học bị hỏng nên goKeys đã để nó sang một bên và học lại từ đầu."
+        }
+        (Document::Learned, false) => {
+            "Tệp từ đã học bị hỏng, goKeys học lại từ đầu và không ghi đè lên tệp đó."
         }
     }
 }
@@ -70,6 +78,9 @@ pub fn old_document(document: Document, damaged: bool) -> &'static str {
         }
         (Document::Apps, false) => {
             "Không đọc được thiết lập theo ứng dụng cũ của VieKeys nên goKeys mở với bảng trống; bản cũ vẫn để nguyên."
+        }
+        (Document::Learned, _) => {
+            "Không dùng được tệp từ đã học cũ của VieKeys nên goKeys học lại từ đầu; bản cũ vẫn để nguyên."
         }
     }
 }

@@ -33,7 +33,7 @@ while that engine keeps goKeys paused, for the window's notice and its
 "Thoát VieKeys" action),
 and the macro count.
 
-Command surface (`Request`, protocol version 5): `Status`, `GetConfig`,
+Command surface (`Request`, protocol version 6): `Status`, `GetConfig`,
 `SetConfig`, `SetMethod`, `SetEncoding`, `SetLanguage`, `Reload`,
 `ResetPermission`, `GetMacros`, `SetMacros`, `SetMacro`, `RemoveMacro`,
 `GetApps`, `SetApp`, `RemoveApp`, `SetApps`, `ConvertText`,

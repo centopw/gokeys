@@ -138,6 +138,7 @@ fn main() -> ExitCode {
         },
         Some("quit-viekeys" | "quit-predecessor") => client(Request::QuitPredecessor),
         Some("macros") => client(Request::GetMacros),
+        Some("learned") => client(Request::GetLearned),
         Some("apps") => client(Request::GetApps),
         Some("convert") => match rest.first() {
             None => usage("convert needs the text to convert"),
@@ -1405,6 +1406,10 @@ fn client(request: Request) -> ExitCode {
                 );
                 ExitCode::SUCCESS
             }
+            Ok(Response::Learned(words)) => {
+                print_json(&words);
+                ExitCode::SUCCESS
+            }
             Ok(Response::Macros(macros)) => {
                 print_json(&macros);
                 ExitCode::SUCCESS
@@ -1491,6 +1496,7 @@ fn print_usage() {
     println!("  method telex|vni|simple-telex-1|simple-telex-2");
     println!("  encoding unicode|tcvn3|vni-windows|unicode-compound|cp1258");
     println!("  macros              print the macro table");
+    println!("  learned             list the words learned from typing");
     println!("  apps                print the per-app table");
     println!("  convert <text>      convert with the convert tool's settings");
     println!("  quick-convert       convert the clipboard in place");

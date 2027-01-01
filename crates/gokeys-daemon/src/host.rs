@@ -1,11 +1,12 @@
 //! The daemon's own settings documents and host side effects.
 //!
-//! Three files live in the state directory, all written atomically through
+//! Four files live in the state directory, all written atomically through
 //! [`config_file::write_json`]:
 //!
 //! * `config.json` — the settings document (the daemon is its single writer);
 //! * `macros.json` — the macro table the engine expands (`docs/05` §5);
-//! * `apps.json` — language and charset per application (`docs/05` §6).
+//! * `apps.json` — language and charset per application (`docs/05` §6);
+//! * `learned.json` — what typing taught, when the person asked for that.
 //!
 //! Nothing here runs on the tap thread. The processor carries a copy of the app
 //! table (so the first key after a switch is in the right mode) and queues a
@@ -16,6 +17,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use gokeys_core::{AppId, Config, Encoding, Language, MacroTable};
+use gokeys_smart::Learned;
 
 use crate::apps::{self, AppAction, AppEntry, AppTable, UseOptions};
 use crate::config_file;
@@ -89,6 +91,8 @@ pub struct Host {
     /// False for a host built in memory: nothing is read from disk, nothing is
     /// written. A unit test must never touch the user's real settings.
     persist: bool,
+    /// `learned.json` is there and could not be read or set aside.
+    learned_unreadable: bool,
 }
 
 impl std::fmt::Debug for Host {
@@ -140,6 +144,7 @@ impl Host {
             notices: Vec::new(),
             current_app: None,
             persist: true,
+            learned_unreadable: false,
         };
         if dropped {
             let table = host.apps.clone();
@@ -164,6 +169,7 @@ impl Host {
             notices: Vec::new(),
             current_app: None,
             persist: false,
+            learned_unreadable: false,
         }
     }
 
@@ -179,6 +185,7 @@ impl Host {
             notices: Vec::new(),
             current_app: None,
             persist: true,
+            learned_unreadable: false,
         }
     }
 
@@ -212,6 +219,64 @@ impl Host {
     /// The per-app table.
     pub fn apps(&self) -> &AppTable {
         &self.apps
+    }
+
+    fn learned_path(&self) -> PathBuf {
+        self.dir.join("learned.json")
+    }
+
+    /// Read `learned.json`. Without one, or with a damaged or a newer one, nothing is
+    /// learned yet; such a file is set aside like any other document.
+    pub fn load_learned(&mut self) -> Learned {
+        if !self.persist {
+            return Learned::default();
+        }
+        let path = self.learned_path();
+        let (learned, note) =
+            config_file::load_or_default_noted(&path, crate::problems::Document::Learned);
+        if let Some(note) = note {
+            self.learned_unreadable = path.exists();
+            self.note(note);
+        }
+        learned
+    }
+
+    /// Write `learned.json`, readable by this account only. A file that could be
+    /// neither read nor set aside is left as it is.
+    pub fn save_learned(&self, learned: &Learned) -> io::Result<()> {
+        if !self.persist || self.learned_unreadable {
+            return Ok(());
+        }
+        config_file::write_private_json(&self.learned_path(), learned)
+    }
+
+    /// Delete `learned.json` and every copy of it that was set aside.
+    pub fn delete_learned(&mut self) -> io::Result<()> {
+        if !self.persist {
+            return Ok(());
+        }
+        let entries = match std::fs::read_dir(&self.dir) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            entries => entries?,
+        };
+        for entry in entries {
+            let entry = entry?;
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if matches!(&*name, "learned.json" | "learned.json.tmp")
+                || name.starts_with("learned.json.bad-")
+            {
+                std::fs::remove_file(entry.path())?;
+            }
+        }
+        self.learned_unreadable = false;
+        for set_aside in [true, false] {
+            self.clear_note(crate::problems::damaged(
+                crate::problems::Document::Learned,
+                set_aside,
+            ));
+        }
+        Ok(())
     }
 
     /// Problems worth showing in the status: damaged files, a failed import, a

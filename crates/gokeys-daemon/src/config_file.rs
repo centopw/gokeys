@@ -302,13 +302,41 @@ fn old_file(path: &Path) -> Option<PathBuf> {
 /// every writer in this crate goes through here (`docs/03-platform-migration.md`
 /// §6.3).
 pub fn write_json<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
+    write_json_as(path, value, &mut fs::OpenOptions::new())
+}
+
+/// [`write_json`] for a document only the person's own account may read. The
+/// temporary is never readable by others either.
+pub fn write_private_json<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
+    let mut options = fs::OpenOptions::new();
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    // The mode is for a new file: one left behind by a crash keeps its own.
+    match fs::remove_file(path.with_extension("json.tmp")) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    write_json_as(path, value, &mut options)
+}
+
+fn write_json_as<T: Serialize>(
+    path: &Path,
+    value: &T,
+    options: &mut fs::OpenOptions,
+) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
     let text = serde_json::to_string_pretty(value)
         .map_err(|error| io::Error::other(format!("document does not serialize: {error}")))?;
     let temporary = path.with_extension("json.tmp");
-    fs::write(&temporary, text.as_bytes())?;
+    let mut file = options
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&temporary)?;
+    io::Write::write_all(&mut file, text.as_bytes())?;
+    drop(file);
     fs::rename(&temporary, path)?;
     Ok(())
 }
