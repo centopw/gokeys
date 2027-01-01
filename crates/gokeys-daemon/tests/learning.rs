@@ -492,3 +492,285 @@ fn a_full_store_does_not_hold_up_a_key() {
     println!("slowest copy: {slowest:?}");
     assert!(slowest < Duration::from_millis(5), "{slowest:?}");
 }
+
+/* ---- people who type for weeks ---------------------------------------------- */
+
+/// The Telex keys of a Vietnamese word, its tone at the end.
+fn telex(word: &str) -> String {
+    const LETTERS: [(&str, &str); 7] = [
+        ("âầấẩẫậ", "aa"),
+        ("ăằắẳẵặ", "aw"),
+        ("êềếểễệ", "ee"),
+        ("ôồốổỗộ", "oo"),
+        ("ơờớởỡợ", "ow"),
+        ("ưừứửữự", "uw"),
+        ("đ", "dd"),
+    ];
+    const PLAIN: [&str; 6] = ["aàáảãạ", "eèéẻẽẹ", "iìíỉĩị", "oòóỏõọ", "uùúủũụ", "yỳýỷỹỵ"];
+    let plain = PLAIN.iter().map(|row| (*row, &row[..1]));
+    let rows: Vec<(&str, &str)> = LETTERS.into_iter().chain(plain).collect();
+    let (mut keys, mut tone) = (String::new(), None);
+    for c in word.chars() {
+        let lower = c.to_lowercase().next().expect("a letter");
+        let found = rows
+            .iter()
+            .find_map(|(row, keys)| Some((row.chars().position(|r| r == lower)?, *keys)));
+        let (at, typed) = found.unwrap_or((0, ""));
+        if at > 0 {
+            tone = ['f', 's', 'r', 'x', 'j'].get(at - 1).copied();
+        }
+        let typed = if typed.is_empty() {
+            lower.to_string()
+        } else {
+            typed.to_owned()
+        };
+        let mut typed = typed.chars();
+        let first = typed.next().expect("a key");
+        keys.push(if c.is_uppercase() {
+            first.to_ascii_uppercase()
+        } else {
+            first
+        });
+        keys.extend(typed);
+    }
+    keys.extend(tone);
+    keys
+}
+
+/// A sentence as the pieces to type: the keys, and what they are meant to show.
+fn pieces(marked: &str) -> Vec<(String, String)> {
+    let mut pieces = Vec::new();
+    let mut rest = marked;
+    while let Some(c) = rest.chars().next() {
+        let (keys, text, len) = if let Some(inner) = rest.strip_prefix('{') {
+            let (inner, _) = inner.split_once('}').expect("closed");
+            let (kind, text) = inner.split_once(':').expect("marked");
+            let keys = if kind == "en" {
+                text.to_owned()
+            } else {
+                telex(text)
+            };
+            (keys, text, inner.len() + 2)
+        } else {
+            let word = c.is_alphabetic();
+            let len = rest
+                .find(|c: char| c.is_alphabetic() != word || c == '{')
+                .unwrap_or(rest.len());
+            let text = &rest[..len];
+            (if word { telex(text) } else { text.to_owned() }, text, len)
+        };
+        pieces.push((keys, text.to_owned()));
+        rest = &rest[len..];
+    }
+    pieces
+}
+
+/// Numbers that look random and are the same in every run.
+struct Dice(u64);
+
+impl Dice {
+    fn below(&mut self, n: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        usize::try_from(self.0 % n as u64).expect("small")
+    }
+}
+
+const WEEKS: usize = 4;
+
+/// Four weeks of sentences: 200 a week in the person's own words and 20 of the
+/// development sentences on their topic. None comes twice.
+fn weeks(person: &str, topic: &str) -> Vec<Vec<String>> {
+    let read = |name: &str| {
+        let path = format!(
+            "{}/../../data/smart/eval/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        fs::read_to_string(path).expect("data")
+    };
+    let rows = read("people.tsv");
+    let of = |kind: &str| -> Vec<&str> {
+        rows.lines()
+            .filter_map(|line| line.strip_prefix(&format!("{person}\t{kind}\t")))
+            .collect()
+    };
+    let frames = of("frame");
+    let slots = ["thing", "name", "act"].map(|kind| (format!("{{{kind}}}"), of(kind)));
+    let dev = read("dev.tsv");
+    let mut others = dev.lines().filter_map(|line| {
+        line.split_once(&format!("\t{topic}\t"))
+            .map(|(_, text)| text)
+    });
+    let mut dice = Dice(0x9E37_79B9_7F4A_7C15);
+    let mut seen = std::collections::BTreeSet::new();
+    (0..WEEKS)
+        .map(|_| {
+            let mut week = Vec::new();
+            while week.len() < 220 {
+                if week.len() % 11 == 10 {
+                    week.push(others.next().expect("80 sentences a topic").to_owned());
+                    continue;
+                }
+                let mut text = frames[dice.below(frames.len())].to_owned();
+                for (slot, words) in &slots {
+                    while text.contains(slot) {
+                        let word = words[dice.below(words.len())];
+                        let marked = if word.is_ascii() {
+                            format!("{{en:{word}}}")
+                        } else {
+                            word.to_owned()
+                        };
+                        text = text.replacen(slot, &marked, 1);
+                    }
+                }
+                if seen.insert(text.clone()) {
+                    week.push(text);
+                }
+            }
+            week
+        })
+        .collect()
+}
+
+/// Type the sentences as this person does: a wrong word is flipped `notices` times
+/// in ten. Answers how many words there were, and how many goKeys got wrong.
+fn type_sentences(
+    world: &mut World,
+    sentences: &[String],
+    notices: usize,
+    dice: &mut Dice,
+) -> (usize, usize) {
+    let (mut words, mut wrong) = (0, 0);
+    for sentence in sentences {
+        let mut pieces = pieces(sentence);
+        pieces.push(("\n".into(), "\n".into()));
+        for pair in pieces.windows(2) {
+            let [(keys, text), (mark, _)] = pair else {
+                unreachable!("two at a time")
+            };
+            if !text.chars().all(char::is_alphabetic) {
+                // The first character of a mark was typed with the word before it.
+                world.type_text(&text[text.chars().next().map_or(0, char::len_utf8)..]);
+                continue;
+            }
+            world.type_text(keys);
+            let mark = mark.chars().next().expect("a mark").to_string();
+            world.type_text(&mark);
+            words += 1;
+            if !world.field().ends_with(&format!("{text}{mark}")) {
+                wrong += 1;
+                if dice.below(10) < notices {
+                    world.flip();
+                }
+            }
+        }
+    }
+    (words, wrong)
+}
+
+/// Mistakes per 1,000 words in each week.
+fn mistakes(person: &str, topic: &str, learning: bool) -> Vec<f64> {
+    let mut kept = Learned::default();
+    let mut dice = Dice(0xD1B5_4A32_D192_ED03);
+    weeks(person, topic)
+        .iter()
+        .map(|week| {
+            // Each week the Mac restarts.
+            let mut world = World::new(Config {
+                learn_typing: learning,
+                ..smart_config()
+            });
+            world.processor.set_learned(kept.clone());
+            let (words, wrong) = type_sentences(&mut world, week, 8, &mut dice);
+            if let Some(learned) = world.processor.learned() {
+                kept = learned.to_save();
+            }
+            1_000.0 * wrong as f64 / words as f64
+        })
+        .collect()
+}
+
+const PEOPLE: [(&str, &str); 4] = [
+    ("developer", "office_dev"),
+    ("student", "study"),
+    ("shop", "shopping"),
+    ("gamer", "gaming"),
+];
+
+#[test]
+fn people_make_fewer_corrections_every_week() {
+    for (person, topic) in PEOPLE {
+        let today = mistakes(person, topic, false);
+        let learning = mistakes(person, topic, true);
+        println!("{person:10} off {today:5.1?}  learning {learning:5.1?}");
+        assert!(learning[3] <= 0.7 * learning[0], "{person}: {learning:?}");
+        let sum = |weeks: &[f64]| weeks.iter().sum::<f64>();
+        assert!(sum(&learning) < sum(&today), "{person}");
+    }
+}
+
+/// What goKeys makes of these sentences for someone it has learned `kept` from.
+fn guesses(kept: &Learned, sentences: &[String]) -> Vec<String> {
+    let mut world = learning();
+    sentences
+        .iter()
+        .map(|sentence| {
+            // The same knowledge for each sentence, and nothing learned on the way.
+            world.processor.set_learned(kept.clone());
+            let from = world.field().len();
+            let mut dice = Dice(1);
+            type_sentences(&mut world, std::slice::from_ref(sentence), 0, &mut dice);
+            world.field()[from..].to_owned()
+        })
+        .collect()
+}
+
+fn after_four_weeks(person: &str, topic: &str, notices: usize) -> Learned {
+    let mut world = learning();
+    let mut dice = Dice(0xD1B5_4A32_D192_ED03);
+    for week in weeks(person, topic) {
+        type_sentences(&mut world, &week, notices, &mut dice);
+    }
+    learned(&world).to_save()
+}
+
+#[test]
+fn never_correcting_changes_nothing() {
+    for (person, topic) in PEOPLE {
+        let kept = after_four_weeks(person, topic, 0);
+        assert!(kept.listed().len() > 50, "{person} taught it words");
+        let sentences: Vec<String> = weeks(person, topic).concat();
+        let (now, then) = (
+            guesses(&kept, &sentences),
+            guesses(&Learned::default(), &sentences),
+        );
+        for (now, then) in now.iter().zip(&then) {
+            assert_eq!(now, then, "{person}");
+        }
+    }
+}
+
+#[test]
+fn a_strangers_habits_do_no_harm() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/smart/eval/dev.tsv");
+    let dev = fs::read_to_string(path).expect("data");
+    let dev: Vec<String> = dev
+        .lines()
+        .map(|line| line.rsplit('\t').next().expect("a sentence").to_owned())
+        .collect();
+    let wrong = |kept: &Learned| {
+        let mut world = learning();
+        world.processor.set_learned(kept.clone());
+        type_sentences(&mut world, &dev, 0, &mut Dice(1))
+    };
+    let (words, before) = wrong(&Learned::default());
+    let mut worse = false;
+    for (person, topic) in PEOPLE {
+        let (_, after) = wrong(&after_four_weeks(person, topic, 8));
+        println!("{person:10} {before} -> {after} wrong of {words}");
+        // A phrase one person corrected is now and then another's.
+        worse |= after > before + words / 1_000;
+    }
+    assert!(!worse, "someone's habits broke another person's sentences");
+}

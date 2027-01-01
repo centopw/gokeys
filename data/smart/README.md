@@ -27,6 +27,7 @@ It exits non-zero on any problem and prints a summary table. Current result:
 data/smart/
   eval/dev.tsv        950 sentences
   eval/test.tsv       600 sentences
+  eval/people.tsv     four people: their own words and sentence frames
   lexicon/en.tsv     48,430 English words + relative frequency
   lexicon/vi.tsv      7,385 Vietnamese syllables + relative frequency
   lexicon/teencode.tsv  413 teencode entries
@@ -39,7 +40,16 @@ data/smart/
   README.md           this file
 ```
 
-### eval/*.tsv
+### eval/people.tsv
+
+`person <TAB> kind <TAB> text`, for the learning simulation
+(`crates/gokeys-daemon/tests/learning.rs`). `thing`, `name` and `act` are the words
+the person keeps using, and a `frame` is a sentence with slots for them. Some of each
+person's words are everyday words in both languages (`theme` is also `thêm`), and some
+frames hold the Vietnamese one. The words were written before any weight was chosen. `developer` and `student` were
+used to choose how learning works; `shop` and `gamer` were held out.
+
+### eval/dev.tsv, eval/test.tsv
 
 One sentence per line: `id <TAB> category <TAB> sentence`.
 

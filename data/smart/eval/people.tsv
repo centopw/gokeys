@@ -1,0 +1,368 @@
+developer	thing	cache
+developer	thing	queue
+developer	thing	worker
+developer	thing	cron
+developer	thing	proxy
+developer	thing	docker
+developer	thing	redis
+developer	thing	kafka
+developer	thing	nginx
+developer	thing	sentry
+developer	thing	token
+developer	thing	cursor
+developer	thing	parser
+developer	thing	linter
+developer	thing	tmux
+developer	thing	vim
+developer	thing	cluster
+developer	thing	bucket
+developer	thing	server
+developer	thing	router
+developer	thing	supabase
+developer	thing	vercel
+developer	thing	terraform
+developer	thing	grafana
+developer	thing	jenkins
+developer	thing	figma
+developer	thing	jira
+developer	thing	kibana
+developer	thing	vite
+developer	thing	bun
+developer	thing	deno
+developer	thing	hasura
+developer	thing	pulumi
+developer	thing	argo
+developer	thing	sonar
+developer	thing	nuxt
+developer	thing	astro
+developer	thing	zod
+developer	thing	prisma
+developer	thing	tauri
+developer	thing	theme
+developer	thing	cast
+developer	thing	mass
+developer	thing	max
+developer	thing	car
+developer	name	Hùng
+developer	name	Nam
+developer	name	Max
+developer	name	Tess
+developer	name	Jarvis
+developer	name	Ross
+developer	name	Alex
+developer	name	Thảo
+developer	name	Lee
+developer	name	Harry
+developer	act	merge
+developer	act	rebase
+developer	act	deploy
+developer	act	restart
+developer	act	scale
+developer	act	mock
+developer	act	parse
+developer	act	debug
+developer	act	profile
+developer	act	revert
+developer	act	test
+developer	act	fix
+developer	frame	Anh {name} vừa {act} lại {thing} rồi
+developer	frame	Em đang {act} cái {thing} của nhóm mình
+developer	frame	Con {thing} này hôm qua chạy chậm lắm
+developer	frame	Sáng nay {thing} với {thing} đều lỗi
+developer	frame	Nhờ {name} xem giúp {thing} nhé
+developer	frame	Chiều nay mình họp về {thing}
+developer	frame	Phải {act} trước khi đổi {thing}
+developer	frame	Sao {thing} lại tốn bộ nhớ thế
+developer	frame	Em chưa hiểu {thing} hoạt động ra sao
+developer	frame	{name} bảo đừng {act} vào thứ sáu
+developer	frame	Để em {act} thử trên máy em
+developer	frame	Bên kia dùng {thing} cũ nên hay treo
+developer	frame	Mai em {act} nốt phần {thing}
+developer	frame	Cấu hình {thing} nằm ở đâu anh
+developer	frame	Tắt {thing} đi rồi bật lại
+developer	frame	Khách kêu {thing} không lên
+developer	frame	Mình viết lại {thing} cho gọn
+developer	frame	Chị {name} hỏi bao giờ {act} xong
+developer	frame	Nhớ ghi chú cách {act} nhé
+developer	frame	Từ lúc đổi {thing} thì ổn hẳn
+developer	frame	Em thêm {thing} vào rồi đấy
+developer	frame	Cả nhóm đều quên {act}
+developer	frame	Mã của {name} chạy được rồi
+developer	frame	Anh có thêm {thing} nào không
+developer	frame	Mai cả nhà đi {thing}
+student	thing	essay
+student	thing	quiz
+student	thing	seminar
+student	thing	thesis
+student	thing	lab
+student	thing	slide
+student	thing	paper
+student	thing	notion
+student	thing	anki
+student	thing	excel
+student	thing	matlab
+student	thing	latex
+student	thing	canvas
+student	thing	moodle
+student	thing	stats
+student	thing	poster
+student	thing	survey
+student	thing	report
+student	thing	mentor
+student	thing	deadline
+student	thing	zotero
+student	thing	grammarly
+student	thing	coursera
+student	thing	ielts
+student	thing	toeic
+student	thing	duolingo
+student	thing	quizlet
+student	thing	kahoot
+student	thing	overleaf
+student	thing	stata
+student	thing	spss
+student	thing	geogebra
+student	thing	capcut
+student	thing	canva
+student	thing	mendeley
+student	thing	turnitin
+student	thing	orcid
+student	thing	jstor
+student	thing	arxiv
+student	thing	scopus
+student	thing	theme
+student	thing	moon
+student	thing	mass
+student	thing	lots
+student	thing	car
+student	name	Linh
+student	name	Ross
+student	name	Susan
+student	name	Minh
+student	name	Tess
+student	name	Hà
+student	name	Peter
+student	name	Vy
+student	name	Lee
+student	name	Harry
+student	act	submit
+student	act	review
+student	act	cite
+student	act	print
+student	act	scan
+student	act	join
+student	act	present
+student	act	format
+student	act	draft
+student	act	upload
+student	act	test
+student	act	check
+student	frame	Mai nộp {thing} rồi mà tớ chưa xong
+student	frame	Cậu {act} {thing} chưa
+student	frame	Thầy bảo {act} lại trước thứ hai
+student	frame	Nhóm mình chia {thing} cho {name} nhé
+student	frame	Tớ quên {act} mất rồi
+student	frame	Cô {name} chấm {thing} khó lắm
+student	frame	Học xong {thing} thì đi ăn
+student	frame	Ai còn giữ {thing} tuần trước không
+student	frame	Tối nay tớ {act} nốt
+student	frame	Phần {thing} của cậu hay thật
+student	frame	Môn này có {thing} giữa kỳ
+student	frame	Mở {thing} ra xem câu ba
+student	frame	{name} nghỉ nên tớ {act} thay
+student	frame	Lớp mình được hoãn {thing}
+student	frame	Làm {thing} mất cả buổi chiều
+student	frame	Gửi {thing} cho {name} xem trước
+student	frame	Tớ không mở được {thing}
+student	frame	Bao giờ thì {act} hả cậu
+student	frame	Thi xong {thing} là hết kỳ
+student	frame	Điểm {thing} thấp quá
+student	frame	Cả lớp quên {thing} rồi
+student	frame	Cậu thêm {name} vào nhóm nhé
+student	frame	Môn {thing} học thế nào
+student	frame	Tớ cho thêm {thing} vào bài
+student	frame	Hay là mình {act} luôn
+shop	thing	serum
+shop	thing	toner
+shop	thing	mask
+shop	thing	combo
+shop	thing	voucher
+shop	thing	freeship
+shop	thing	livestream
+shop	thing	sample
+shop	thing	box
+shop	thing	cart
+shop	thing	cushion
+shop	thing	primer
+shop	thing	tester
+shop	thing	bill
+shop	thing	sale
+shop	thing	set
+shop	thing	size
+shop	thing	web
+shop	thing	post
+shop	thing	story
+shop	thing	tiki
+shop	thing	sendo
+shop	thing	zalo
+shop	thing	momo
+shop	thing	cerave
+shop	thing	cosrx
+shop	thing	klairs
+shop	thing	bioderma
+shop	thing	laneige
+shop	thing	innisfree
+shop	thing	anessa
+shop	thing	merzy
+shop	thing	romand
+shop	thing	vichy
+shop	thing	simple
+shop	thing	senka
+shop	thing	hada
+shop	thing	labo
+shop	thing	tirtir
+shop	thing	torriden
+shop	thing	hair
+shop	thing	bar
+shop	thing	theme
+shop	thing	beer
+shop	thing	car
+shop	name	Hoa
+shop	name	Lisa
+shop	name	Tess
+shop	name	Ngọc
+shop	name	Anna
+shop	name	Trang
+shop	name	Max
+shop	name	Mai
+shop	name	Lee
+shop	name	Queen
+shop	act	order
+shop	act	ship
+shop	act	check
+shop	act	pack
+shop	act	tag
+shop	act	pin
+shop	act	refund
+shop	act	restock
+shop	act	confirm
+shop	act	cancel
+shop	act	post
+shop	act	test
+shop	frame	Chị ơi {thing} này còn hàng không
+shop	frame	Em {act} cho chị rồi nhé
+shop	frame	Mua hai {thing} được tặng quà
+shop	frame	Khách {name} đòi {act} lại
+shop	frame	Hôm nay có {thing} giảm nửa giá
+shop	frame	Nhà mình hết {thing} màu hồng
+shop	frame	Để em {act} rồi báo chị
+shop	frame	Gói {thing} cẩn thận giúp em
+shop	frame	Chị {name} lấy {thing} hay lấy son
+shop	frame	Tối nay {act} đơn cuối
+shop	frame	{thing} này dùng cho da dầu
+shop	frame	Em gửi kèm {thing} dùng thử
+shop	frame	Đơn của {name} chưa {act} đâu
+shop	frame	Giá {thing} tăng từ tuần sau
+shop	frame	Shop vừa về {thing} mới
+shop	frame	Chụp lại {thing} cho đẹp
+shop	frame	Bạn nào {act} thì nhắn em
+shop	frame	Nhớ dán {thing} lên hộp
+shop	frame	Đổi {thing} trong ba ngày
+shop	frame	Kho còn mười {thing} thôi
+shop	frame	Chị mua thêm {thing} không
+shop	frame	Cả shop quên {act} cho khách
+shop	frame	Cho em hỏi mã {thing} với
+shop	frame	Hải đi lấy {thing} giúp chị
+shop	frame	Bể {thing} rồi em ơi
+gamer	thing	buff
+gamer	thing	lane
+gamer	thing	tower
+gamer	thing	boss
+gamer	thing	raid
+gamer	thing	dungeon
+gamer	thing	loot
+gamer	thing	skin
+gamer	thing	gank
+gamer	thing	meta
+gamer	thing	tank
+gamer	thing	carry
+gamer	thing	gear
+gamer	thing	rune
+gamer	thing	team
+gamer	thing	map
+gamer	thing	mid
+gamer	thing	top
+gamer	thing	bot
+gamer	thing	combo
+gamer	thing	valorant
+gamer	thing	genshin
+gamer	thing	pubg
+gamer	thing	csgo
+gamer	thing	roblox
+gamer	thing	steam
+gamer	thing	discord
+gamer	thing	lmht
+gamer	thing	faker
+gamer	thing	guma
+gamer	thing	keria
+gamer	thing	zeus
+gamer	thing	oner
+gamer	thing	ruler
+gamer	thing	viper
+gamer	thing	deft
+gamer	thing	chovy
+gamer	thing	doran
+gamer	thing	garena
+gamer	thing	arcane
+gamer	thing	car
+gamer	thing	roof
+gamer	thing	arms
+gamer	thing	moon
+gamer	thing	queen
+gamer	name	Jax
+gamer	name	Lux
+gamer	name	Garen
+gamer	name	Teemo
+gamer	name	Ashe
+gamer	name	Sona
+gamer	name	Darius
+gamer	name	Zed
+gamer	name	Harry
+gamer	name	Barry
+gamer	act	farm
+gamer	act	push
+gamer	act	feed
+gamer	act	clear
+gamer	act	kite
+gamer	act	poke
+gamer	act	roam
+gamer	act	camp
+gamer	act	nerf
+gamer	act	carry
+gamer	act	def
+gamer	act	test
+gamer	frame	Ông đi {thing} hay tôi đi
+gamer	frame	Nó cầm {name} mạnh quá
+gamer	frame	Đừng {act} nữa về nhà đi
+gamer	frame	Mất {thing} rồi thua chắc
+gamer	frame	Để tôi {act} đường trên
+gamer	frame	Con {name} này bị {act} hoài
+gamer	frame	Lên {thing} xong mình đánh
+gamer	frame	Canh {thing} phút hai mươi
+gamer	frame	Thằng {name} toàn đứng yên
+gamer	frame	Mình thiếu {thing} với máu
+gamer	frame	Bên nó {act} giỏi thật
+gamer	frame	Ăn {thing} rồi rút luôn
+gamer	frame	Tối vào {act} vài ván nhé
+gamer	frame	Mua {thing} cho {name} chưa
+gamer	frame	Ván này {thing} nhẹ thôi
+gamer	frame	Cứ {act} đi tôi che cho
+gamer	frame	Bản mới sửa {thing} rồi
+gamer	frame	Gặp {name} thì né ra
+gamer	frame	{thing} của tôi đủ rồi
+gamer	frame	Nghỉ {act} đi ngủ thôi
+gamer	frame	Cả đội quên {thing} rồi
+gamer	frame	Mua thêm {thing} đi ông
+gamer	frame	Lên rồ {thing} làm gì
+gamer	frame	Hay {act} thêm ván nữa
+gamer	frame	Ám {name} luôn cho nhanh
