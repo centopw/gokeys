@@ -1748,6 +1748,10 @@
     await live();
     if (!same(shown(), ["tét"])) wrong("search-ignored", shown());
     if (find.value !== "te" || document.activeElement !== find) wrong("search-lost");
+    // The words before a word are kept too, so they are shown and found.
+    find.value = "thue";
+    find.dispatchEvent(new Event("input", { bubbles: true }));
+    if (!same(shown(), ["car"]) || !$id("learned").textContent.includes("thuê")) wrong("neighbour-not-shown", shown());
     find.value = "zz";
     find.dispatchEvent(new Event("input", { bubbles: true }));
     if (shown().length || !$id("learned").textContent.trim()) wrong("no-match-not-said");
@@ -1785,6 +1789,12 @@
     if (!same(callsNow(), ["clear_learned"])) wrong("wrong-calls", callsNow());
     if (!$id("learned-row").hidden || !$id("learned-view").hidden) wrong("row-left-with-nothing");
     if (document.activeElement === document.body) wrong("focus-lost-after-clear");
+    // A file nobody could read may hold words: it can be deleted, switched off or not.
+    window.__unreadable = true;
+    await live();
+    if ($id("learned-row").hidden || $id("learned-clear").hidden) wrong("unreadable-file-not-offered");
+    if (!$id("learned-show").hidden) wrong("nothing-to-show-offered");
+    window.__unreadable = false;
     window.__noEngine = true;
     await live();
     if (!$id("learned-row").hidden) wrong("shown-without-an-engine");

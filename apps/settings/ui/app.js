@@ -649,8 +649,6 @@ document.addEventListener(
 );
 window.addEventListener("blur", () => recorder.blur());
 
-const CROSS = `<svg viewBox="0 0 12 12" width="12" height="12"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
-
 /* ---- the shortcut table -------------------------------------------------- */
 function macroRow(entry) {
   // The tick is a direct child of the row's own grid: wrapped in a label it sat
@@ -762,13 +760,18 @@ function bare(text) {
 function paintLearned() {
   const row = $("#learned-row");
   const box = $("#learned-view");
-  const some = learned?.length > 0;
+  const words = learned?.words ?? [];
+  const some = words.length > 0;
+  // A file nobody could read may still hold words: it can be deleted too.
+  const left = some || learned?.unreadable;
   // With the switch off, what was kept can still be seen and deleted.
-  row.hidden = !learned || !(some || (view.config.smart_typing && view.config.learn_typing));
+  row.hidden = !learned || !(left || (view.config.smart_typing && view.config.learn_typing));
   const open = some && $("#learned-show").getAttribute("aria-expanded") === "true";
-  $("#learned-count").textContent = some ? T.learned.count(learned.length) : T.learned.none;
+  $("#learned-count").textContent = some
+    ? T.learned.count(words.length)
+    : left ? T.learned.unreadable : T.learned.none;
   $("#learned-show").hidden = !some;
-  $("#learned-clear").hidden = !some;
+  $("#learned-clear").hidden = !left;
   $("#learned-show").textContent = open ? T.learned.hide : T.learned.show;
   $("#learned-show").setAttribute("aria-expanded", String(Boolean(open)));
   box.hidden = row.hidden || !open;
@@ -779,10 +782,14 @@ function paintLearned() {
     ? document.activeElement.closest("li")?.dataset.word
     : undefined;
   const wanted = bare($("#learned-find").value.trim());
-  const found = learned.filter((word) => bare(word.text).includes(wanted));
+  const found = words.filter((word) =>
+    [word.text, ...word.after].some((each) => bare(each).includes(wanted)),
+  );
   const rows = found.slice(0, LEARNED_SHOWN).map(
-    ({ text, times }) =>
-      `<li data-word="${esc(text)}"><b>${esc(text)}</b><span>${esc(T.learned.times(times))}</span><button class="x" type="button" aria-label="${esc(
+    ({ text, times, after }) =>
+      `<li data-word="${esc(text)}"><b>${esc(text)}</b><span>${esc(
+        [T.learned.times(times), ...(after.length ? [T.learned.after(after)] : [])].join(" · "),
+      )}</span><button class="x" type="button" aria-label="${esc(
         T.learned.forget(text),
       )}" data-tip="${esc(T.learned.forgetTip)}">${CROSS}</button></li>`,
   );
@@ -830,7 +837,7 @@ $("#learned").addEventListener("click", async (event) => {
     learned = await invoke("forget_learned", { text });
     paintLearned();
     if (next !== undefined) focusLearned(next);
-    else if (learned.length) $("#learned-find").focus();
+    else if (learned.words.length) $("#learned-find").focus();
     else $("[data-field=learn_typing]").focus();
     say(T.learned.forgot(text));
   } catch (error) {
@@ -945,7 +952,7 @@ function paintApps() {
               : ""
           }</button><button class="gk-box" id="app-mode-${index}" type="button" data-tip="Cách gõ trong ứng dụng này"></button><button class="x" id="app-remove-${index}" data-remove-app="${index}" type="button" aria-label="${esc(
             T.removeApp,
-          )} ${esc(entry.name)}"><svg viewBox="0 0 12 12" width="12" height="12"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></li>`,
+          )} ${esc(entry.name)}">${CROSS}</button></li>`,
       )
       .join("");
   }

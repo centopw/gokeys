@@ -250,24 +250,50 @@ impl Host {
         config_file::write_private_json(&self.learned_path(), learned)
     }
 
+    /// The files with learned words that could not be read: the copies set aside, and
+    /// `learned.json` itself when it could not be moved.
+    pub fn unreadable_learned(&self) -> io::Result<Vec<PathBuf>> {
+        if !self.persist {
+            return Ok(Vec::new());
+        }
+        let entries = match std::fs::read_dir(&self.dir) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            entries => entries?,
+        };
+        let mut files = Vec::new();
+        for entry in entries {
+            let entry = entry?;
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with("learned.json.bad-")
+                || (self.learned_unreadable && name == "learned.json")
+            {
+                files.push(entry.path());
+            }
+        }
+        Ok(files)
+    }
+
     /// Delete `learned.json` and every copy of it that was set aside.
     pub fn delete_learned(&mut self) -> io::Result<()> {
         if !self.persist {
             return Ok(());
         }
-        let entries = match std::fs::read_dir(&self.dir) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-            entries => entries?,
-        };
-        for entry in entries {
-            let entry = entry?;
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            if matches!(&*name, "learned.json" | "learned.json.tmp")
-                || name.starts_with("learned.json.bad-")
-            {
-                std::fs::remove_file(entry.path())?;
+        let path = self.learned_path();
+        for file in [path.with_extension("json.tmp"), path] {
+            match std::fs::remove_file(file) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+                _ => {}
             }
+        }
+        self.learned_unreadable = false;
+        self.delete_unreadable_learned()
+    }
+
+    /// Delete what could not be read: nobody can say which words are in it.
+    pub fn delete_unreadable_learned(&mut self) -> io::Result<()> {
+        for file in self.unreadable_learned()? {
+            std::fs::remove_file(file)?;
         }
         self.learned_unreadable = false;
         for set_aside in [true, false] {

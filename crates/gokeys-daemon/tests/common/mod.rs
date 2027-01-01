@@ -8,6 +8,14 @@ use gokeys_core::{Code, Config, Edit, Ext, Key, Modifiers, Platform};
 use gokeys_daemon::processor::Processor;
 use gokeys_platform::{Disposition, Injector, KeyProcessor};
 
+/// A new, empty folder of this test's own.
+pub fn temp_dir(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("gokeys-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("dir");
+    dir
+}
+
 /// The flip chord, `⌃⌥Z`.
 pub fn flip_key() -> Key {
     Key::new(Code::Char('z')).with_mods(Modifiers {

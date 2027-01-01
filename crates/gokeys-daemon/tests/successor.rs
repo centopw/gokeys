@@ -19,6 +19,8 @@
 
 #![cfg(unix)]
 
+mod common;
+
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -63,10 +65,7 @@ struct StateDir(PathBuf);
 
 impl StateDir {
     fn new(name: &str) -> Self {
-        let dir =
-            std::env::temp_dir().join(format!("gokeys-successor-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("state dir");
+        let dir = common::temp_dir(&format!("successor-{name}"));
         Self(dir)
     }
 

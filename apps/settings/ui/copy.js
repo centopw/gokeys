@@ -88,6 +88,7 @@ const T = {
   learned: {
     count: (n) => `Đã nhớ ${n} từ`,
     none: "Chưa nhớ từ nào",
+    unreadable: "Còn tệp từ đã nhớ bị hỏng",
     show: "Xem",
     hide: "Thu gọn",
     showTip: "Xem các từ goKeys đã nhớ",
@@ -95,6 +96,7 @@ const T = {
     notFound: "Không có từ này",
     more: (n) => `Còn ${n} từ nữa. Gõ vào ô tìm để thấy.`,
     times: (n) => `đã sửa ${n} lần`,
+    after: (words) => `sau ${words.join(", ")}`,
     forget: (word) => `Xóa ${word}`,
     forgetTip: "goKeys sẽ quên từ này",
     forgot: (word) => `Đã quên “${word}”`,

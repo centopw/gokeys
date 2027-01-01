@@ -23,7 +23,7 @@ use gokeys_core::{AppId, Config, ConvertOptions, Encoding, Language, Macro, Macr
 
 use crate::apps::{AppEntry, AppTable};
 use crate::Status;
-pub use gokeys_smart::LearnedWord;
+use gokeys_smart::LearnedWord;
 
 /// Protocol version. Bump on any breaking change to [`Request`] or [`Response`].
 ///
@@ -46,6 +46,15 @@ pub use gokeys_smart::LearnedWord;
 /// 6: [`Request::GetLearned`], [`Request::ForgetLearned`] and
 /// [`Request::ClearLearned`], and the `learn_typing` setting.
 pub const PROTOCOL_VERSION: u16 = 6;
+
+/// What was learned from typing, for showing it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LearnedWords {
+    /// The words, the most often chosen first.
+    pub words: Vec<LearnedWord>,
+    /// A file that could not be read is still on the Mac, and may hold more of them.
+    pub unreadable: bool,
+}
 
 /// Largest accepted frame, payload included.
 ///
@@ -183,7 +192,7 @@ pub enum Response {
     /// Reply to [`Request::GetMacros`] and to every successful macro write.
     Macros(MacroTable),
     /// Reply to [`Request::GetLearned`] and to every successful deletion.
-    Learned(Vec<LearnedWord>),
+    Learned(LearnedWords),
     /// Reply to [`Request::GetApps`] and to every successful app write.
     Apps(AppTable),
     /// One `Event`, streamed after the [`Request::Subscribe`] reply.

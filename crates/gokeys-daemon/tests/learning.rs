@@ -56,6 +56,7 @@ fn a_flip_survives_a_restart() {
     assert_eq!(world.field(), "thuê cả ");
     world.flip();
     assert_eq!(world.field(), "thuê car ");
+    world.type_text("ddi\n");
 
     let mut world = restarted(&world);
     world.type_text("thuee car ");
@@ -94,6 +95,12 @@ fn deleting_and_retyping_counts_the_second_time() {
     // Once may be a change of mind.
     let mut world = learning();
     world.type_text("banhs test ");
+    backspaces(&mut world, 5);
+    world.type_text("tets ");
+    assert!(learned(&world).correction("bánh", "test").is_none());
+    // "Delete everything" starts the count again.
+    world.processor.set_learned(Learned::default());
+    world.type_text("nhaf banhs test ");
     backspaces(&mut world, 5);
     world.type_text("tets ");
     assert!(learned(&world).correction("bánh", "test").is_none());
@@ -167,6 +174,63 @@ fn nothing_private_reaches_the_file() {
     assert!(learned(&world).is_empty());
 }
 
+/// A word that is left out is not kept as the neighbour of another one either.
+#[test]
+fn a_word_left_out_is_no_neighbour() {
+    for before in [
+        "sudo ls\nhunter\n",
+        "ddi a@hunter ",
+        "ddi abc!hunter ",
+        "ddi /var/hunter ",
+        "ddi [hunter] ",
+        "ddi hunter\u{8}\u{8}\u{8}\u{8}\u{8}\u{8}\u{8}",
+    ] {
+        for flip in [false, true] {
+            let mut world = learning();
+            for part in before.split_inclusive('\u{8}') {
+                world.type_text(part.trim_end_matches('\u{8}'));
+                backspaces(&mut world, usize::from(part.ends_with('\u{8}')));
+            }
+            world.type_text(if flip { "car " } else { "carr " });
+            if flip {
+                world.flip();
+            }
+            world.type_text("ddi\n");
+            let json = saved(&world);
+            assert!(!json.contains("hunter"), "{before:?} {flip}: {json}");
+        }
+    }
+}
+
+/// The flip key works at once everywhere, and what it says is kept by the same rules.
+#[test]
+fn a_flip_is_kept_only_where_a_word_is() {
+    let keeps = |before: &str, after: &str| {
+        let mut world = learning();
+        world.type_text(before);
+        world.flip();
+        world.type_text(after);
+        saved(&world).contains("car")
+    };
+    assert!(keeps("thuee car ", "ddi\n"));
+    assert!(keeps("thuee car ", "\n"));
+    for (before, after) in [
+        ("car ", "\n"),
+        ("ddi /car ", "ddi\n"),
+        ("ddi a@car.", "com ddi\n"),
+        ("ddi car_", "id ddi\n"),
+    ] {
+        assert!(!keeps(before, after), "{before}{after}");
+    }
+}
+
+#[test]
+fn a_path_may_start_a_line() {
+    let mut world = learning();
+    world.type_text("ddi thuee\n/car ");
+    assert!(world.field().ends_with("\n/car "), "{}", world.field());
+}
+
 /// Deleted before the next word, it may have been a slip.
 #[test]
 fn a_deleted_correction_teaches_nothing() {
@@ -190,6 +254,7 @@ fn vni_corrections_are_saved() {
     world.flip();
     world.flip();
     assert_eq!(world.field(), "anh cả ");
+    world.type_text("nha2\n");
     let json = saved(&world);
     assert!(json.contains("\"cả\""), "{json}");
 }
@@ -240,9 +305,7 @@ struct Mac {
 
 impl Mac {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("gokeys-learn-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).expect("dir");
+        let dir = common::temp_dir(&format!("learn-{name}"));
         Self { dir }
     }
 
@@ -287,7 +350,7 @@ fn type_at(daemon: &Daemon<FakeTransport>, text: &str) {
 
 fn words(response: Response) -> Vec<String> {
     match response {
-        Response::Learned(words) => words.into_iter().map(|word| word.text).collect(),
+        Response::Learned(learned) => learned.words.into_iter().map(|word| word.text).collect(),
         other => panic!("{other:?}"),
     }
 }
@@ -396,6 +459,51 @@ fn off_keeps_the_file_and_on_reads_it_again() {
     assert!(!mac.kept().contains("car"));
     daemon.handle(Request::ClearLearned);
     assert_eq!(mac.kept(), "");
+}
+
+/// A copy that could not be read may hold any word: it is reported, so that it can be
+/// deleted, and it does not outlive a word that is.
+#[test]
+fn an_unreadable_copy_is_reported_and_goes_with_a_deleted_word() {
+    for config in [learning_config(), smart_config()] {
+        let mac = Mac::new("unreadable");
+        fs::write(mac.file(), r#"{"version":1,"corrections":"hunter"}"#).expect("write");
+        let mut daemon = mac.start(config);
+        let unreadable = |response| match response {
+            Response::Learned(learned) => learned.unreadable,
+            other => panic!("{other:?}"),
+        };
+        // With learning off the file is first read when somebody asks.
+        daemon.handle(Request::GetLearned);
+        assert!(unreadable(daemon.handle(Request::GetLearned)));
+        assert!(mac.kept().contains("hunter"));
+        assert!(!unreadable(
+            daemon.handle(Request::ForgetLearned("car".into()))
+        ));
+        assert!(!mac.kept().contains("hunter"));
+    }
+}
+
+#[test]
+fn a_failed_deletion_says_so() {
+    use std::os::unix::fs::PermissionsExt;
+    let mac = Mac::new("locked");
+    let mut daemon = mac.start(learning_config());
+    type_at(&daemon, SENTENCE);
+    daemon.stop();
+    let lock = |mode| {
+        fs::set_permissions(&mac.dir, fs::Permissions::from_mode(mode)).expect("mode");
+    };
+    lock(0o500);
+    let cleared = daemon.handle(Request::ClearLearned);
+    let still = words(daemon.handle(Request::GetLearned));
+    let forgotten = daemon.handle(Request::ForgetLearned("car".into()));
+    lock(0o700);
+    assert!(matches!(cleared, Response::Error(_)), "{cleared:?}");
+    assert_eq!(still, ["car", "max"]);
+    assert!(matches!(forgotten, Response::Error(_)), "{forgotten:?}");
+    daemon.stop();
+    assert!(!mac.kept().contains("car"), "written when it can be");
 }
 
 /// The copy is taken while the person types, under the lock every key needs.

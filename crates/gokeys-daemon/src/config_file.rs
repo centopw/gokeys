@@ -411,32 +411,45 @@ pub fn load_or_default_noted<T: DeserializeOwned + Default>(
                 (T::default(), None)
             }
         }
-        Err(error) => match quarantine(path) {
-            Ok(kept) => {
-                // The path and the parser's words are for the log: the sentence
-                // below is what the person reads (see `crate::problems`).
-                crate::problems::log(format_args!(
-                    "{} was damaged ({error}); kept as {} and started from defaults",
-                    path.display(),
-                    kept.display()
-                ));
-                (
-                    T::default(),
-                    Some(crate::problems::damaged(document, true).to_owned()),
-                )
-            }
-            Err(rename_error) => {
-                crate::problems::log(format_args!(
-                    "{} was damaged ({error}) and could not be moved aside ({rename_error}); \
+        Err(error) => {
+            let error = for_the_log(&error, document);
+            match quarantine(path) {
+                Ok(kept) => {
+                    // The path and the parser's words are for the log: the sentence
+                    // below is what the person reads (see `crate::problems`).
+                    crate::problems::log(format_args!(
+                        "{} was damaged ({error}); kept as {} and started from defaults",
+                        path.display(),
+                        kept.display()
+                    ));
+                    (
+                        T::default(),
+                        Some(crate::problems::damaged(document, true).to_owned()),
+                    )
+                }
+                Err(rename_error) => {
+                    crate::problems::log(format_args!(
+                        "{} was damaged ({error}) and could not be moved aside ({rename_error}); \
                      started from defaults and left it untouched",
-                    path.display()
-                ));
-                (
-                    T::default(),
-                    Some(crate::problems::damaged(document, false).to_owned()),
-                )
+                        path.display()
+                    ));
+                    (
+                        T::default(),
+                        Some(crate::problems::damaged(document, false).to_owned()),
+                    )
+                }
             }
-        },
+        }
+    }
+}
+
+/// The parser quotes the document, and the log is no place for a word somebody typed.
+fn for_the_log(error: &ConfigError, document: crate::problems::Document) -> String {
+    match error {
+        ConfigError::Decode(_) if document == crate::problems::Document::Learned => {
+            "not valid".to_owned()
+        }
+        error => error.to_string(),
     }
 }
 
@@ -489,6 +502,14 @@ mod tests {
         ));
         let _ = fs::remove_dir_all(&dir);
         dir
+    }
+
+    #[test]
+    fn a_learned_word_is_not_logged() {
+        use crate::problems::Document;
+        let error = ConfigError::Decode("invalid type: string \"hunter\"".to_owned());
+        assert!(!for_the_log(&error, Document::Learned).contains("hunter"));
+        assert!(for_the_log(&error, Document::Settings).contains("hunter"));
     }
 
     #[test]

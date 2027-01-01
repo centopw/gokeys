@@ -1406,8 +1406,8 @@ fn client(request: Request) -> ExitCode {
                 );
                 ExitCode::SUCCESS
             }
-            Ok(Response::Learned(words)) => {
-                print_json(&words);
+            Ok(Response::Learned(learned)) => {
+                print_json(&learned);
                 ExitCode::SUCCESS
             }
             Ok(Response::Macros(macros)) => {

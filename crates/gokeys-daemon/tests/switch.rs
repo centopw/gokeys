@@ -1,6 +1,8 @@
 //! The V/E switch as the person experiences it: the mode the icon shows, the
 //! document and the file all follow one press, however fast the presses come.
 
+mod common;
+
 use std::path::PathBuf;
 
 use gokeys_core::{Code, Config, Edit, Key, Language, Modifiers, Platform};
@@ -26,13 +28,6 @@ impl Injector for Recording {
     }
 }
 
-fn temp_dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("gokeys-switch-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("dir");
-    dir
-}
-
 fn option_z() -> Key {
     Key::new(Code::Char('z')).with_mods(Modifiers {
         alt: true,
@@ -42,7 +37,7 @@ fn option_z() -> Key {
 
 /// A daemon with real files and a recording injector, capture started.
 fn daemon(name: &str) -> (Daemon<FakeTransport>, PathBuf) {
-    let dir = temp_dir(name);
+    let dir = common::temp_dir(name);
     let config = Config::legacy_defaults(Platform::MacOs);
     let mut daemon = Daemon::with_injector(FakeTransport::new(), config, Box::new(Recording))
         .with_launch_agents(None)
@@ -208,7 +203,7 @@ fn a_new_install_starts_with_the_switch_sound_on() {
     // The bit plays a short system sound instead of the alert beep; a fresh
     // config has it on so a switch is audible, and an existing file keeps its
     // own value.
-    let dir = temp_dir("sound");
+    let dir = common::temp_dir("sound");
     let path = dir.join("config.json");
     let fresh = gokeys_daemon::config_file::load_or_default(&path).expect("first run");
     assert_ne!(
@@ -344,7 +339,7 @@ fn a_queued_switch_does_not_undo_a_newer_mode() {
     // tap thread. Draining the queued value used to push the OLDER mode back
     // into the engine, so the next press started from the wrong side. The queue
     // now mirrors whatever the engine holds when it is drained.
-    let dir = temp_dir("late");
+    let dir = common::temp_dir("late");
     let app = gokeys_core::AppId::new("com.example.vietnamese");
     let mut apps = gokeys_daemon::apps::AppTable::new();
     apps.set(
@@ -469,7 +464,7 @@ fn an_idle_poll_is_cheap_enough_to_keep_the_cpu_at_zero_percent() {
 fn the_daemon_starting_fresh_turns_the_switch_sound_on() {
     // `new_install` must be on the path the daemon really takes, not only in
     // the helper: a fresh state directory through the loader the daemon uses.
-    let dir = temp_dir("fresh-daemon");
+    let dir = common::temp_dir("fresh-daemon");
     let path = dir.join("config.json");
     let (config, note) = gokeys_daemon::config_file::load_or_default_noted::<Config>(
         &path,

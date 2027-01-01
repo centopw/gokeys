@@ -220,7 +220,7 @@ fn a_flip_is_remembered_and_forgotten() {
         Choice::Vietnamese
     );
 
-    smart.learned_mut().forget("tét");
+    smart.forget("tét");
     assert_eq!(smart.decide(&word, &Context::new()).choice, Choice::AsTyped);
     assert!(smart.learned().is_empty());
 }
@@ -238,12 +238,33 @@ fn a_word_corrected_in_three_phrases_is_right_in_a_fourth() {
     };
     assert_eq!(after(&smart, "basn", "bán"), Choice::Vietnamese);
     for previous in ["thuê", "mua"] {
-        smart.learn_after(previous, &car, Choice::AsTyped, "car");
+        smart.keep_after(Some(previous), &car, Choice::AsTyped, "car");
     }
     assert_eq!(after(&smart, "muaw", "mưa"), Choice::Vietnamese);
     assert_eq!(after(&smart, "basn", "bán"), Choice::Vietnamese);
-    smart.learn_after("rửa", &car, Choice::AsTyped, "car");
+    smart.keep_after(Some("rửa"), &car, Choice::AsTyped, "car");
     assert_eq!(after(&smart, "basn", "bán"), Choice::AsTyped);
+}
+
+/// With learning off a flip between two everyday words says nothing about a fourth phrase.
+#[test]
+fn flips_of_the_session_stay_with_their_neighbour_and_are_not_kept() {
+    let mut smart = Smart::new();
+    let car = word("car", "cả");
+    let thue = word("thuee", "thuê");
+    for previous in ["thuê", "mua", "rửa"] {
+        smart.learn_after(previous, &car, Choice::AsTyped, "car");
+    }
+    assert!(smart.learned().is_empty());
+    let after = |smart: &Smart, previous: &Typed| {
+        let mut context = Context::new();
+        context.record_word(previous, smart.decide(previous, &context));
+        smart.decide(&car, &context).choice
+    };
+    assert_eq!(after(&smart, &thue), Choice::AsTyped);
+    assert_eq!(after(&smart, &word("basn", "bán")), Choice::Vietnamese);
+    smart.forget("car");
+    assert_eq!(after(&smart, &thue), Choice::Vietnamese);
 }
 
 #[test]

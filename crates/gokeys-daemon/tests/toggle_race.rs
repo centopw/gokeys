@@ -6,6 +6,8 @@
 //!     be the mode the presses decide, in the engine, the document, the file and
 //!     the app's `apps.json` entry.
 
+mod common;
+
 use std::sync::{Arc, Mutex};
 
 use gokeys_core::{AppId, Code, Config, Edit, Key, Language, Modifiers, Platform};
@@ -43,9 +45,7 @@ fn other_language(language: Language) -> Language {
 
 /// A daemon with its own files, capture started, and its temp folder.
 fn daemon(name: &str) -> (Daemon<FakeTransport>, std::path::PathBuf) {
-    let dir = std::env::temp_dir().join(format!("gk-toggle-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("dir");
+    let dir = common::temp_dir(&format!("toggle-{name}"));
     let mut daemon = Daemon::with_injector(
         FakeTransport::new(),
         Config::legacy_defaults(Platform::MacOs),

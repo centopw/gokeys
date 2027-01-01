@@ -1,6 +1,9 @@
 /* What the window and the menu-bar panel both need: the settings' words, the
  * one way to read and write them, and the shortcut arithmetic. No DOM here. */
 
+/* The ✕ of every row that can be deleted. */
+const CROSS = `<svg viewBox="0 0 12 12" width="12" height="12"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+
 const METHODS = [
   ["telex", "Telex"],
   ["vni", "VNI"],

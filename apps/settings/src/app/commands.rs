@@ -8,7 +8,7 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 
-use gokeys_daemon::ipc::{LearnedWord, Request, Response};
+use gokeys_daemon::ipc::{LearnedWords, Request, Response};
 use serde::Serialize;
 use tauri::Manager as _;
 use tauri::State;
@@ -225,28 +225,28 @@ pub fn remove_macro(key: String) -> Result<Vec<MacroRow>, String> {
 /// The words smart typing remembers, or `None` when no engine answers: the daemon is
 /// the only one that reads or writes that file.
 #[tauri::command]
-pub fn learned() -> Option<Vec<LearnedWord>> {
+pub fn learned() -> Option<LearnedWords> {
     match ask(&super::link::socket_path(), &Request::GetLearned) {
-        Some(Response::Learned(words)) => Some(words),
+        Some(Response::Learned(learned)) => Some(learned),
         _ => None,
     }
 }
 
 /// Forget one of them. Answers the rest.
 #[tauri::command]
-pub fn forget_learned(text: String) -> Result<Vec<LearnedWord>, String> {
+pub fn forget_learned(text: String) -> Result<LearnedWords, String> {
     change_learned(&Request::ForgetLearned(text))
 }
 
 /// Forget them all, the file included.
 #[tauri::command]
-pub fn clear_learned() -> Result<Vec<LearnedWord>, String> {
+pub fn clear_learned() -> Result<LearnedWords, String> {
     change_learned(&Request::ClearLearned)
 }
 
-fn change_learned(request: &Request) -> Result<Vec<LearnedWord>, String> {
+fn change_learned(request: &Request) -> Result<LearnedWords, String> {
     match super::link::request(&super::link::socket_path(), request) {
-        Ok(Response::Learned(words)) => Ok(words),
+        Ok(Response::Learned(learned)) => Ok(learned),
         Ok(other) => Err(refusal(other)),
         Err(error) => Err(error.to_string()),
     }

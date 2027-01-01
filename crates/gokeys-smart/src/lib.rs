@@ -460,6 +460,16 @@ impl Context {
         }
     }
 
+    /// The line ended. The sentence may go on, but the next word has no neighbour: the
+    /// last one may have been a command, or a password.
+    pub fn new_line(&mut self) {
+        self.code = false;
+        self.touching = false;
+        if let Some(post) = self.posts[..self.len].last_mut().and_then(Option::as_mut) {
+            post.shown.clear();
+        }
+    }
+
     /// The text of the word before the one being decided; empty when there is
     /// none or it is not known.
     pub fn previous(&self) -> &str {
@@ -714,6 +724,9 @@ enum After<'a> {
 /// The word decider.
 pub struct Smart {
     lex: Lexicon,
+    /// Flips since the app started, wherever they were made. Never saved.
+    session: Learned,
+    /// What may be saved.
     learned: Learned,
     tuning: Tuning,
     method: Method,
@@ -730,6 +743,7 @@ impl Smart {
     pub fn new() -> Self {
         Self {
             lex: Lexicon::load(),
+            session: Learned::default(),
             learned: Learned::default(),
             tuning: Tuning::default(),
             method: Method::Telex,
@@ -926,7 +940,9 @@ impl Smart {
         // two readings are Telex's way of writing, not the word's.
         let letters_only = self.method == Method::Vni;
 
-        if let Some(said) = self.learned.correction(context.previous(), &keys) {
+        let previous = context.previous();
+        let said = self.session.said(previous, &keys);
+        if let Some(said) = said.or_else(|| self.learned.correction(previous, &keys)) {
             // VNI has no undo reading, so a flip learned while reading Telex keys
             // and read back under VNI means what is left: the keys themselves.
             let choice = match said.choice {
@@ -1710,34 +1726,65 @@ impl Smart {
         self.lex.teencode.form_at(form as usize)
     }
 
-    /// What the person's typing taught.
+    /// What the person's typing taught, without the flips that are only for now.
     pub fn learned(&self) -> &Learned {
         &self.learned
     }
 
-    /// The same, to teach it more or to forget a word.
+    /// The same, to teach it more.
     pub fn learned_mut(&mut self) -> &mut Learned {
         &mut self.learned
     }
 
-    /// Start from what was learned before.
+    /// Start from what was learned before, and from nothing else.
     pub fn set_learned(&mut self, learned: Learned) {
         self.learned = learned;
+        self.session = Learned::default();
     }
 
-    /// Remember a correction where it was made, after the word `previous`; `text` is
-    /// what the choice shows.
+    /// Forget a word altogether.
+    pub fn forget(&mut self, word: &str) {
+        self.learned.forget(word);
+        self.session.forget(word);
+    }
+
+    /// Remember a correction like [`Smart::learn_after`], and let it be saved. Only for
+    /// words the caller knows to be words of a sentence. `previous` is `None` when that
+    /// one is not: then only a correction that holds after any word is remembered.
+    /// Answers whether it was.
+    pub fn keep_after(
+        &mut self,
+        previous: Option<&str>,
+        word: &Typed,
+        choice: Choice,
+        text: &str,
+    ) -> bool {
+        let place = self.place(previous.unwrap_or_default(), word);
+        if place.is_some() && previous.is_none() {
+            return false;
+        }
+        self.session.correct(place, &word.keys, choice, text);
+        self.learned.correct(place, &word.keys, choice, text);
+        true
+    }
+
+    /// Remember a correction until the app quits, where it was made: after the word
+    /// `previous`. `text` is what the choice shows.
     ///
     /// When both readings are everyday words the correction says what this one was,
     /// not what the keys always are: `thuê car` must not turn `cả nhà` into `car nhà`.
     /// It is then remembered for the same neighbour only.
     pub fn learn_after(&mut self, previous: &str, word: &Typed, choice: Choice, text: &str) {
-        let keys = word.keys.to_lowercase();
+        let place = self.place(previous, word);
+        self.session.correct(place, &word.keys, choice, text);
+    }
+
+    /// `previous` when a correction of this word holds only after it.
+    fn place<'a>(&self, previous: &'a str, word: &Typed) -> Option<&'a str> {
         let vietnamese = self.vietnamese_freq(&word.composed.to_lowercase());
-        let both = [self.english(&keys), vietnamese];
+        let both = [self.english(&word.keys.to_lowercase()), vietnamese];
         let both = both.iter().all(|f| f.is_some_and(|f| f >= EVERYDAY));
-        self.learned
-            .correct(both.then_some(previous), &keys, choice, text);
+        both.then_some(previous)
     }
 
     /// The text a word can only be, or `None` when it has two readings or none that

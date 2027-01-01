@@ -62,6 +62,14 @@ use ipc::{IpcError, Request, Response};
 /// memory or slow the tap, so the queue is bounded and `try_send`.
 const TRACE_QUEUE: usize = 256;
 
+/// What was learned since this was last asked, to write it.
+fn unsaved(processor: &mut Processor) -> Option<gokeys_smart::Learned> {
+    processor
+        .learned_changed()
+        .then(|| processor.learned().cloned())
+        .flatten()
+}
+
 /// How long what was learned may wait before it is written.
 const LEARNED_EVERY: Duration = Duration::from_secs(30);
 
@@ -568,64 +576,79 @@ impl<T: Transport> Daemon<T> {
     pub fn keep_learned(&mut self, now: Instant) {
         if now.saturating_duration_since(self.learned_kept_at) >= LEARNED_EVERY {
             self.learned_kept_at = now;
-            self.save_learned();
+            let _ = self.save_learned();
         }
     }
 
     /// Write what was learned since the last time, now.
-    fn save_learned(&mut self) {
-        let learned = {
-            let mut processor = lock_processor(self.processor.handle());
-            if !processor.learned_changed() {
-                return;
-            }
-            processor.learned().cloned()
-        };
+    fn save_learned(&mut self) -> Result<(), String> {
+        let learned = unsaved(&mut lock_processor(self.processor.handle()));
         // The rest is done with the lock released: the next key needs it.
-        let Some(learned) = learned else { return };
-        if let Err(error) = self.host.save_learned(&learned.to_save()) {
-            self.last_error = Some(format!("cannot write learned.json: {error}"));
-            // Still to be written: asking for it to change marks it so.
-            let _ = lock_processor(self.processor.handle()).learned_mut();
+        let Some(learned) = learned else {
+            return Ok(());
+        };
+        let written = self.write_learned(&learned);
+        if written.is_err() {
+            lock_processor(self.processor.handle()).learned_unsaved();
         }
+        written
+    }
+
+    fn write_learned(&mut self, learned: &gokeys_smart::Learned) -> Result<(), String> {
+        let written = self.host.save_learned(&learned.to_save());
+        written.map_err(|error| {
+            let error = format!("cannot write learned.json: {error}");
+            self.last_error = Some(error.clone());
+            error
+        })
     }
 
     /// What is or would be in the file, whether learning is on or not.
     fn learned_words(&mut self) -> Response {
         let now = lock_processor(self.processor.handle()).learned().cloned();
         let learned = now.unwrap_or_else(|| self.host.load_learned());
-        Response::Learned(learned.listed())
+        Response::Learned(ipc::LearnedWords {
+            words: learned.listed(),
+            // A folder that cannot be listed may hold one.
+            unreadable: self
+                .host
+                .unreadable_learned()
+                .map_or(true, |files| !files.is_empty()),
+        })
     }
 
     fn forget_learned(&mut self, word: &str) -> Response {
-        if self.learning() {
-            if let Some(learned) = lock_processor(self.processor.handle()).learned_mut() {
-                learned.forget(word);
-            }
-            self.save_learned();
-        } else {
+        // Also a flip that is only remembered until the app quits.
+        lock_processor(self.processor.handle()).forget_learned(word);
+        let from_file = (!self.learning()).then(|| {
             let mut learned = self.host.load_learned();
             learned.forget(word);
-            if let Err(error) = self.host.save_learned(&learned) {
-                return Response::Error(IpcError::Rejected(format!(
-                    "cannot write learned.json: {error}"
-                )));
-            }
+            learned
+        });
+        // Nobody can say whether the word is in there too.
+        if let Err(error) = self.host.delete_unreadable_learned() {
+            return Response::Error(IpcError::Rejected(format!(
+                "cannot delete learned.json.bad-*: {error}"
+            )));
         }
-        self.learned_words()
+        let written = match from_file {
+            Some(learned) => self.write_learned(&learned),
+            None => self.save_learned(),
+        };
+        match written {
+            Ok(()) => self.learned_words(),
+            Err(error) => Response::Error(IpcError::Rejected(error)),
+        }
     }
 
     fn clear_learned(&mut self) -> Response {
-        {
-            let mut processor = lock_processor(self.processor.handle());
-            processor.set_learned(gokeys_smart::Learned::default());
-            let _ = processor.learned_changed();
-        }
+        // The file first: if it stays, the list must still show what is in it.
         if let Err(error) = self.host.delete_learned() {
             return Response::Error(IpcError::Rejected(format!(
                 "cannot delete learned.json: {error}"
             )));
         }
+        lock_processor(self.processor.handle()).set_learned(gokeys_smart::Learned::default());
         self.learned_words()
     }
 
@@ -856,7 +879,7 @@ impl<T: Transport> Daemon<T> {
         self.running = false;
         self.started_at = None;
         self.last_health = Health::Dead(gokeys_platform::Dead::NotRunning);
-        self.save_learned();
+        let _ = self.save_learned();
     }
 
     /// Whether capture is started.
@@ -961,11 +984,12 @@ impl<T: Transport> Daemon<T> {
         // the menu, the window, the CLI asking for the other one — keeps its own.
         self.config = next.clone();
         // Turning learning off drops what the processor holds, and turning it on
-        // starts from the file: whatever is new goes there first.
+        // starts from the file. Both happen under the lock of the push, so nothing
+        // learned around it is lost.
         let was_learning = self.learning();
-        if was_learning && !(next.smart_typing && next.learn_typing) {
-            self.save_learned();
-        }
+        let learns = next.smart_typing && next.learn_typing;
+        let kept = (learns && !was_learning).then(|| self.host.load_learned());
+        let mut last = None;
         {
             // One processor lock covers the engine's language, the decision and
             // the push, so a press cannot slip between them.
@@ -989,11 +1013,17 @@ impl<T: Transport> Daemon<T> {
             // A push resets the engine, so an equal config is not pushed: every
             // save would otherwise end the word in flight.
             if *processor.engine().config() != pushed {
+                if was_learning && !learns {
+                    last = unsaved(&mut processor);
+                }
                 processor.set_config(pushed);
             }
+            if let Some(kept) = kept {
+                processor.set_learned(kept);
+            }
         }
-        if !was_learning {
-            self.push_learned();
+        if let Some(last) = last {
+            let _ = self.write_learned(&last);
         }
         let next = self.config.clone();
         self.transport.set_config(next.clone());

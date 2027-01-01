@@ -46,7 +46,11 @@
   // `learned=1`: smart typing and its memory are on, and it remembers four words.
   let learned = [];
   window.__relearn = () => {
-    learned = [["car", 5], ["theme", 3], ["tét", 2], ["max", 1]].map(([text, times]) => ({ text, times }));
+    learned = [["car", 5], ["theme", 3], ["tét", 2], ["max", 1]].map(([text, times]) => ({
+      text,
+      times,
+      after: text === "car" ? ["mua", "thuê"] : [],
+    }));
     Object.assign(view.config, { smart_typing: true, learn_typing: true });
   };
   // `faildrag=1`: the banner's drag is refused, so the page has to say so.
@@ -173,13 +177,15 @@
         }
         switch (cmd) {
           case "macros": return macros;
-          case "learned": return window.__noEngine ? null : learned.slice();
+          case "learned": return window.__noEngine ? null : { words: learned.slice(), unreadable: Boolean(window.__unreadable) };
           case "forget_learned":
             learned = learned.filter((word) => word.text !== args.text);
-            return learned.slice();
+            window.__unreadable = false;
+            return { words: learned.slice(), unreadable: false };
           case "clear_learned":
             learned = [];
-            return [];
+            window.__unreadable = false;
+            return { words: [], unreadable: false };
           case "apps": return apps;
           case "installed_apps": return installed;
           case "import_macros": return [{ key: "cty", value: "công ty", enabled: true }];

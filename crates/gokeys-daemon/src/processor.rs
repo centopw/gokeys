@@ -429,9 +429,18 @@ impl Processor {
         self.smart.as_ref()?.learned()
     }
 
-    /// The same, to forget a word.
-    pub fn learned_mut(&mut self) -> Option<&mut Learned> {
-        self.smart.as_mut()?.learned_mut()
+    /// Forget a word.
+    pub fn forget_learned(&mut self, word: &str) {
+        if let Some(smart) = self.smart.as_mut() {
+            smart.forget(word);
+        }
+    }
+
+    /// What was learned is still to be written.
+    pub fn learned_unsaved(&mut self) {
+        if let Some(smart) = self.smart.as_mut() {
+            smart.learned_unsaved();
+        }
     }
 
     /// Go on from what was learned before. Does nothing while learning is off.

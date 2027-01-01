@@ -6,6 +6,8 @@
 //! the macro table, the per-app table and the table-driven proof that no host
 //! setting is inert.
 
+mod common;
+
 use std::sync::{mpsc, Arc, Mutex};
 
 use gokeys_core::{
@@ -48,13 +50,6 @@ impl Injector for Recording {
     fn replay(&mut self, _key: Key) -> bool {
         true
     }
-}
-
-fn temp_dir(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("gokeys-host-it-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("dir");
-    dir
 }
 
 fn option_z() -> Key {
@@ -142,7 +137,7 @@ fn toggle_hotkey_switches_language_and_swallows_the_chord() {
 
 #[test]
 fn macros_load_from_disk_and_expand() {
-    let dir = temp_dir("macros");
+    let dir = common::temp_dir("macros");
     std::fs::write(
         dir.join("macros.json"),
         r#"[
@@ -234,7 +229,7 @@ fn macros_load_from_disk_and_expand() {
 
 #[test]
 fn smart_switch_restores_language_and_encoding_per_app() {
-    let dir = temp_dir("smart-switch");
+    let dir = common::temp_dir("smart-switch");
     let mut apps = AppTable::new();
     apps.set(
         &gokeys_core::AppId::new("com.example.editor"),
@@ -363,7 +358,7 @@ fn saving_the_app_table_keeps_the_current_app_and_the_notes() {
     // app and every note (`verifier #92` item 4). The sequence that showed it:
     // in A, save the table, toggle the language, go to B, choose Vietnamese,
     // come back to A — A must still be English.
-    let dir = temp_dir("set-apps");
+    let dir = common::temp_dir("set-apps");
     // A and B are already in the table, so neither switch records a new entry and
     // nothing else pushes the table: the ONLY thing that can teach the processor
     // about A's new language is the push inside `try_set_config`.
@@ -451,7 +446,7 @@ fn the_two_counters_reach_the_status_the_window_reads() {
     // `verifier #117` item 2: the counters were counted in the processor but
     // nothing checked that `Daemon::status()` copies them into `Status.stats`,
     // which is the struct the window renders.
-    let dir = temp_dir("counters");
+    let dir = common::temp_dir("counters");
     let mut apps = gokeys_daemon::apps::AppTable::new();
     let english = gokeys_core::AppId::new("com.example.english");
     apps.set(
@@ -519,7 +514,7 @@ fn a_settings_change_arrives_after_an_unpolled_app_switch() {
     // app switch and the next poll must be applied to a daemon that already
     // adopted the new app's language. Without the drain at the top of
     // `Daemon::handle` the engine and the daemon disagree until the next switch.
-    let dir = temp_dir("unpolled-switch");
+    let dir = common::temp_dir("unpolled-switch");
     let mut apps = gokeys_daemon::apps::AppTable::new();
     let b = gokeys_core::AppId::new("com.example.b");
     apps.set(
@@ -773,7 +768,7 @@ fn every_host_setting_has_an_effect() {
     }
 
     fn launch_at_login_probe(on: bool) -> String {
-        let root = temp_dir(&format!("login-{on}"));
+        let root = common::temp_dir(&format!("login-{on}"));
         let applications = root.join("Applications");
         let daemon = applications.join("goKeys.app/Contents/MacOS/gokeysd");
         std::fs::create_dir_all(daemon.parent().expect("parent")).expect("dir");
@@ -874,7 +869,7 @@ fn every_host_setting_has_an_effect() {
 fn smart_typing_is_live_through_the_config_path() {
     // The switch is saved by the window or the CLI and reaches the tap without
     // a restart; the word lists are loaded once, off the hot path.
-    let dir = temp_dir("smart-config");
+    let dir = common::temp_dir("smart-config");
     let mut daemon = Daemon::new(
         FakeTransport::new(),
         Config::legacy_defaults(Platform::MacOs),
@@ -927,7 +922,7 @@ fn a_change_made_in_our_own_window_belongs_to_the_app_behind_it() {
     // The user's report: `apps.json` grew `com.centopw.gokeys`, so a change
     // made in the settings window was saved for goKeys itself. The legacy app
     // keeps `_frontMostApp` when its own window comes forward (`OpenKey.mm:157`).
-    let dir = temp_dir("own-window-change");
+    let dir = common::temp_dir("own-window-change");
     let mut daemon = Daemon::new(
         FakeTransport::new(),
         Config::legacy_defaults(Platform::MacOs),
@@ -992,7 +987,7 @@ fn a_change_made_in_our_own_window_belongs_to_the_app_behind_it() {
 fn an_old_entry_for_our_own_window_cannot_set_the_mode_of_the_next_app() {
     // The rest of the user's report: the own entry switched the global mode as
     // the window came forward, and the next new app copied it at first sight.
-    let dir = temp_dir("own-window-old-entry");
+    let dir = common::temp_dir("own-window-old-entry");
     let editor = gokeys_core::AppId::new("com.example.editor");
     let mut seeded = AppTable::new();
     seeded.set(
@@ -1062,7 +1057,7 @@ fn old_app() -> gokeys_core::AppId {
 
 #[test]
 fn an_apps_file_from_the_old_app_loses_its_own_entry() {
-    let dir = temp_dir("old-app-entry");
+    let dir = common::temp_dir("old-app-entry");
     let editor = gokeys_core::AppId::new("com.example.editor");
     let mut seeded = AppTable::new();
     seeded.set(
@@ -1099,7 +1094,7 @@ fn an_apps_file_from_the_old_app_loses_its_own_entry() {
 
 #[test]
 fn a_switch_to_the_old_app_window_belongs_to_the_app_behind_it() {
-    let dir = temp_dir("old-app-window");
+    let dir = common::temp_dir("old-app-window");
     let mut daemon = Daemon::new(
         FakeTransport::new(),
         Config::legacy_defaults(Platform::MacOs),
@@ -1129,7 +1124,7 @@ fn a_switch_to_the_old_app_window_belongs_to_the_app_behind_it() {
 
 #[test]
 fn our_own_window_is_not_excluded_and_typing_in_it_still_works() {
-    let dir = temp_dir("own-window-typing");
+    let dir = common::temp_dir("own-window-typing");
     let editor = gokeys_core::AppId::new("com.example.editor");
     let mut seeded = AppTable::new();
     seeded.set(
@@ -1203,7 +1198,7 @@ fn daemon_table(daemon: &mut Daemon<FakeTransport>) -> AppTable {
 
 #[test]
 fn set_app_and_set_apps_refuse_gokeys_itself() {
-    let dir = temp_dir("own-window-refused");
+    let dir = common::temp_dir("own-window-refused");
     let mut daemon = Daemon::new(
         FakeTransport::new(),
         Config::legacy_defaults(Platform::MacOs),

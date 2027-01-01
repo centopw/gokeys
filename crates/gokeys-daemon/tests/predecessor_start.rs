@@ -10,6 +10,8 @@
 //! lock through `server::acquire_lock`, and read through the same
 //! `config_file` functions `main` and the window call.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -32,12 +34,7 @@ fn scratch(name: &str) -> Scratch {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_nanos())
         .unwrap_or(0);
-    let dir = std::env::temp_dir().join(format!(
-        "gokeys-start-{name}-{}-{stamp}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("scratch");
+    let dir = common::temp_dir(&format!("start-{name}-{stamp}"));
     Scratch(dir)
 }
 

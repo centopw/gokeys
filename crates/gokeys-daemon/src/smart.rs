@@ -143,15 +143,24 @@ impl SmartTyping {
         self.listener.as_ref().map(|_| self.smart.learned())
     }
 
-    /// The same, to forget a word.
-    pub fn learned_mut(&mut self) -> Option<&mut Learned> {
-        self.listener.as_mut()?.changed = true;
-        Some(self.smart.learned_mut())
+    /// Forget a word. What was learned is then still to be written.
+    pub fn forget(&mut self, word: &str) {
+        self.smart.forget(word);
+        self.learned_unsaved();
     }
 
-    /// Go on from what was learned before. Does nothing while learning is off.
+    /// What was learned is still to be written.
+    pub fn learned_unsaved(&mut self) {
+        if let Some(listener) = &mut self.listener {
+            listener.changed = true;
+        }
+    }
+
+    /// Go on from what was learned before, and from nothing heard since. Does nothing
+    /// while learning is off.
     pub fn set_learned(&mut self, learned: Learned) {
-        if self.listener.is_some() {
+        if let Some(listener) = &mut self.listener {
+            *listener = Listener::default();
             self.smart.set_learned(learned);
         }
     }
@@ -165,6 +174,9 @@ impl SmartTyping {
 
     /// A separator that ended no word, `None` for a key that ends the line.
     pub fn passed(&mut self, mark: Option<char>) {
+        if mark.is_none() {
+            self.context.new_line();
+        }
         match (&mut self.listener, mark) {
             (Some(listener), Some(mark)) => listener.mark(mark),
             (Some(listener), None) => listener.end_line(&mut self.smart),
@@ -255,8 +267,10 @@ impl SmartTyping {
         // The sentence leans on this word whatever happens to the field: the
         // decision is the same decision either way.
         self.context.record_word(&typed, decision);
-        self.context
-            .separated_by(separator.as_deref().unwrap_or_default());
+        match separator.as_deref() {
+            Some(mark) => self.context.separated_by(mark),
+            None => self.context.new_line(),
+        }
         let viet = if choice == Choice::Vietnamese {
             shown.clone()
         } else {
@@ -374,10 +388,11 @@ impl SmartTyping {
                 },
                 shown: word.shown.clone(),
                 other: other.clone(),
-                previous: word.previous.clone(),
-                undoubled: short.and_then(|short| undoubled(&self.smart, short, &word.shown)),
+                previous: None,
+                said: short.and_then(|short| undoubled(&self.smart, short, &word.shown)),
             };
-            listener.ended(&mut self.smart, heard, word.separator.chars().next());
+            let separator = word.separator.chars().next();
+            listener.ended(&mut self.smart, heard, word.previous.clone(), separator);
         }
         self.before = (word.separator == " ").then(|| Before {
             shown: word.shown.clone(),
@@ -482,7 +497,7 @@ impl SmartTyping {
         self.smart
             .learn_after(&word.previous, &typed, choice, &target);
         if let Some(listener) = &mut self.listener {
-            listener.flipped(&target);
+            listener.flipped(choice, &target);
         }
         self.context.record(
             &word.keys,

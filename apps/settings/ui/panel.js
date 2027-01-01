@@ -190,7 +190,7 @@ function macroRow(entry) {
     entry.value,
   )}" aria-label="${esc(T.macro.valueField)}" spellcheck="false"><button class="x" data-del="1" aria-label="Xóa ${esc(
     entry.key,
-  )}"><svg viewBox="0 0 12 12" width="12" height="12"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></li>`;
+  )}">${CROSS}</button></li>`;
 }
 
 /* The stored row a control belongs to, by its list item's key — never by a

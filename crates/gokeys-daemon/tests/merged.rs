@@ -7,6 +7,8 @@
 //! * a write keeps the engine's language, because a press can land during the
 //!   save and the write would otherwise undo it (item 3: a lost switch).
 
+mod common;
+
 use std::path::{Path, PathBuf};
 
 use gokeys_core::{
@@ -39,9 +41,7 @@ fn chord() -> Key {
 }
 
 fn daemon(name: &str) -> (Daemon<FakeTransport>, PathBuf) {
-    let dir = std::env::temp_dir().join(format!("gokeys-merged-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("dir");
+    let dir = common::temp_dir(&format!("merged-{name}"));
     let mut daemon = Daemon::with_injector(
         FakeTransport::new(),
         Config::legacy_defaults(Platform::MacOs),
@@ -258,9 +258,7 @@ fn a_save_that_really_changes_the_mode_still_changes_it() {
 
 /// Two apps with different charsets, and per-app memory on.
 fn apps_with_encodings(name: &str) -> (Daemon<FakeTransport>, PathBuf, AppId, AppId) {
-    let dir = std::env::temp_dir().join(format!("gokeys-enc-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("dir");
+    let dir = common::temp_dir(&format!("enc-{name}"));
     let mut config = Config::legacy_defaults(Platform::MacOs);
     config.use_smart_switch_key = true;
     config.remember_encoding = true;
