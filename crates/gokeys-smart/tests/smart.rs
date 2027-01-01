@@ -207,7 +207,9 @@ fn a_flip_is_remembered_and_forgotten() {
     let word = word("test", "tét");
     assert_eq!(smart.decide(&word, &Context::new()).choice, Choice::AsTyped);
 
-    smart.learn("test", Choice::Vietnamese);
+    smart
+        .learned_mut()
+        .correct(None, "test", Choice::Vietnamese, "tét");
     assert_eq!(
         smart.decide(&word, &Context::new()).choice,
         Choice::Vietnamese
@@ -218,22 +220,58 @@ fn a_flip_is_remembered_and_forgotten() {
         Choice::Vietnamese
     );
 
-    smart.forget("test");
+    smart.learned_mut().forget("tét");
     assert_eq!(smart.decide(&word, &Context::new()).choice, Choice::AsTyped);
-    assert_eq!(smart.flips().count(), 0);
+    assert!(smart.learned().is_empty());
+}
+
+#[test]
+fn a_word_corrected_in_three_phrases_is_right_in_a_fourth() {
+    let mut smart = Smart::new();
+    let car = word("car", "cả");
+    let after = |smart: &Smart, keys: &str, composed: &str| {
+        let mut context = Context::new();
+        let previous = word(keys, composed);
+        let decision = smart.decide(&previous, &context);
+        context.record_word(&previous, decision);
+        smart.decide(&car, &context).choice
+    };
+    assert_eq!(after(&smart, "basn", "bán"), Choice::Vietnamese);
+    for previous in ["thuê", "mua"] {
+        smart.learn_after(previous, &car, Choice::AsTyped, "car");
+    }
+    assert_eq!(after(&smart, "muaw", "mưa"), Choice::Vietnamese);
+    assert_eq!(after(&smart, "basn", "bán"), Choice::Vietnamese);
+    smart.learn_after("rửa", &car, Choice::AsTyped, "car");
+    assert_eq!(after(&smart, "basn", "bán"), Choice::AsTyped);
+}
+
+#[test]
+fn only_reading_is_silent_about_two_readings() {
+    let smart = Smart::new();
+    let only = |keys, composed| smart.only_reading(&word(keys, composed));
+    assert_eq!(only("car", "cả"), None);
+    assert_eq!(only("how", "hơ"), None);
+    assert_eq!(only("brief", "brief").as_deref(), Some("brief"));
+    assert_eq!(only("Ardia", "Ardia").as_deref(), Some("Ardia"));
+    assert_eq!(only("dduwowcj", "được").as_deref(), Some("được"));
+    // Neither list knows either reading.
+    assert_eq!(only("Zorvis", "Zỏvi"), None);
 }
 
 #[test]
 fn a_flip_is_case_insensitive() {
     let smart = &mut Smart::new();
-    smart.learn("Test", Choice::AsTyped);
+    smart
+        .learned_mut()
+        .correct(None, "Test", Choice::AsTyped, "Test");
     assert_eq!(
         smart
             .decide(&word("test", "tét"), &vietnamese_context())
             .choice,
         Choice::AsTyped
     );
-    assert_eq!(smart.flips().count(), 1);
+    assert_eq!(smart.learned().listed().len(), 1);
 }
 
 #[test]

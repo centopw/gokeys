@@ -88,9 +88,9 @@
 //! ```
 //!
 //! The engine's own `RestoreIfInvalidWord` does nothing this needs, so it stays
-//! off; the flip key calls [`Smart::learn`] with the opposite choice for the word
-//! just decided, and [`Smart::forget`] drops it again. The table lives in memory
-//! only: writing it down is the caller's business.
+//! off; the flip key calls [`Smart::learn_after`] with the opposite choice for the word
+//! just decided, and [`Learned::forget`] drops it again. What was learned lives in
+//! memory: writing it down is the caller's business ([`Learned::to_save`]).
 //!
 //! # Measured
 //!
@@ -261,8 +261,6 @@
 mod learned;
 mod lexicon;
 mod syllable;
-
-use std::collections::BTreeMap;
 
 pub use learned::{may_be_saved, Correction, Learned, LearnedWord};
 use lexicon::Lexicon;
@@ -716,7 +714,7 @@ enum After<'a> {
 /// The word decider.
 pub struct Smart {
     lex: Lexicon,
-    flips: BTreeMap<String, Choice>,
+    learned: Learned,
     tuning: Tuning,
     method: Method,
 }
@@ -732,7 +730,7 @@ impl Smart {
     pub fn new() -> Self {
         Self {
             lex: Lexicon::load(),
-            flips: BTreeMap::new(),
+            learned: Learned::default(),
             tuning: Tuning::default(),
             method: Method::Telex,
         }
@@ -928,17 +926,15 @@ impl Smart {
         // two readings are Telex's way of writing, not the word's.
         let letters_only = self.method == Method::Vni;
 
-        let learned = self.flips.get(&neighbours(context.previous(), &keys));
-        if let Some(choice) = learned.or_else(|| self.flips.get(&keys)) {
+        if let Some(said) = self.learned.correction(context.previous(), &keys) {
             // VNI has no undo reading, so a flip learned while reading Telex keys
             // and read back under VNI means what is left: the keys themselves.
-            let choice = match choice {
+            let choice = match said.choice {
                 Choice::Undone if letters_only => Choice::AsTyped,
-                other => *other,
+                other => other,
             };
-            // A remembered `Undone` still has to carry the text to show: the flip
-            // table stores a choice, not a reading, and a caller that follows it
-            // with `Decision::text` would otherwise have nothing.
+            // A remembered `Undone` still has to carry the text to show, in this
+            // word's own capitals: a caller that follows the choice with `Decision::text` would otherwise have nothing.
             let text = if choice == Choice::Undone {
                 self.undone_candidate(word, &keys)
                     .or_else(|| Some(word.composed.clone()))
@@ -1714,38 +1710,51 @@ impl Smart {
         self.lex.teencode.form_at(form as usize)
     }
 
-    /// Remember that the person flipped this word: the next time the keys come
-    /// up, take this choice without asking. The caller stores nothing; this
-    /// table is the store, and it never touches a file.
-    pub fn learn(&mut self, keys: &str, choice: Choice) {
-        self.flips.insert(keys.to_lowercase(), choice);
+    /// What the person's typing taught.
+    pub fn learned(&self) -> &Learned {
+        &self.learned
     }
 
-    /// Forget the flip for this word.
-    pub fn forget(&mut self, keys: &str) {
-        self.flips.remove(&keys.to_lowercase());
+    /// The same, to teach it more or to forget a word.
+    pub fn learned_mut(&mut self) -> &mut Learned {
+        &mut self.learned
     }
 
-    /// Remember a flip where it was made, after the word `previous`.
+    /// Start from what was learned before.
+    pub fn set_learned(&mut self, learned: Learned) {
+        self.learned = learned;
+    }
+
+    /// Remember a correction where it was made, after the word `previous`; `text` is
+    /// what the choice shows.
     ///
-    /// When both readings are everyday words the flip says what this one was, not
-    /// what the keys always are: `thuê car` must not turn `cả nhà` into `car nhà`.
+    /// When both readings are everyday words the correction says what this one was,
+    /// not what the keys always are: `thuê car` must not turn `cả nhà` into `car nhà`.
     /// It is then remembered for the same neighbour only.
-    pub fn learn_after(&mut self, previous: &str, word: &Typed, choice: Choice) {
+    pub fn learn_after(&mut self, previous: &str, word: &Typed, choice: Choice, text: &str) {
         let keys = word.keys.to_lowercase();
         let vietnamese = self.vietnamese_freq(&word.composed.to_lowercase());
         let both = [self.english(&keys), vietnamese];
-        if both.iter().all(|f| f.is_some_and(|f| f >= EVERYDAY)) {
-            self.flips.insert(neighbours(previous, &keys), choice);
-        } else {
-            self.learn(&keys, choice);
-        }
+        let both = both.iter().all(|f| f.is_some_and(|f| f >= EVERYDAY));
+        self.learned
+            .correct(both.then_some(previous), &keys, choice, text);
     }
 
-    /// The flips remembered so far, for showing them or saving them: the keys, with
-    /// the word before them where the flip holds only after that one.
-    pub fn flips(&self) -> impl Iterator<Item = (&str, Choice)> {
-        self.flips.iter().map(|(k, v)| (k.as_str(), *v))
+    /// The text a word can only be, or `None` when it has two readings or none that
+    /// is known: then only the person can say which one it was.
+    pub fn only_reading(&self, word: &Typed) -> Option<String> {
+        if word.keys == word.composed {
+            return Some(word.keys.clone());
+        }
+        let keys = word.keys.to_lowercase();
+        let composed = word.composed.to_lowercase();
+        let english = self.lex.en.get(&keys).is_some();
+        let as_typed = english || self.lex.borrowed.get(&keys).is_some() || self.is_teencode(&keys);
+        match (as_typed, self.is_vietnamese_text(&composed)) {
+            (false, true) => Some(word.composed.clone()),
+            (true, false) if english => Some(word.keys.clone()),
+            _ => None,
+        }
     }
 
     /// The English score of a word: `100 * ln(occurrences per million)`.
@@ -1832,7 +1841,7 @@ fn keep_keys(sure: f32) -> Decision {
     }
 }
 
-/// A word and the one before it, the way the pair lists and the flips name them.
+/// A word and the one before it, the way the pair lists name them.
 fn neighbours(previous: &str, keys: &str) -> String {
     format!("{previous} {keys}")
 }

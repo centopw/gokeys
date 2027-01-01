@@ -495,7 +495,9 @@ fn a_learned_undo_flip_still_carries_its_text() {
     let word = word_of("tesst", "test");
     assert_eq!(shown(smart, &word, &Context::new()), "test");
 
-    smart.learn("tesst", Choice::Undone);
+    smart
+        .learned_mut()
+        .correct(None, "tesst", Choice::Undone, "test");
     let decision = smart.decide(&word, &Context::new());
     assert_eq!(decision.choice, Choice::Undone);
     assert!(
@@ -504,7 +506,9 @@ fn a_learned_undo_flip_still_carries_its_text() {
     );
     assert_eq!(shown(smart, &word, &Context::new()), "test");
 
-    smart.learn("tesst", Choice::Vietnamese);
+    smart
+        .learned_mut()
+        .correct(None, "tesst", Choice::Vietnamese, "test");
     let decision = smart.decide(&word, &Context::new());
     assert!(decision.text(&word).is_some());
 }
@@ -994,7 +998,9 @@ fn vni_has_no_double_letter_undo() {
 fn vni_reads_a_learned_undo_as_the_keys() {
     let config = vni_config();
     let mut smart = vni_smart();
-    smart.learn("tesst", Choice::Undone);
+    smart
+        .learned_mut()
+        .correct(None, "tesst", Choice::Undone, "test");
     let word = typed(&config, "tesst");
     let decision = smart.decide(&word, &Context::new());
     assert_eq!(decision.choice, Choice::AsTyped);

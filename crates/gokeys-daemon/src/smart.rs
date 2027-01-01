@@ -13,7 +13,7 @@
 //! * [`SmartTyping::settled`] runs after the key's own edit was posted and
 //!   remembers the word for the flip key;
 //! * [`SmartTyping::flip`] is the flip key: the other reading of the word the
-//!   last break decided, remembered for that word ([`gokeys_smart::Smart::learn`]).
+//!   last break decided, remembered for that word ([`gokeys_smart::Smart::learn_after`]).
 //!
 //! Nothing here touches the OS, the field or the engine: the processor posts
 //! the text it is given through the injector path every engine edit takes, and
@@ -392,7 +392,8 @@ impl SmartTyping {
             composed: word.composed.clone(),
             undone: None,
         };
-        self.smart.learn_after(&word.previous, &typed, choice);
+        self.smart
+            .learn_after(&word.previous, &typed, choice, &target);
         self.context.record(
             &word.keys,
             Decision {
