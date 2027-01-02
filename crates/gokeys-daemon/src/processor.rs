@@ -591,7 +591,7 @@ impl Processor {
         let text = if digit && self.engine.in_flight().is_some_and(|word| ends_open(&word)) {
             Some((1, "[".to_owned()))
         } else {
-            self.engine.bracket_word().and_then(|word| {
+            self.engine.bracket_word(closes.is_some()).and_then(|word| {
                 if word.keys.is_empty() {
                     let bare = digit && word.closing.is_none();
                     return bare.then(|| (word.on_field, word.mark.to_string()));

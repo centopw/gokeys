@@ -385,6 +385,9 @@ pub struct Context {
     code: bool,
     /// A word or a number stands right before the caret.
     touching: bool,
+    /// The next word goes on with a name or an English word, after a hyphen
+    /// (`Scooby-Doo`).
+    hyphened: bool,
 }
 
 impl Context {
@@ -408,6 +411,7 @@ impl Context {
     /// nothing about it (`evidence == false`: a number, a code, a name).
     pub fn record_with(&mut self, keys: &str, decision: Decision, evidence: bool) {
         self.touching = true;
+        self.hyphened = false;
         if self.len == CONTEXT_WORDS {
             self.posts.rotate_left(1);
             self.len -= 1;
@@ -450,6 +454,7 @@ impl Context {
             "." | "-" => self.code,
             _ => false,
         };
+        self.hyphened = text == "-" && self.touching && self.after_as_typed();
         self.touching = false;
         if text.chars().all(char::is_whitespace) {
             return;
@@ -464,6 +469,7 @@ impl Context {
     /// last one may have been a command, or a password.
     pub fn new_line(&mut self) {
         self.code = false;
+        self.hyphened = false;
         self.touching = false;
         if let Some(post) = self.posts[..self.len].last_mut().and_then(Option::as_mut) {
             post.shown.clear();
@@ -481,6 +487,12 @@ impl Context {
     fn after_as_typed(&self) -> bool {
         let last = self.posts[..self.len].last().and_then(Option::as_ref);
         last.is_some_and(|post| post.choice == Choice::AsTyped)
+    }
+
+    /// Is the word before one of a Vietnamese sentence, and no name?
+    fn after_vietnamese(&self) -> bool {
+        let last = self.posts[..self.len].last().and_then(Option::as_ref);
+        last.is_some_and(|post| post.choice == Choice::Vietnamese && post.evidence && !post.capital)
     }
 
     /// A digit was typed: a mark after it stands right beside it.
@@ -679,6 +691,15 @@ const SHARED: [&str; 11] = [
     "ah", "be", "hello", "hey", "huh", "oh", "ok", "okay", "show", "uh", "yeah",
 ];
 
+/// What ends the name of a file or a site. Nothing here is a Vietnamese word, or an
+/// English one that starts a sentence.
+const EXTENSIONS: [&str; 46] = [
+    "apk", "bat", "cfg", "com", "conf", "cpp", "css", "csv", "dll", "dmg", "doc", "docx", "env",
+    "exe", "gif", "html", "ini", "io", "iso", "java", "jpeg", "jpg", "js", "json", "jsx", "md",
+    "mov", "net", "org", "pdf", "php", "png", "ppt", "pptx", "py", "rar", "rs", "sql", "svg",
+    "toml", "ts", "tsx", "txt", "xlsx", "yml", "zip",
+];
+
 /// An English word this far above its Vietnamese reading is never that one: `is`
 /// is not `í` and `was` is not `ứa`, while `to`, `in` and `no` are words in both.
 const NEVER_VIETNAMESE: f32 = 470.0;
@@ -717,6 +738,7 @@ pub enum Method {
 enum After<'a> {
     Unknown,
     Apostrophe,
+    Hyphen,
     Code,
     Word(&'a Typed),
 }
@@ -814,6 +836,7 @@ impl Smart {
     pub fn decide_before(&self, word: &Typed, context: &Context, mark: &str) -> Decision {
         let after = match mark {
             "'" | "’" => After::Apostrophe,
+            "-" => After::Hyphen,
             "_" | "@" => After::Code,
             _ => After::Unknown,
         };
@@ -824,13 +847,17 @@ impl Smart {
     /// answer stands.
     ///
     /// `before` is the context the word was first decided in, and `next` the word
-    /// after it. Only a word with nothing
-    /// before it is asked again: `thí` and `this` are equally good first words,
-    /// and only one of them is followed by `sinh`. Everywhere else the word before
-    /// has already told them apart, and a field that changes behind the caret has
-    /// to be worth it.
+    /// after it. A word with nothing before it is asked again: `thí` and `this` are
+    /// equally good first words, and only one of them is followed by `sinh`. So is one
+    /// after an English word or a name (`Monica did it`), and one that is hardly ever
+    /// the Vietnamese word (`không hiểu how to`). Everywhere else the word before has
+    /// already told them apart, and a field that changes behind the caret has to be
+    /// worth it.
     pub fn decide_again(&self, word: &Typed, before: &Context, next: &Typed) -> Option<Decision> {
-        if !before.previous().is_empty() {
+        let open = before.previous().is_empty()
+            || before.after_as_typed()
+            || self.goes_on_in_english(word, next);
+        if !open {
             return None;
         }
         let first = self.decide(word, before);
@@ -838,16 +865,43 @@ impl Smart {
         (again.text(word) != first.text(word)).then_some(again)
     }
 
-    fn decide_with(&self, word: &Typed, context: &Context, after: After) -> Decision {
-        // `nam /nữ` is a slash in the wrong place, not a path; `/var` is a path, though
-        // no list has the word.
+    /// Decide a word again when a dot and `next` follow it: `car` before `.jpg` is the
+    /// name of a file, which is never written with marks. `None` when the answer stands.
+    pub fn decide_file(&self, word: &Typed, before: &Context, next: &Typed) -> Option<Decision> {
+        if !EXTENSIONS.contains(&next.keys.to_lowercase().as_str())
+            || self.everyday_vietnamese(word)
+            || self.decide(word, before).text(word) == Some(&word.keys)
+        {
+            return None;
+        }
+        Some(Decision {
+            evidence: false,
+            ..keep_keys(Decision::CERTAIN)
+        })
+    }
+
+    /// An everyday Vietnamese word whose keys are no English one.
+    fn everyday_vietnamese(&self, word: &Typed) -> bool {
         let keys = word.keys.to_lowercase();
-        let everyday = keys != "var"
+        // `/var` is a path, though no list has the word.
+        keys != "var"
             && self.english(&keys).is_none()
             && self
                 .vietnamese_freq(&word.composed)
-                .is_some_and(|vi| vi >= EVERYDAY);
-        if !everyday && (context.code || matches!(after, After::Code)) {
+                .is_some_and(|vi| vi >= EVERYDAY)
+    }
+
+    fn decide_with(&self, word: &Typed, context: &Context, after: After) -> Decision {
+        // `Wi-Fi`, and not the rare `ưi`.
+        let no_word = matches!(after, After::Hyphen)
+            && self.english(&word.keys.to_lowercase()).is_some()
+            && !self.is_teencode(&word.composed)
+            && self
+                .vietnamese(&word.composed.to_lowercase())
+                .is_none_or(|vi| vi < EVERYDAY);
+        // `nam /nữ` is a slash in the wrong place, not a path.
+        let spelled = context.code || context.hyphened || matches!(after, After::Code);
+        if no_word || spelled && !self.everyday_vietnamese(word) {
             return Decision {
                 evidence: false,
                 ..keep_keys(Decision::CERTAIN)
@@ -923,12 +977,26 @@ impl Smart {
         everyday_english(english)
     }
 
+    /// `books`: what follows `these`, and nothing Vietnamese borrows after `thế`.
+    fn is_english_plural(&self, keys: &str) -> bool {
+        keys.strip_suffix('s')
+            .is_some_and(|one| one.len() > 2 && !one.ends_with('s') && self.english(one).is_some())
+    }
+
     /// Are these keys so much more often the English word that they are never the
     /// Vietnamese one?
     fn only_english(&self, keys: &str, composed: &str) -> bool {
         let vietnamese = self.vietnamese(composed).unwrap_or(f32::MIN);
         self.english(keys)
             .is_some_and(|english| english - vietnamese >= NEVER_VIETNAMESE)
+    }
+
+    /// Is this hardly ever the Vietnamese word, and followed by one that goes with the
+    /// English one (`how to`)?
+    fn goes_on_in_english(&self, word: &Typed, next: &Typed) -> bool {
+        let (keys, next) = (word.keys.to_lowercase(), next.keys.to_lowercase());
+        self.pair(&self.lex.en_pairs, &keys, &next) > 0.0
+            && self.only_english(&keys, &word.composed.to_lowercase())
     }
 
     /// The decision itself, without the "is this word evidence at all" answer.
@@ -1001,18 +1069,25 @@ impl Smart {
         let frame = match after {
             After::Apostrophe => 1.0,
             // `is là động từ`: no neighbour makes `í` of `is`.
+            After::Word(next)
+                if keys == "these"
+                    && self.is_english_plural(&next.keys.to_lowercase())
+                    && self.next_lean(next) >= 0.0 =>
+            {
+                1.0
+            }
             After::Word(next) => match self.next_lean(next) {
                 lean if lean < 0.0 && self.only_english(&keys, &composed) => 0.0,
                 lean => lean,
             },
-            After::Unknown | After::Code => 0.0,
+            After::Unknown | After::Hyphen | After::Code => 0.0,
         };
         let lean = (context.lean() + frame / (1.0 + CONTEXT_MASS)) * self.tuning.context_pull;
         // The word after, in both of its readings: the pairs below ask whether
         // `thể` goes with `í` or `there` with `is`.
         let (next_composed, next_keys) = match after {
             After::Word(next) => (next.composed.to_lowercase(), next.keys.to_lowercase()),
-            After::Unknown | After::Apostrophe | After::Code => Default::default(),
+            _ => Default::default(),
         };
         let sentence_lift = if lean < 0.0 { -lean } else { 0.0 };
 
@@ -1127,7 +1202,11 @@ impl Smart {
         // the engine's `pas` is not), and not when the keys are an everyday
         // English word: `her` also types `hẻ`, so those two are weighed like any
         // other pair.
-        let everyday = self.english(&keys).is_some_and(|en| en >= EVERYDAY);
+        //
+        // `mệt wá` is chat for `mệt quá`: whoever writes `was` writes it in an English
+        // sentence, or after a name.
+        let everyday = self.english(&keys).is_some_and(|en| en >= EVERYDAY)
+            && !(keys == "was" && context.after_vietnamese());
         if !letters_only && !self.is_teencode(&keys) && !everyday {
             if let Some(form) = self.teencode_for_keys(&keys) {
                 let cased = match_case(&word.keys, form);
@@ -1144,7 +1223,9 @@ impl Smart {
                 // sentence lifted anything: in a Vietnamese sentence the lift
                 // makes `vietnamese` Some for `ưên`, which must not hide that the
                 // chat form is the reading.
-                let engine_lost_it = composed == keys || raw_vietnamese.is_none();
+                // A rare word (`ứa` for `was`) is no reading either.
+                let engine_lost_it =
+                    composed == keys || raw_vietnamese.is_none_or(|vi| vi < self.tuning.rare_below);
                 if engine_lost_it && !self.is_teencode(&composed) {
                     return Decision {
                         choice: Choice::Vietnamese,
@@ -1213,6 +1294,9 @@ impl Smart {
                     .english(previous)
                     .is_some_and(|en| en >= BORROWED_BELOW)
                 && self.only_english(&keys, &composed);
+            // And never before a word that goes with it in English (`how to`).
+            let switched = switched
+                || matches!(after, After::Word(next) if self.goes_on_in_english(word, next));
             if switched || outnumbered && vi < self.tuning.rare_below {
                 f32::NEG_INFINITY
             } else {

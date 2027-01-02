@@ -1373,7 +1373,10 @@ impl Engine {
 
     /// The word in flight, when a bracket opened it and it is not a word that
     /// starts with `ơ` (`[n` is `ơn`). [`Engine::in_flight`] does not give these.
-    pub fn bracket_word(&mut self) -> Option<BracketWord> {
+    ///
+    /// `closes` says that the next key closes the bracket: then it was one, whatever
+    /// the letters in it spell (`[fix]`).
+    pub fn bracket_word(&mut self, closes: bool) -> Option<BracketWord> {
         let bracket_keys = self.bracket_keys.clone();
         let (first, rest) = bracket_keys.split_first()?;
         let mark = cell_to_char(*first).filter(|mark| matches!(mark, '[' | '{'))?;
@@ -1384,7 +1387,7 @@ impl Engine {
         }
         // The closing bracket is a cell too, the `ư` it types.
         let cells = self.index - usize::from(closing.is_some()).min(self.index);
-        if cells == 0 || (!keys.is_empty() && self.is_horned_word(cells)) {
+        if cells == 0 || (!closes && !keys.is_empty() && self.is_horned_word(cells)) {
             return None;
         }
         Some(BracketWord {

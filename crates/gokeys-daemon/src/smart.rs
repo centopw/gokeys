@@ -33,7 +33,7 @@ pub struct SmartTyping {
     smart: Smart,
     context: Context,
     last: Option<Word>,
-    /// The last word, while the field holds it, one space and the word being
+    /// The last word, while the field holds it, one space or a dot and the word being
     /// typed, and nothing else.
     before: Option<Before>,
     /// The word before the last one, when the last one changed it.
@@ -49,7 +49,9 @@ struct Corrected {
     other: String,
     /// The sentence with that other reading.
     context: Context,
-    /// What the field holds after it and its space: the last word and its separator.
+    /// The character between it and the last word.
+    between: char,
+    /// What the field holds after it and that character: the last word and its separator.
     rest: String,
     /// The flip key has put the first reading back.
     undone: bool,
@@ -62,6 +64,8 @@ struct Before {
     context: Context,
     /// What the field shows for it.
     shown: String,
+    /// What ended it: a space, or a dot that may begin the ending of a file's name.
+    between: char,
 }
 
 /// What the flip key asks of the field.
@@ -245,13 +249,19 @@ impl SmartTyping {
         // is not where the replacement would look for it.
         let alone = word.on_field == typed.composed.chars().count();
         let changed = before.filter(|_| alone).and_then(|before| {
-            let again = self
-                .smart
-                .decide_again(&before.typed, &before.context, &typed)?;
+            let again = if before.between == '.' {
+                self.smart
+                    .decide_file(&before.typed, &before.context, &typed)
+            } else {
+                self.smart
+                    .decide_again(&before.typed, &before.context, &typed)
+            }?;
             let text = again.text(&before.typed)?.to_owned();
             let unchanged = std::mem::replace(&mut self.context, before.context);
             self.context.record_word(&before.typed, again);
-            Some((before.shown, text, unchanged))
+            self.context
+                .separated_by(before.between.encode_utf8(&mut [0; 4]));
+            Some((before.shown, text, before.between, unchanged))
         });
         let context = self.context.clone();
         let previous = self.context.previous().to_owned();
@@ -290,11 +300,11 @@ impl SmartTyping {
         // Both words go in one replacement, so the field never shows one of them
         // changed and the other not.
         let mut corrected = None;
-        if let Some((old, new, mut unchanged)) = changed {
+        if let Some((old, new, between, mut unchanged)) = changed {
             let both = old.chars().count() + 1 + back;
             if both <= LONGEST_WORD {
                 back = both;
-                replace_with = Some(format!("{new} {shown}"));
+                replace_with = Some(format!("{new}{between}{shown}"));
                 // Only a separator that typed a character can be typed again.
                 corrected = separator
                     .as_ref()
@@ -306,6 +316,7 @@ impl SmartTyping {
                             shown: new,
                             other: old,
                             context: unchanged,
+                            between,
                             rest: format!("{shown}{mark}"),
                             undone: false,
                         }
@@ -320,6 +331,7 @@ impl SmartTyping {
                 typed: typed.clone(),
                 context,
                 shown: shown.clone(),
+                between: ' ',
             },
             decided: Word {
                 shown,
@@ -394,8 +406,11 @@ impl SmartTyping {
             let separator = word.separator.chars().next();
             listener.ended(&mut self.smart, heard, word.previous.clone(), separator);
         }
-        self.before = (word.separator == " ").then(|| Before {
+        let between = word.separator.chars().next();
+        let between = between.filter(|mark| matches!(mark, ' ' | '.'));
+        self.before = between.map(|between| Before {
             shown: word.shown.clone(),
+            between,
             ..at_break.before
         });
         // Two readings that are the same text cannot be flipped; a key that
@@ -434,7 +449,7 @@ impl SmartTyping {
         }
         Some(Flip {
             back: u16::try_from(back).ok()?,
-            text: format!("{} {rest}", first.other),
+            text: format!("{}{}{rest}", first.other, first.between),
             // The correction took the place of the engine's words already.
             forget: false,
             last: last.and_then(|flip| flip.last),

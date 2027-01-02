@@ -984,6 +984,57 @@ fn the_next_word_settles_the_first_one() {
 }
 
 #[test]
+fn names_files_and_chat_words_keep_their_spelling() {
+    for (typed, wanted) in [
+        // A name or a borrowed word goes on after a hyphen.
+        ("phim Scooby-Doo ", "phim Scooby-Doo "),
+        ("bawts Wi-Fi ", "bắt Wi-Fi "),
+        ("Haf Nooij-Huees ", "Hà Nội-Huế "),
+        ("email-cuar ", "email-của "),
+        ("mej-cons ", "mẹ-cón "),
+        // The name of a file is known by what follows its dot.
+        ("guwir car.jpg nha ", "gửi car.jpg nha "),
+        ("max.com ", "max.com "),
+        ("taats car. ddi ", "tất cả. đi "),
+        ("taats car.ddi ", "tất cả.đi "),
+        // `wá` is `quá` after a Vietnamese word, and never after an English one.
+        ("meejt was ddi ", "mệt wá đi "),
+        ("vui was ", "vui wá "),
+        ("He was tired ", "He was tired "),
+        ("Lan was here ", "Lan was here "),
+        ("sus quas ", "sus quá "),
+        // The word after says what the one before was.
+        ("khoong hieeur how to do ", "không hiểu how to do "),
+        ("baf how khoo ", "bà hơ khô "),
+        ("cuwowif his his khi ", "cười hí hí khi "),
+        ("Monica did it ", "Monica did it "),
+        ("Lan ddi chowi ", "Lan đi chơi "),
+        ("These drugs ", "These drugs "),
+        ("These books ", "These books "),
+        ("Thees sales ", "Thế sales "),
+        ("[fix] ", "[fix] "),
+        ("a[i] ", "a[i] "),
+        ("[si ", "ới "),
+    ] {
+        let mut world = World::new(smart_config());
+        world.type_text(typed);
+        assert_eq!(world.field(), wanted, "{typed}");
+    }
+}
+
+/// The flip key undoes the change of a file's name like any other.
+#[test]
+fn a_changed_file_name_can_be_flipped_back() {
+    let mut world = World::new(smart_config());
+    world.type_text("gui car.jpg ");
+    assert_eq!(world.field(), "gui car.jpg ");
+    world.flip();
+    assert_eq!(world.field(), "gui cả.jpg ");
+    world.flip();
+    assert_eq!(world.field(), "gui car.jpg ");
+}
+
+#[test]
 fn an_everyday_english_word_switches_the_sentence() {
     for (typed, wanted) in [
         (

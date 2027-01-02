@@ -41,7 +41,7 @@ FUNCTION_WORD = 500
 # neighbours: `quest` and `ref` are not here, because `quét` and `rè` are everyday words.
 CHAT = (
     "air asap aura best boost bots box burst chest cost docs dorm gems hero host kits list "
-    "lose mana meme mics mix nerf pair photos refer reset row seen sos trust visa"
+    "lose mana meme mics mix nerf pair photos refer reset row seen sos sus trust visa"
 ).split()
 CHAT_FREQUENCY = 20
 # A name: seen this often with a capital after a lower-case word in Vietnamese lines

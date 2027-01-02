@@ -111,13 +111,27 @@ fn the_named_pairs_take_the_sentence_they_are_in() {
     }
 }
 
+/// `was` is never the rare `ứa`. In a Vietnamese sentence it is chat for `quá`.
+#[test]
+fn was_is_english_or_chat() {
+    let smart = Smart::new();
+    for (context, shown) in [
+        (Context::new(), "was"),
+        (english_context(), "was"),
+        (vietnamese_context(), "wá"),
+    ] {
+        let was = word("was", "ứa");
+        assert_eq!(smart.decide(&was, &context).text(&was), Some(shown));
+    }
+}
+
 #[test]
 fn a_word_the_syllable_list_barely_knows_loses_to_the_english_word() {
     let smart = Smart::new();
     // `tét` and `rôm` are in the inventory, but at the edge of it: a spelling
     // seen once in the subtitles is not a word people type, so the English word
     // wins in every sentence, Vietnamese ones included.
-    for (keys, composed) in [("test", "tét"), ("room", "rôm"), ("was", "ứa")] {
+    for (keys, composed) in [("test", "tét"), ("room", "rôm")] {
         for context in [Context::new(), english_context(), vietnamese_context()] {
             assert_eq!(
                 smart.decide(&word(keys, composed), &context).choice,
