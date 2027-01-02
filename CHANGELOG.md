@@ -2,7 +2,7 @@
 
 Phần của mỗi phiên bản cũng là nội dung trang phát hành trên GitHub.
 
-## Sắp tới
+## 0.3.3
 
 ### Mới
 - **Ghi nhớ từ đã sửa**: goKeys đoán sai mà bạn đổi lại thì lần sau goKeys gõ đúng từ đó, tắt máy mở lại vẫn nhớ. Đổi lại bằng <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>Z</kbd>, gõ đúp phím cuối (`carr` ra `car`), hoặc xóa đi gõ lại hai lần.
@@ -11,7 +11,14 @@ Phần của mỗi phiên bản cũng là nội dung trang phát hành trên Git
   - Xem, tìm và xóa từng từ hay xóa tất cả ngay trong Cài đặt.
 
 ### Đã sửa
-- Câu tiếng Việt chuyển sang tiếng Anh giữa chừng thì `how` không còn thành `hơ`: `rất nhiều problems with how it`.
+- Câu tiếng Việt chuyển sang tiếng Anh giữa chừng thì `how` không còn thành `hơ`: `rất nhiều problems with how it`, `không hiểu how to`.
+- Gõ thông minh đoán đúng thêm nhiều chỗ:
+  - Chữ chat `wá`: `mệt wá`, `vui wá` không còn thành `mệt was`.
+  - Tên file và trang web: `car.jpg`, `max.com` không bị thêm dấu.
+  - Tên và từ có gạch nối: `Scooby-Doo`, `Wi-Fi`.
+  - Câu tiếng Anh: `These books`, `Monica did it`.
+  - `[fix]` giữ nguyên trong ngoặc vuông, `sus` không còn thành `sú`.
+  - Từ cuối dòng trên không còn ảnh hưởng tới từ đầu dòng dưới.
 
 ## 0.3.2
 
