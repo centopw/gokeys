@@ -1005,7 +1005,12 @@ fn names_files_and_chat_words_keep_their_spelling() {
         ("sus quas ", "sus quá "),
         // The word after says what the one before was.
         ("khoong hieeur how to do ", "không hiểu how to do "),
+        ("khoong hieeur how ", "không hiểu how "),
+        ("khoong bieets how, ", "không biết how, "),
         ("baf how khoo ", "bà hơ khô "),
+        ("mej how tay cho bes ", "mẹ hơ tay cho bé "),
+        ("caay sus ", "cây sú "),
+        ("ruwngf sus ", "rừng sú "),
         ("cuwowif his his khi ", "cười hí hí khi "),
         ("Monica did it ", "Monica did it "),
         ("Lan ddi chowi ", "Lan đi chơi "),
@@ -1020,6 +1025,58 @@ fn names_files_and_chat_words_keep_their_spelling() {
         world.type_text(typed);
         assert_eq!(world.field(), wanted, "{typed}");
     }
+}
+
+#[test]
+fn a_pair_of_brackets_is_a_pair_of_brackets() {
+    for (typed, wanted) in [
+        ("- [ ] mua suwax ", "- [ ] mua sữa "),
+        ("- [x] task ", "- [x] task "),
+        ("a = []", "a = []"),
+        ("{}", "{}"),
+        ("{ } ", "{ } "),
+        ("[] nhaf ", "[] nhà "),
+        ("[ Dog ] ", "[ Dog ] "),
+        ("[ test ], ", "[ test ], "),
+        ("{ name } ", "{ name } "),
+        ("[1, 2]", "[1, 2]"),
+        ("[a, b] ", "[a, b] "),
+        ("[one, test] ", "[one, test] "),
+        ("[\"a\"]", "[\"a\"]"),
+        ("[ \"a\" ] ", "[ \"a\" ] "),
+        ("[tin nongs] ", "[tin nóng] "),
+        ("[ ] [ ] ", "[ ] [ ] "),
+        // `[` and `]` are also how `ơ` and `ư` are typed.
+        ("[ thees ] ", "ơ thế ư "),
+        ("[ vaayj ]? ", "ơ vậy ư? "),
+        ("[ kiaf ][ts rooif ", "ơ kìa ướt rồi "),
+        ("[ ][ts ", "ơ ướt "),
+        ("t][ng ng][if b][ri ", "tương người bưởi "),
+        ("[a, th] ", "[a, thư "),
+        ("] ", "ư "),
+    ] {
+        let mut world = World::new(smart_config());
+        world.type_text(typed);
+        assert_eq!(world.field(), wanted, "{typed}");
+    }
+}
+
+#[test]
+fn brackets_are_left_alone_when_the_caret_moved() {
+    let mut world = World::new(smart_config());
+    world.type_text("[ ");
+    world.key(Key::new(Code::Left));
+    world.type_text("] ");
+    assert_eq!(world.field(), "ơ ư ");
+
+    // Deleted and typed again, the pair is what the field shows.
+    let mut world = World::new(smart_config());
+    world.type_text("[ ab");
+    for _ in 0..4 {
+        world.key(Key::new(Code::Backspace));
+    }
+    world.type_text("] ");
+    assert_eq!(world.field(), "ư ");
 }
 
 /// The flip key undoes the change of a file's name like any other.
@@ -1174,6 +1231,19 @@ fn an_english_word_in_brackets_keeps_its_letters() {
         // Vietnamese between brackets, and the words `[` is the `ơ` of.
         ("[tooi] ", "[tôi] "),
         ("[nhaf] ", "[nhà] "),
+        ("![anhr](test.png) ", "![ảnh](test.png) "),
+        ("![nhaf](test.png) ", "![nhà](test.png) "),
+        ("([test]) ", "([test]) "),
+        ("{Owr ddaau} ", "{Ở đâu} "),
+        ("[owr nhaf, owr ddaau] ", "[ở nhà, ở đâu] "),
+        ("[nhaf cuar]", "[nhà của]"),
+        ("[nhaf gi]x ", "[nhà giữ "),
+        ("[awn] ", "[ăn] "),
+        ("[oong baf] ", "[ông bà] "),
+        ("[em] ", "[em] "),
+        ("[uw] ", "[ư] "),
+        ("[owr ddaau] ", "[ở đâu] "),
+        ("[is ", "ới "),
         ("[n ", "ơn "),
         ("[si ", "ới "),
         ("[ ", "ơ "),
@@ -1286,6 +1356,83 @@ fn skeleton(text: &str) -> String {
 fn words(text: &str) -> impl Iterator<Item = &str> {
     text.split(|c: char| !c.is_alphabetic())
         .filter(|word| !word.is_empty())
+}
+
+/// Brackets are put back, and never anything else around them.
+#[test]
+fn random_brackets_never_damage_the_text() {
+    const PIECES: [&str; 25] = [
+        "[", "{", "[ ", "{ ", "] ", "} ", "], ", " ] ", "]\"", "test ", "car, ", "nhaf ", "a",
+        "b ", "1 ", "2", "\"a\"", ": ", " ", "Dog ", "!", "(", "#", "nhaf", "owr ",
+    ];
+    // What a key may show: a bracket is its vowel too, and a word has no tones here.
+    let plain = |text: &str| -> String {
+        let text: String = text
+            .chars()
+            .map(|c| match c {
+                'ơ' | '[' => '[',
+                'Ơ' | '{' => '{',
+                'ư' | ']' => ']',
+                'Ư' | '}' => '}',
+                c if c.is_alphabetic() => 'w',
+                c => c,
+            })
+            .collect();
+        let mut out = String::new();
+        for c in text.chars().filter(|c| *c != 'w') {
+            out.push(c);
+        }
+        out
+    };
+    let mut seed = 0xD1B5_4A32_D192_ED03_u64;
+    let mut below = |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        usize::try_from(seed % n as u64).expect("small")
+    };
+    for round in 0..1_000 {
+        let mut world = World::new(smart_config());
+        let (mut typed, mut script) = (String::new(), String::new());
+        for _ in 0..=below(9) {
+            // Two opening brackets in a row are one: the second undoes the vowel.
+            let piece = loop {
+                let piece = PIECES[below(PIECES.len())];
+                let after_open = typed.ends_with(['[', '{', ']', '}']);
+                let in_word = typed.ends_with(char::is_alphanumeric);
+                let opens = piece.starts_with(['[', '{']);
+                if !(opens && (after_open || in_word)) {
+                    break piece;
+                }
+            };
+            if below(15) == 0 {
+                world.refuse_posts();
+                script.push('!');
+            }
+            world.type_text(piece);
+            world.allow_posts();
+            typed += piece;
+            script += piece;
+            let field = world.field();
+            assert_eq!(
+                plain(&field),
+                plain(&typed),
+                "{round}: {script:?} -> {field:?}"
+            );
+            if below(6) == 0 {
+                let before = world.field();
+                world.key(Key::new(Code::Backspace));
+                script.push('<');
+                typed = world.field();
+                assert_eq!(
+                    typed.chars().count(),
+                    before.chars().count() - 1,
+                    "{round}: {script:?}: {before:?} -> {typed:?}"
+                );
+                break;
+            }
+        }
+    }
 }
 
 /// Whatever is typed, corrected and flipped, only words change: each stays one of its

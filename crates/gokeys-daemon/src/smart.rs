@@ -22,6 +22,7 @@
 use gokeys_core::{Code, InFlight, Key};
 use gokeys_smart::{Choice, Context, Decision, Learned, Smart, Typed};
 
+use crate::brackets::Brackets;
 use crate::learning::{undoubled, Heard, Listener};
 
 /// The longest word this ever rewrites. The transport refuses a deletion batch
@@ -40,6 +41,8 @@ pub struct SmartTyping {
     corrected: Option<Corrected>,
     /// Learns from the typing, when the person asked for that.
     listener: Option<Listener>,
+    /// The text since an open bracket, as the field shows it.
+    pub(crate) brackets: Brackets,
 }
 
 /// A word the next one changed, which the flip key can still put back.
@@ -129,6 +132,7 @@ impl SmartTyping {
             before: None,
             corrected: None,
             listener: None,
+            brackets: Brackets::default(),
         }
     }
 
@@ -197,6 +201,7 @@ impl SmartTyping {
 
     /// The caret may be anywhere in the line.
     pub fn caret_lost(&mut self) {
+        self.brackets.clear();
         if let Some(listener) = &mut self.listener {
             listener.lost();
         }
@@ -211,6 +216,7 @@ impl SmartTyping {
     /// caret, the language or the app moved.
     pub fn clear(&mut self) {
         self.context.clear();
+        self.brackets.clear();
         self.clear_flip();
         self.before = None;
         self.passed(None);
@@ -344,6 +350,11 @@ impl SmartTyping {
                 evidence,
             },
         }
+    }
+
+    /// Is this a word of a Vietnamese sentence, as far as the lists know?
+    pub fn is_vietnamese(&self, word: &str) -> bool {
+        self.smart.is_vietnamese_text(word)
     }
 
     /// The word between brackets: the text to show when it is an English word, and

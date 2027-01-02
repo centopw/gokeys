@@ -591,7 +591,9 @@ impl Processor {
         let text = if digit && self.engine.in_flight().is_some_and(|word| ends_open(&word)) {
             Some((1, "[".to_owned()))
         } else {
-            self.engine.bracket_word(closes.is_some()).and_then(|word| {
+            let word = self.engine.bracket_word(closes.is_some());
+            // After a space the bracket is no longer the word's.
+            word.filter(|word| word.on_field > 0).and_then(|word| {
                 if word.keys.is_empty() {
                     let bare = digit && word.closing.is_none();
                     return bare.then(|| (word.on_field, word.mark.to_string()));
@@ -603,13 +605,22 @@ impl Processor {
                     return None;
                 }
                 let (composed, _) = typed_alone(self.engine.config(), &word.keys);
-                let shown = self.smart.as_mut()?.in_brackets(word.keys, composed)?;
+                // The engine parts a consonant from the bracket's vowel and composes on,
+                // but not another vowel (`[anhr` is `ởanh`).
+                let vowel = word
+                    .keys
+                    .starts_with(|c: char| "aeiouyw".contains(c.to_ascii_lowercase()));
+                let smart = self.smart.as_mut()?;
+                let shown = match smart.in_brackets(word.keys, composed.clone()) {
+                    None if vowel => composed,
+                    shown => shown?,
+                };
                 let closing = word.closing.into_iter().chain(closes).collect::<String>();
                 Some((word.on_field, format!("{}{shown}{closing}", word.mark)))
             })
         };
         let Some((back, text)) = text else {
-            return false;
+            return self.close_brackets(key, closes);
         };
         let posted = self.post_replacement(u16::try_from(back).unwrap_or(u16::MAX), &text);
         if posted {
@@ -617,8 +628,96 @@ impl Processor {
             // the engine may still change.
             self.engine.reset();
             self.open_index = digit;
+            let open = text.chars().next().filter(|c| matches!(c, '[' | '{'));
+            if let (Some(smart), Some(open), false) =
+                (&mut self.smart, open, text.ends_with([']', '}']))
+            {
+                smart.brackets.opened(open, &text);
+            }
         }
         posted && closes.is_some()
+    }
+
+    /// Put a pair of brackets back where the field shows its vowels (`[ ]` is `ơ ư`).
+    ///
+    /// Most pairs are only known when the key after the closing bracket comes, because
+    /// `]` may also start `ướt`. `closes` is the key itself when it is one: nothing
+    /// Vietnamese is written `ơư` or `2ư`, so there the pair is known at once, and
+    /// `true` says that the key is on the field already.
+    fn close_brackets(&mut self, key: &Key, closes: Option<char>) -> bool {
+        let word = self.engine.in_flight().filter(|word| word.on_field > 0);
+        let Some(smart) = self.smart.as_mut() else {
+            return false;
+        };
+        // Nor is `ư` written after another vowel, and as one it would move the tone of
+        // the word (`của` to `cuả`). Only `giư` is.
+        let whole = word.as_ref().is_some_and(|word| {
+            let keys = word.keys.to_ascii_lowercase();
+            keys.contains(['a', 'e', 'i', 'o', 'u', 'y']) && !keys.starts_with("gi")
+        });
+        let pair = match closes {
+            Some(close) => smart.brackets.closed_by(close).filter(|pair| {
+                let last = pair.inner.chars().last();
+                last.is_none_or(|c| c.is_ascii_digit() || "\"')]}".contains(c))
+                    || (whole && !pair.vowel)
+            }),
+            // `][t` goes on as `ướt`.
+            None if matches!(key.code, Code::Char('[' | '{')) => None,
+            None => smart.brackets.closed(),
+        };
+        let Some(pair) = pair else {
+            return false;
+        };
+        let mut inner = pair.inner;
+        let shown = inner.chars().count();
+        let letters = inner.trim_end_matches(char::is_alphabetic).len();
+        if letters < inner.len() {
+            // `[a, b]`, and not `[ơn thư`.
+            let Some((keys, vowel)) = word
+                .filter(|word| {
+                    !pair.vowel && (closes.is_some() || !smart.is_vietnamese(&word.composed))
+                })
+                .and_then(|word| {
+                    let count = word.composed.chars().count();
+                    Some(match closes {
+                        Some(_) => (word.keys, count),
+                        None => (word.keys.strip_suffix(pair.close)?.to_owned(), count - 1),
+                    })
+                })
+            else {
+                return false;
+            };
+            let (composed, _) = typed_alone(self.engine.config(), &keys);
+            if inner[letters..].chars().count() != vowel {
+                return false;
+            }
+            let word = smart
+                .in_brackets(keys, composed.clone())
+                .unwrap_or(composed);
+            inner.replace_range(letters.., &word);
+        } else if pair.vowel && !inner.contains(|c: char| c.is_ascii_digit() || "\"':=".contains(c))
+        {
+            // `ơ thế ư` is a sentence, `[ name ]` is not.
+            let mut words = inner.split(|c: char| !c.is_alphabetic());
+            if words.any(|word| word.chars().count() > 1 && smart.is_vietnamese(word)) {
+                return false;
+            }
+        }
+        let back = shown + 1 + usize::from(closes.is_none());
+        let text = format!("{}{inner}{}", pair.open, pair.close);
+        if !self.post_replacement(u16::try_from(back).unwrap_or(u16::MAX), &text) {
+            return false;
+        }
+        // What the field holds is plain text now.
+        self.engine.reset();
+        if let Some(smart) = self.smart.as_mut() {
+            smart.brackets.settled();
+            smart.clear_flip();
+            smart.leave_before();
+            smart.separated_by(pair.close);
+            smart.passed(Some(pair.close));
+        }
+        closes.is_some()
     }
 
     /// Did the key just fed end the word? The engine keeps an ended word for a
@@ -705,6 +804,30 @@ impl Processor {
         }
     }
 
+    /// The injector's three ways to the field, each remembered for the brackets on it.
+    fn apply(&mut self, edit: &Edit) -> bool {
+        let applied = self.injector.apply(edit);
+        if let Some(smart) = self.smart.as_mut().filter(|_| applied) {
+            smart.brackets.edited(edit);
+        }
+        applied
+    }
+
+    fn passed_through(&mut self, key: Key, ext: Ext) {
+        self.injector.passed_through(key, ext);
+        if let Some(smart) = self.smart.as_mut() {
+            smart.brackets.typed(&key);
+        }
+    }
+
+    fn replay(&mut self, key: Key) -> bool {
+        let replayed = self.injector.replay(key);
+        if let Some(smart) = self.smart.as_mut().filter(|_| replayed) {
+            smart.brackets.typed(&key);
+        }
+        replayed
+    }
+
     /// Post a replacement the engine did not produce (smart typing's answer),
     /// through the injector and counted like any other post.
     ///
@@ -721,7 +844,7 @@ impl Processor {
             replay: Replay::No,
             ext: Ext::NormalKey,
         };
-        if self.injector.apply(&edit) {
+        if self.apply(&edit) {
             self.counters.posted = self.counters.posted.saturating_add(1);
             true
         } else {
@@ -926,13 +1049,16 @@ impl KeyProcessor for Processor {
         if key.is_shortcut() {
             self.engine.reset();
             self.injector.new_session();
-            self.injector.passed_through(key, Ext::WordBreak);
+            self.passed_through(key, Ext::WordBreak);
             if let Some(smart) = self.smart.as_mut() {
                 smart.clear();
             }
             return Disposition::PassThrough;
         }
         self.counters.keys = self.counters.keys.saturating_add(1);
+        if let Some(smart) = self.smart.as_mut() {
+            smart.brackets.typing(&key, !inside);
+        }
         if self.settle_bracket(&key) {
             self.counters.consumed = self.counters.consumed.saturating_add(1);
             return Disposition::Consumed;
@@ -973,7 +1099,7 @@ impl KeyProcessor for Processor {
             // The OS types this character; the injector still has to remember
             // it, or the next replacement deletes the wrong count (VNI Windows
             // and Unicode compound take two Backspaces per character).
-            self.injector.passed_through(key, edit.ext());
+            self.passed_through(key, edit.ext());
             self.send_trace(TraceFrame {
                 key,
                 edit,
@@ -982,7 +1108,7 @@ impl KeyProcessor for Processor {
             return Disposition::PassThrough;
         }
 
-        let posted = self.injector.apply(&edit);
+        let posted = self.apply(&edit);
         if !posted {
             // Rule 7: never swallow blindly. The transport returns the original
             // event, so the user's keystroke still types something.
@@ -996,7 +1122,7 @@ impl KeyProcessor for Processor {
             self.counters.post_failures = self.counters.post_failures.saturating_add(1);
             self.engine.reset();
             self.injector.new_session();
-            self.injector.passed_through(key, edit.ext());
+            self.passed_through(key, edit.ext());
             self.send_trace(TraceFrame {
                 key,
                 edit,
@@ -1010,7 +1136,7 @@ impl KeyProcessor for Processor {
             self.counters.macros_expanded = self.counters.macros_expanded.saturating_add(1);
         }
 
-        if should_replay(&edit) && !self.injector.replay(key) {
+        if should_replay(&edit) && !self.replay(key) {
             // `Injector::replay` answers `false` only when nothing of this key
             // was posted, so the key still owes the app its one arrival: the
             // replacement is in the field, the key is not, and swallowing it
@@ -1021,7 +1147,7 @@ impl KeyProcessor for Processor {
             self.counters.post_failures = self.counters.post_failures.saturating_add(1);
             // The injector's bookkeeping follows what the field will hold: the
             // OS types this key, so it is recorded as a pass-through.
-            self.injector.passed_through(key, edit.ext());
+            self.passed_through(key, edit.ext());
             self.send_trace(TraceFrame {
                 key,
                 edit,

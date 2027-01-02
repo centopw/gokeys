@@ -15,6 +15,7 @@
 #![deny(missing_docs)]
 
 pub mod apps;
+mod brackets;
 pub mod clipboard;
 pub mod config_file;
 pub mod host;

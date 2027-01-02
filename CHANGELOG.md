@@ -2,6 +2,14 @@
 
 Phần của mỗi phiên bản cũng là nội dung trang phát hành trên GitHub.
 
+## Sắp tới
+
+### Đã sửa
+- Bật Gõ thông minh thì gõ được ngoặc vuông và ngoặc nhọn bình thường: `- [ ] việc cần làm`, `[]`, `{}`, `[1, 2]`, `["a"]`, `{ name }` không còn thành `ơ ư`. Gõ `ơ thế ư` bằng `[` và `]` vẫn như cũ.
+- Chữ trong ngoặc ra đúng dấu: `[ảnh]`, `[ở đâu]`, `[nhà của]`. Ngoặc đứng sau `!`, `(`, `#` cũng vậy: `![ảnh](a.png)`, `([tôi])`.
+- `{ 1` không còn bị thừa một dấu ngoặc.
+- `không hiểu how` giữ nguyên `how` ở cuối câu. `cây sú`, `rừng sú` ra đúng chữ `sú`.
+
 ## 0.3.3
 
 ### Mới

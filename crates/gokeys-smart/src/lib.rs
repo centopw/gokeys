@@ -691,6 +691,11 @@ const SHARED: [&str; 11] = [
     "ah", "be", "hello", "hey", "huh", "oh", "ok", "okay", "show", "uh", "yeah",
 ];
 
+/// The one everyday English word that people leave at the end of a Vietnamese sentence
+/// (`không biết how`) and whose twin `hơ` is rare. The others with a rare twin (`is`,
+/// `his`, `of`) never end one.
+const HOW: &str = "how";
+
 /// What ends the name of a file or a site. Nothing here is a Vietnamese word, or an
 /// English one that starts a sentence.
 const EXTENSIONS: [&str; 46] = [
@@ -856,7 +861,8 @@ impl Smart {
     pub fn decide_again(&self, word: &Typed, before: &Context, next: &Typed) -> Option<Decision> {
         let open = before.previous().is_empty()
             || before.after_as_typed()
-            || self.goes_on_in_english(word, next);
+            || self.goes_on_in_english(word, next)
+            || word.keys.to_lowercase() == HOW;
         if !open {
             return None;
         }
@@ -989,6 +995,12 @@ impl Smart {
         let vietnamese = self.vietnamese(composed).unwrap_or(f32::MIN);
         self.english(keys)
             .is_some_and(|english| english - vietnamese >= NEVER_VIETNAMESE)
+    }
+
+    /// A word the Vietnamese list has and the English one does not.
+    fn is_vietnamese_only(&self, word: &Typed) -> bool {
+        self.lex.vi.get(&word.composed.to_lowercase()).is_some()
+            && self.english(&word.keys.to_lowercase()).is_none()
     }
 
     /// Is this hardly ever the Vietnamese word, and followed by one that goes with the
@@ -1297,6 +1309,11 @@ impl Smart {
             // And never before a word that goes with it in English (`how to`).
             let switched = switched
                 || matches!(after, After::Word(next) if self.goes_on_in_english(word, next));
+            // `không hiểu how` stands until a Vietnamese word follows (`bà hơ khô`).
+            let switched = switched
+                || keys == HOW
+                    && context.after_vietnamese()
+                    && !matches!(after, After::Word(next) if self.is_vietnamese_only(next));
             if switched || outnumbered && vi < self.tuning.rare_below {
                 f32::NEG_INFINITY
             } else {
@@ -1798,7 +1815,7 @@ impl Smart {
     ///
     /// The difference matters for capitals: `THÔNG` is a word typed in capitals,
     /// while `PR` and `API` are not words at all.
-    fn is_vietnamese_text(&self, text: &str) -> bool {
+    pub fn is_vietnamese_text(&self, text: &str) -> bool {
         let lower = text.to_lowercase();
         self.lex.vi.get(&lower).is_some() || self.is_teencode(&lower)
     }

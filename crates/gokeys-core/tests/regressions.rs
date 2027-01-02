@@ -1607,3 +1607,42 @@ fn a_bracket_before_a_word_stays_a_bracket() {
         );
     }
 }
+
+/// Shift on a digit key types punctuation: a bracket after it opens a word, and the
+/// mark itself is never part of that word.
+#[test]
+fn a_bracket_after_a_shifted_digit_opens_a_word() {
+    for (keys, expected) in [
+        ("! [ n h a f sp", "![nhà "),
+        ("( [ t o o i sp", "([tôi "),
+        ("# [ x ] sp", "#[x] "),
+        ("a ! [ n h a f ] sp", "a![nhà] "),
+        ("( [ o w sp", "(ơ "),
+        // The digit itself is text beside the word.
+        ("1 [ a sp", "1ơa "),
+        // Only what stands right before the bracket counts.
+        ("2 , [ n h a f sp", "2,[nhà "),
+        ("2 # [ n h a f sp", "2#[nhà "),
+        // And no word may take the mark before it.
+        ("! i s w sp", "!iứ "),
+        ("a ( i s w sp", "a(iứ "),
+        ("a ! bs s sp", "á "),
+    ] {
+        assert_eq!(field_tokens(telex(), keys), expected, "{keys:?}");
+    }
+    // Caps Lock makes no mark of a digit.
+    let mut engine = Engine::new(telex());
+    let edits: Vec<_> = ['1', '[', 'n', 'h', 'a']
+        .map(|c| {
+            engine.feed(Key {
+                caps: true,
+                ..Key::new(Code::Char(c))
+            })
+        })
+        .into();
+    let split = engine.feed(Key::new(Code::Space));
+    assert!(
+        matches!(split, Edit::PassThrough { .. }),
+        "{edits:?} {split:?}"
+    );
+}

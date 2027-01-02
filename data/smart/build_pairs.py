@@ -44,6 +44,8 @@ CHAT = (
     "lose mana meme mics mix nerf pair photos refer reset row seen sos sus trust visa"
 ).split()
 CHAT_FREQUENCY = 20
+# The mangrove `sú`, which subtitles do not know and chat's `sus` would take.
+BY_HAND = {"cây sú": 500, "rễ sú": 500, "rừng sú": 500, "trái sú": 500}
 # A name: seen this often with a capital after a lower-case word in Vietnamese lines
 # (`ở Los Angeles`), and this many times as often as its Vietnamese twin is (`Ló`).
 MIN_NAME = 4
@@ -137,6 +139,8 @@ def build(job):
         value = round(100 * math.log(chance * total / words[word]))
         if value >= WORTH:
             rows[f"{previous} {word}"] = value
+    if borrowed:
+        rows.update(BY_HAND)
     with open(os.path.join(HERE, out), "w", encoding="utf-8") as fh:
         for form in sorted(rows):
             fh.write(f"{form}\t{rows[form]}\n")

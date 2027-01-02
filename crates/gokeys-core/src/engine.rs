@@ -745,7 +745,9 @@ impl Engine {
             } else {
                 self.save_word();
             }
-            self.special_char.push(u32::from(keycode) | caps(is_caps));
+            // Caps Lock makes no mark of a digit.
+            let shifted = shifted_digit || (is_caps && !is_number_key(keycode));
+            self.special_char.push(u32::from(keycode) | caps(shifted));
             self.hook.ext = Ext::NormalKey;
         }
 
@@ -1387,7 +1389,11 @@ impl Engine {
         }
         // The closing bracket is a cell too, the `ư` it types.
         let cells = self.index - usize::from(closing.is_some()).min(self.index);
-        if cells == 0 || (!closes && !keys.is_empty() && self.is_horned_word(cells)) {
+        // `[owr`: the word has an `ơ` of its own, so the bracket did not type it.
+        let own_horn = keys
+            .get(..2)
+            .is_some_and(|start| start.eq_ignore_ascii_case("ow"));
+        if cells == 0 || (!closes && !keys.is_empty() && !own_horn && self.is_horned_word(cells)) {
             return None;
         }
         Some(BracketWord {
@@ -1630,13 +1636,13 @@ impl Engine {
     /// (`space_count`), and so does punctuation: it is set aside as it types
     /// (`special_char`). What stands in `special_char` when a bracket arrives
     /// is text beside the word — `1[a` is a `1` and a bracket, not a bracket
-    /// word — so only characters that end a word may be there.
+    /// word — so the last of them must be a character that ends a word (`1,[a`).
     fn word_starts_here(&self) -> bool {
         self.index == 0
             && self
                 .special_char
-                .iter()
-                .all(|cell| is_word_break(chr_of(*cell)))
+                .last()
+                .is_none_or(|cell| is_word_break(chr_of(*cell)) || is_shifted_digit(*cell))
     }
 
     /// The keys of the text still before the caret when a backspace takes the
@@ -2240,7 +2246,13 @@ fn key_on_field(screen: &mut usize, body: usize, key: &Key, in_word: bool) -> bo
 /// word — `[` is a vowel key (`[isw` is `iớ`) — and a character no key produces
 /// ends the word like Escape.
 fn ends_word_char(c: char) -> bool {
-    char_to_cell(c).is_none_or(|cell| is_word_break_code(chr_of(cell)))
+    char_to_cell(c).is_none_or(|cell| is_word_break_code(chr_of(cell)) || is_shifted_digit(cell))
+}
+
+/// `!`, `(` and the other marks Shift types on the digit keys: punctuation beside
+/// the word, where the digit itself is text.
+fn is_shifted_digit(cell: u32) -> bool {
+    cell & CAPS_MASK != 0 && is_number_key(chr_of(cell))
 }
 
 #[cfg(test)]
