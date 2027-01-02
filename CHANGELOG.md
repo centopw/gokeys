@@ -2,7 +2,7 @@
 
 Phần của mỗi phiên bản cũng là nội dung trang phát hành trên GitHub.
 
-## Sắp tới
+## 0.3.4
 
 ### Đã sửa
 - Bật Gõ thông minh thì gõ được ngoặc vuông và ngoặc nhọn bình thường: `- [ ] việc cần làm`, `[]`, `{}`, `[1, 2]`, `["a"]`, `{ name }` không còn thành `ơ ư`. Gõ `ơ thế ư` bằng `[` và `]` vẫn như cũ.
